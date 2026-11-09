@@ -247,13 +247,28 @@ export interface PulsoContextNode {
   chatId: string;
   openclawSessionKey: string;
   label: string;
+  agentId?: string;
+  assistantName?: string;
   archived?: boolean;
   isDefault?: boolean;
   lastMessageAt?: Date;
+  lastActivatedAt?: Date;
   updatedAt?: Date;
   runtimeStatus?: string;
   errorMessage?: string | null;
   order?: number;
+  selectedModelProvider?: string;
+  selectedModelId?: string;
+  selectedModelName?: string;
+  selectedThinkingLevel?: string;
+  selectedAuthProfileId?: string;
+  selectedResolvedAuthProfileId?: string;
+  selectedAuthProfileSource?: string;
+  selectedAuthSelectionMode?: 'automatic' | 'explicit';
+  modelContextTokens?: number;
+  modelTotalTokens?: number;
+  modelUsageFresh?: boolean;
+  modelStateUpdatedAt?: string;
 }
 
 /**
@@ -278,10 +293,16 @@ export interface Session {
   order?: number;
   /** The OpenClaw session key used to route to the correct agent context */
   openclawSessionKey: string;
+  /** Specialist responsible for this conversation, when it is not Lótus. */
+  agentId?: string;
+  /** Human-facing identity shown inside the conversation. */
+  assistantName?: string;
   /** Whether this is a seeded/system session that ships with the platform */
   isDefault?: boolean;
   /** ISO timestamp of last message activity */
   lastMessageAt?: Date;
+  /** Last time the session was explicitly opened/focused by the user */
+  lastActivatedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
   archived?: boolean;
@@ -292,6 +313,21 @@ export interface Session {
   errorMessage?: string | null;
   fallbackAllowed?: boolean;
   bootstrapVersion?: string;
+
+  // Seleção cognitiva por sessão. O runtime valida estes campos contra o
+  // catálogo vivo do Gateway antes de aplicá-los.
+  selectedModelProvider?: string;
+  selectedModelId?: string;
+  selectedModelName?: string;
+  selectedThinkingLevel?: string;
+  selectedAuthProfileId?: string;
+  selectedResolvedAuthProfileId?: string;
+  selectedAuthProfileSource?: string;
+  selectedAuthSelectionMode?: 'automatic' | 'explicit';
+  modelContextTokens?: number;
+  modelTotalTokens?: number;
+  modelUsageFresh?: boolean;
+  modelStateUpdatedAt?: string;
 }
 
 export interface PulsoRequest {
@@ -311,6 +347,16 @@ export interface PulsoRequest {
   sessionBootstrapStatus?: 'pending' | 'bootstrapping' | 'ready' | 'error' | 'disabled' | 'migrating';
   deliveryMode?: 'firestore_sync' | string;
   originType?: 'user_ui' | string;
+  modelSelection?: {
+    provider: string;
+    modelId: string;
+    thinkingLevel: string;
+  };
+  executionTarget?: {
+    mode: 'auto' | 'device';
+    deviceKey?: 'imac' | 'macbook';
+    nodeId?: string;
+  };
 
   areaRef?: string | null;
   projectRef?: string | null;

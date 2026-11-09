@@ -9,7 +9,6 @@ import {
   Volume2, 
   Square, 
   Copy, 
-  Code,
   Layers,
   FileText,
   Video,
@@ -39,7 +38,10 @@ export interface Message {
   id: string;
   sender: 'user' | 'lotus' | 'system';
   text: string;
+  assistantName?: string;
+  agentId?: string;
   timestamp: Date | any;
+  originMode?: 'text' | 'voice' | 'presence' | 'recording_once' | 'recording_meeting' | 'local_fast_path' | 'quick_read';
   interpretation?: any;
   openclawResult?: OpenClawResult;
   handoffStatus?: string;
@@ -446,7 +448,10 @@ const parseBlocks = (text: string): Block[] => {
 };
 
 // Main Message Renderer Component
-export const MessageRenderer = ({ text, sender }: { text: string; sender: string }) => {
+// Historical messages are intentionally immutable. Memoizing the markdown
+// renderer prevents typing in the composer (which updates LivePage state) from
+// reparsing every long answer in the active conversation on each keystroke.
+export const MessageRenderer = React.memo(({ text, sender }: { text: string; sender: string }) => {
   if (sender === 'system') {
     return <span className="text-xs text-[#fbf9f5]/55 italic block">{text}</span>;
   }
@@ -474,7 +479,7 @@ export const MessageRenderer = ({ text, sender }: { text: string; sender: string
       {detectedUrls.length > 0 && <LinkButtonRenderer urls={detectedUrls} />}
     </div>
   );
-};
+});
 
 // Actions bar rendering component
 interface MessageActionsProps {
@@ -483,8 +488,6 @@ interface MessageActionsProps {
   playingState: 'stopped' | 'preparing' | 'playing' | 'error/fallback';
   onHearClick: (msg: Message) => void;
   onCopyText: (msg: Message) => void;
-  onCopyPackage: (msg: Message) => void;
-  onReply?: (msg: Message) => void;
 }
 
 export const MessageActions = ({
@@ -492,9 +495,7 @@ export const MessageActions = ({
   playingMsgId,
   playingState,
   onHearClick,
-  onCopyText,
-  onCopyPackage,
-  onReply
+  onCopyText
 }: MessageActionsProps) => {
   const isPlayingThis = playingMsgId === msg.id;
   const isPreparing = isPlayingThis && playingState === 'preparing';
@@ -524,20 +525,6 @@ export const MessageActions = ({
 
       {/* Operations Bar */}
       <div className="flex items-center gap-3">
-        {/* Reply Action */}
-        {onReply && (
-          <button
-            onClick={() => onReply(msg)}
-            className="text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none"
-            title="Responder esta mensagem"
-          >
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="9 17 4 12 9 7" />
-              <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
-            </svg>
-          </button>
-        )}
-
         {/* Hear Action */}
         <button
           onClick={() => onHearClick(msg)}
@@ -559,17 +546,6 @@ export const MessageActions = ({
         >
           <Copy size={11} strokeWidth={1.5} />
         </button>
-
-        {/* Copy Handoff Package Action */}
-        {msg.openclawResult && (
-          <button
-            onClick={() => onCopyPackage(msg)}
-            className="text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none"
-            title="Copiar pacote técnico JSON"
-          >
-            <Code size={11} strokeWidth={1.5} />
-          </button>
-        )}
       </div>
     </div>
   );

@@ -96,8 +96,7 @@ import { useSearchParams } from 'next/navigation';
 import { ContextSurfaceVariants } from '../components/system/ContextSurfaceVariants';
 import { 
   MessageRenderer, 
-  MessageActions, 
-  formatMessageTimestamp 
+  MessageActions
 } from '../components/chat/MessageRenderer';
 import { routeInputToArea } from '../../../lib/pulso/AreaRouter';
 import { normalizeTranscript } from '../../../lib/pulso/normalizeTranscript';
@@ -253,6 +252,7 @@ const LOADING_PLACEHOLDER_NODE: PulsoContextNode = {
 const AREA_NAMES: Record<string, string> = {
   area_eu: "eu",
   area_trabalho: "trabalho",
+  area_guayi: "guayi",
   area_casa: "casa",
   area_familia: "família",
   area_criacao: "criação",
@@ -271,6 +271,7 @@ const AREA_NAMES: Record<string, string> = {
 const AREA_ORDER = [
   "area_eu",
   "area_trabalho",
+  "area_guayi",
   "area_casa",
   "area_familia",
   "area_criacao",
@@ -1161,6 +1162,25 @@ export default function LivePage() {
           <rect x="3" y="12" width="4.5" height="8" rx="1" />
           <rect x="9.75" y="12" width="4.5" height="8" rx="1" />
           <rect x="16.5" y="12" width="4.5" height="8" rx="1" />
+        </svg>
+      );
+    }
+    if (identifier.includes('guayi')) {
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="w-[1.1em] h-[1.1em] inline-block align-middle"
+          style={{ display: 'inline-block' }}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.45"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20V10.25" />
+          <path d="M12 13.25C9.15 13.25 7.25 11.55 7.25 8.5c2.9 0 4.75 1.7 4.75 4.75Z" />
+          <path d="M12 10.75C12 7.7 13.9 6 16.75 6c0 3.05-1.9 4.75-4.75 4.75Z" />
         </svg>
       );
     }
@@ -4681,7 +4701,7 @@ ${data.transcription}`, {
                       {(!msg.attachments || msg.attachments.length === 0 || msg.text !== msg.attachments.map(a => a.name).join(', ')) && msg.text && (
                         <div className="text-sm md:text-base leading-relaxed font-light text-[#fbf9f5]/90 block break-words text-left" style={{ overflowWrap: 'anywhere' }}>
                           {(() => {
-                            const docRegex = /<pulso-doc\s+id="([^"]+)"\s+title="([^"]+)">([\s\S]*?)<\/pulso-doc>/i;
+                            const docRegex = /<pul(?:s|so)-doc\s+id="([^"]+)"\s+title="([^"]+)">([\s\S]*?)<\/pul(?:s|so)-doc>/i;
                             const docMatch = msg.text.match(docRegex);
                             let displayText = msg.text;
                             let artifactData = null;
@@ -4796,23 +4816,15 @@ ${data.transcription}`, {
                         </div>
                       )}
 
-                      {/* User Message Timestamp + Reply button */}
+                      {/* User message actions use the same contract as Lótus. */}
                       {!isLotus && msg.sender !== 'system' && (
-                        <div className="flex items-center justify-end gap-3">
-                          <button
-                            onClick={() => setReplyTo({ id: msg.id, sender: msg.sender, text: msg.text })}
-                            className="text-[#fbf9f5]/30 hover:text-white/70 transition-colors bg-transparent border-none cursor-pointer outline-none"
-                            title="Responder"
-                          >
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="9 17 4 12 9 7" />
-                              <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
-                            </svg>
-                          </button>
-                          <span className="text-[9px] text-[#fbf9f5]/40 select-none lowercase">
-                            {formatMessageTimestamp(msg.timestamp)}
-                          </span>
-                        </div>
+                        <MessageActions
+                          msg={msg}
+                          playingMsgId={playingMsgId}
+                          playingState={playingState}
+                          onHearClick={handleHearClick}
+                          onCopyText={handleCopyText}
+                        />
                       )}
 
                       {/* Lótus Handoff Proposals Forms / Actions if applicable */}
@@ -4862,8 +4874,6 @@ ${data.transcription}`, {
                           playingState={playingState}
                           onHearClick={handleHearClick}
                           onCopyText={handleCopyText}
-                          onCopyPackage={handleCopyPackage}
-                          onReply={(m) => setReplyTo({ id: m.id, sender: m.sender, text: m.text })}
                         />
                       )}
 

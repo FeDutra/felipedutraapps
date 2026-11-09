@@ -2,8 +2,17 @@
 import ArcaDrawer from '../components/ArcaDrawer';
 import { AreaConfigPanel } from '../components/AreaConfigPanel';
 import { MesaPanel } from '../components/MesaPanel';
+import { BrowserMesaPanel } from '../components/BrowserMesaPanel';
+import { motion } from 'framer-motion';
 import { SecondaryChatPane } from '../components/SecondaryChatPane';
+import { PulsoMessageContent } from '../components/chat/PulsoMessageContent';
+import { useConversationReadingAnchor } from '../hooks/useConversationReadingAnchor';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
+import type { LocalPresenceFastPathResult } from '@/lib/pulso/actions/localPresenceFastPath';
+import { float32ToInt16Bytes } from '@/lib/pulso/audio/pcmWav';
+import { isPresenceOwnedRequest } from '@/lib/pulso/presence/PresenceWorkRouter';
+import { getAssistantResponseText, resolveAssistantIdentity } from '../lib/assistantIdentity';
 
 import {
   DndContext,
@@ -40,6 +49,526 @@ interface SortableChatItemDesktopProps {
   onStartRename: () => void;
   onArchive: (e: React.MouseEvent) => void;
   onOpenSplit: (e: React.MouseEvent) => void;
+}
+
+// Marcadores do Gateway são mecanismos de proteção de transporte, não
+// conteúdo conversacional. A PULSO nunca deve mostrá-los como se a Lótus os
+// tivesse dito. Quando a resposta original já não veio no payload, indicamos
+// a limitação de forma humana em vez de expor infraestrutura.
+const TECHNICAL_HISTORY_OMISSION = /^\s*\[chat\.history omitted: message too large\]\s*$/i;
+
+const isTauriRuntime = () => typeof window !== 'undefined' && (
+  window.location.protocol === 'tauri:'
+  || window.location.protocol === 'file:'
+  || !!(window as any).__TAURI__
+  || !!(window as any).__TAURI_INTERNALS__
+);
+
+interface RecoverableVoiceRecording {
+  recordingId: string;
+  wavPath: string;
+  status: string;
+  rawAvailable: boolean;
+}
+
+interface PulsoModelCatalogEntry {
+  id: string;
+  name: string;
+  provider: string;
+  contextWindow: number;
+  contextWindows?: Array<{ id: string; label: string; contextWindow: number }>;
+  contextWindowDefault?: string;
+  reasoning: boolean;
+  thinkingLevels: Array<{ id: string; label: string }>;
+  thinkingDefault: string;
+  tags?: string[];
+  available?: boolean;
+  availabilityReason?: string;
+  runtimeProvider?: string;
+  lastSeenAt?: string;
+}
+
+interface PulsoProviderCatalogEntry {
+  id: string;
+  displayName?: string;
+  authProvider?: string;
+  authStatus?: string;
+  availability?: 'available' | 'unavailable' | 'unknown' | string;
+  availabilityReason?: string;
+  configured?: boolean;
+  modelCount?: number;
+  plan?: string;
+  usageScope?: 'provider' | 'profile' | string;
+  usageLabel?: string;
+  usageAccountEmail?: string;
+  usageUpdatedAt?: number;
+  usageWindows?: Array<{ label: string; usedPercent: number; resetAt: number }>;
+  quotaExhausted?: boolean;
+  quotaResetAt?: number;
+  profiles?: Array<{
+    id: string;
+    type: string;
+    status: string;
+    expiresAt?: number;
+    expiresInLabel?: string;
+    displayName?: string;
+    email?: string;
+    label?: string;
+    cooldownUntil?: number;
+    disabledUntil?: number;
+    cooldownReason?: string;
+    disabledReason?: string;
+    recoveryHint?: string;
+  }>;
+  profileOrder?: string[];
+  resolvedAutomaticProfileId?: string;
+}
+
+interface SessionModelSelectorProps {
+  session: PulsoContextNode;
+  models: PulsoModelCatalogEntry[];
+  providers: PulsoProviderCatalogEntry[];
+  onApply: (selection: { provider: string; modelId: string; modelName: string; thinkingLevel: string; contextWindow: number; authProfileId?: string }) => Promise<void>;
+}
+
+const providerMark = (provider: string) => {
+  const normalized = provider.toLowerCase();
+  if (normalized.includes('anthropic') || normalized.includes('claude')) return 'C';
+  if (normalized.includes('gemini') || normalized.includes('google')) return 'G';
+  if (normalized.includes('openai') || normalized.includes('codex')) return 'O';
+  return provider.slice(0, 1).toUpperCase() || '·';
+};
+
+const providerLabel = (provider: string, state?: PulsoProviderCatalogEntry) => {
+  if (state?.displayName && state.displayName.toLowerCase() !== provider.toLowerCase()) return state.displayName;
+  if (provider === 'anthropic') return 'Claude';
+  if (provider === 'claude-cli') return 'Claude CLI';
+  if (provider === 'openai') return 'OpenAI';
+  if (provider === 'gemini' || provider === 'google-gemini-cli') return 'Gemini';
+  return provider;
+};
+
+const formatTokenCount = (value: number) => {
+  if (!value) return '0';
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1)}m`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+};
+
+const MODEL_CATALOG_FALLBACK: PulsoModelCatalogEntry[] = [
+  {
+    id: 'claude-sonnet-5', name: 'Claude Sonnet 5', provider: 'anthropic', contextWindow: 1_000_000,
+    contextWindows: [], contextWindowDefault: '', reasoning: true,
+    thinkingLevels: ['off', 'minimal', 'low', 'medium', 'adaptive', 'high', 'xhigh', 'max'].map(id => ({ id, label: id })),
+    thinkingDefault: 'medium', tags: ['configured'],
+  },
+  {
+    id: 'claude-opus-5', name: 'Claude Opus 5', provider: 'anthropic', contextWindow: 1_000_000,
+    contextWindows: [], contextWindowDefault: '', reasoning: true,
+    thinkingLevels: ['off', 'minimal', 'low', 'medium', 'adaptive', 'high', 'xhigh', 'max'].map(id => ({ id, label: id })),
+    thinkingDefault: 'medium', tags: ['configured'],
+  },
+  {
+    id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro', provider: 'gemini', contextWindow: 128_000,
+    contextWindows: [], contextWindowDefault: '', reasoning: false,
+    thinkingLevels: [{ id: 'off', label: 'off' }], thinkingDefault: 'off', tags: ['configured'],
+  },
+  {
+    id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', provider: 'gemini', contextWindow: 128_000,
+    contextWindows: [], contextWindowDefault: '', reasoning: false,
+    thinkingLevels: [{ id: 'off', label: 'off' }], thinkingDefault: 'off', tags: [],
+  },
+  ...[
+    ['gpt-5.4', 'GPT-5.4', 272_000],
+    ['gpt-5.6-sol', 'GPT-5.6-Sol', 372_000],
+    ['gpt-5.6-terra', 'GPT-5.6-Terra', 372_000],
+  ].map(([id, name, contextWindow]) => ({
+    id: String(id), name: String(name), provider: 'openai', contextWindow: Number(contextWindow),
+    contextWindows: [], contextWindowDefault: '', reasoning: true,
+    thinkingLevels: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].map(level => ({ id: level, label: level })),
+    thinkingDefault: 'medium', tags: id === 'gpt-5.6-sol' ? ['default', 'configured'] : [],
+  })),
+];
+
+const PROVIDER_CATALOG_FALLBACK: PulsoProviderCatalogEntry[] = [
+  { id: 'anthropic', displayName: 'Claude', configured: true, availability: 'unknown', authStatus: 'unknown', profiles: [] },
+  { id: 'gemini', displayName: 'Gemini', configured: true, availability: 'unknown', authStatus: 'static', profiles: [] },
+  { id: 'openai', displayName: 'OpenAI', configured: true, availability: 'unknown', authStatus: 'unknown', profiles: [] },
+];
+
+const formatResetAt = (value?: number) => {
+  if (!value) return 'sem previsão';
+  return new Intl.DateTimeFormat('pt-BR', {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(value));
+};
+
+const providerStatusLabel = (provider?: PulsoProviderCatalogEntry) => {
+  if (!provider) return 'sem telemetria';
+  if (provider.quotaExhausted || provider.availability === 'quota_exhausted') return 'cota esgotada';
+  if (provider.availability === 'available') return 'disponível';
+  if (provider.authStatus === 'expired') return 'autenticação expirada';
+  if (provider.availability === 'unavailable') return 'indisponível';
+  return 'verificação pendente';
+};
+
+const modelSwitchErrorLabel = (value: string) => {
+  if (value.includes('requested_auth_profile_not_confirmed')) return 'O OpenClaw não confirmou a conta escolhida. A conta anterior foi mantida.';
+  if (value.includes('requested_provider_quota_exhausted')) return 'A cota deste provider está esgotada. Escolha outro agora ou aguarde a reinicialização indicada.';
+  if (value.includes('requested_model_unavailable')) return 'Este modelo está indisponível agora. Escolha outro provider ou aguarde o horário indicado.';
+  if (value.includes('requested_model_not_available')) return 'O modelo não pertence mais ao catálogo instalado.';
+  if (value.includes('confirmation_timeout')) return 'O OpenClaw não confirmou a troca dentro do prazo. O modelo anterior foi mantido.';
+  if (value.includes('not_confirmed')) return 'O OpenClaw recusou a troca e manteve o modelo anterior.';
+  return value;
+};
+
+type PulsoProfileEntry = NonNullable<PulsoProviderCatalogEntry['profiles']>[number];
+
+const profileDisplayName = (profile?: PulsoProfileEntry) => {
+  if (!profile) return 'conta não identificada';
+  if (profile.displayName) return profile.displayName;
+  if (profile.email) return profile.email;
+  const shortId = profile.id.replace(/^[^:]+:/, '');
+  return shortId.startsWith('setup-') ? 'conta OpenAI' : shortId;
+};
+
+const profileSecondaryLabel = (profile?: PulsoProfileEntry) => {
+  if (!profile) return '';
+  if (profile.email) return profile.email;
+  if (profile.type === 'api_key') return 'chave de API';
+  return profile.type === 'oauth' ? 'OAuth' : profile.type;
+};
+
+function SessionModelSelector({ session, models, providers, onApply }: SessionModelSelectorProps) {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [provider, setProvider] = React.useState(session.selectedModelProvider || '');
+  const [modelId, setModelId] = React.useState(session.selectedModelId || '');
+  const [thinkingLevel, setThinkingLevel] = React.useState(session.selectedThinkingLevel || '');
+  const [authProfileId, setAuthProfileId] = React.useState(session.selectedAuthProfileId || '');
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [switchError, setSwitchError] = React.useState('');
+
+  const defaultModel = React.useMemo(
+    () => models.find(model => model.tags?.includes('default')) || models[0] || null,
+    [models],
+  );
+  const activeModel = React.useMemo(
+    () => models.find(model => model.id === (session.selectedModelId || modelId)
+      && (!session.selectedModelProvider || model.provider === session.selectedModelProvider)) || defaultModel,
+    [defaultModel, modelId, models, session.selectedModelId, session.selectedModelProvider],
+  );
+  const installedProviderIds = React.useMemo(
+    () => Array.from(new Set([
+      ...PROVIDER_CATALOG_FALLBACK.map(item => item.id),
+      ...providers.filter(item => item.configured !== false).map(item => item.id),
+      ...models.map(model => model.provider),
+    ])),
+    [models, providers],
+  );
+  const draftProvider = provider || activeModel?.provider || installedProviderIds[0] || '';
+  const providerState = providers.find(item => item.id === draftProvider)
+    || PROVIDER_CATALOG_FALLBACK.find(item => item.id === draftProvider);
+  const providerModels = React.useMemo(
+    () => models.filter(model => model.provider === draftProvider),
+    [draftProvider, models],
+  );
+  const draftModel = providerModels.find(model => model.id === modelId)
+    || (activeModel?.provider === draftProvider ? activeModel : null)
+    || providerModels[0]
+    || null;
+  const draftThinking = draftModel?.thinkingLevels.some(level => level.id === thinkingLevel)
+    ? thinkingLevel
+    : (draftModel?.thinkingDefault || draftModel?.thinkingLevels[0]?.id || 'off');
+  const usedTokens = session.modelTotalTokens || 0;
+  const contextTokens = session.modelContextTokens || activeModel?.contextWindow || 0;
+  const usagePct = contextTokens > 0 ? Math.min(100, Math.max(0, (usedTokens / contextTokens) * 100)) : 0;
+  const orderedProfiles = React.useMemo(() => {
+    const profiles = providerState?.profiles || [];
+    const order = providerState?.profileOrder || [];
+    return [...profiles].sort((a, b) => {
+      const ai = order.indexOf(a.id);
+      const bi = order.indexOf(b.id);
+      if (ai === -1 && bi === -1) return a.id.localeCompare(b.id);
+      if (ai === -1) return 1;
+      if (bi === -1) return -1;
+      return ai - bi;
+    });
+  }, [providerState]);
+  const usableProfiles = orderedProfiles.filter(profile => !['expired', 'error', 'missing'].includes(profile.status));
+  const confirmedProfileId = session.selectedResolvedAuthProfileId
+    || session.selectedAuthProfileId
+    || providerState?.resolvedAutomaticProfileId
+    || '';
+  const confirmedProfile = orderedProfiles.find(profile => profile.id === confirmedProfileId);
+  const automaticProfile = orderedProfiles.find(profile => profile.id === providerState?.resolvedAutomaticProfileId);
+  const authSelectionMode = session.selectedAuthSelectionMode
+    || (session.selectedAuthProfileId ? 'explicit' : 'automatic');
+  const activeProviderId = session.selectedModelProvider || activeModel?.provider || '';
+  const isViewingActiveProvider = draftProvider === activeProviderId;
+  const draftProfile = orderedProfiles.find(profile => profile.id === authProfileId);
+  const isDraftProfileDifferent = authProfileId !== (session.selectedAuthProfileId || '');
+  const panelProfile = draftProfile
+    || (isDraftProfileDifferent ? automaticProfile : confirmedProfile)
+    || automaticProfile;
+  const panelProfileCaption = isDraftProfileDifferent || !isViewingActiveProvider
+    ? 'conta a aplicar'
+    : 'conta ativa';
+
+  const openSelector = () => {
+    setProvider(session.selectedModelProvider || defaultModel?.provider || '');
+    setModelId(session.selectedModelId || defaultModel?.id || '');
+    setThinkingLevel(session.selectedThinkingLevel || defaultModel?.thinkingDefault || '');
+    setAuthProfileId(session.selectedAuthProfileId || '');
+    setSwitchError('');
+    setIsOpen(true);
+  };
+
+  const applySelection = async () => {
+    if (!draftModel) return;
+    setIsSaving(true);
+    setSwitchError('');
+    try {
+      await onApply({
+        provider: draftModel.provider,
+        modelId: draftModel.id,
+        modelName: draftModel.name,
+        thinkingLevel: draftThinking,
+        contextWindow: draftModel.contextWindow,
+        authProfileId: authProfileId || undefined,
+      });
+      setIsOpen(false);
+    } catch (error) {
+      setSwitchError(error instanceof Error ? error.message : 'Não foi possível confirmar a troca.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => isOpen ? setIsOpen(false) : openSelector()}
+        disabled={models.length === 0}
+        className="flex items-center gap-1 px-1.5 py-1 text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none disabled:opacity-20 disabled:cursor-wait"
+        title={activeModel ? `${activeModel.name} · ${session.selectedThinkingLevel || activeModel.thinkingDefault}` : 'sincronizando modelos'}
+        aria-label="Selecionar modelo desta conversa"
+      >
+        <span className="w-4 h-4 rounded-full border border-white/15 flex items-center justify-center text-[7px] font-medium tracking-none">
+          {providerMark(activeModel?.provider || '')}
+        </span>
+        <span className="hidden lg:inline text-[8px] tracking-[0.12em] uppercase max-w-[56px] truncate">
+          {activeModel?.name.replace(/^Claude\s+|^GPT-|^Gemini\s+/i, '') || 'modelo'}
+        </span>
+        <span className="hidden xl:inline text-[7px] text-white/25 uppercase">{session.selectedThinkingLevel || activeModel?.thinkingDefault || ''}</span>
+      </button>
+
+      {isOpen && typeof document !== 'undefined' && createPortal(
+        <>
+          <button
+            className="fixed inset-0 z-[68] bg-transparent border-none cursor-default"
+            onClick={() => setIsOpen(false)}
+            aria-label="Fechar seletor de modelo"
+          />
+          <div className="fixed z-[69] bottom-20 left-1/2 -translate-x-1/2 w-[min(380px,calc(100vw-32px))] max-h-[72vh] overflow-y-auto no-scrollbar rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.055] via-black/[0.08] to-black/[0.18] backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.34)] p-4 text-left">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <p className="text-[8px] tracking-[0.22em] uppercase text-white/35">modelo da conversa</p>
+                <p className="text-[10px] text-white/65 mt-1 truncate max-w-[230px]">{session.label}</p>
+              </div>
+              <button onClick={() => setIsOpen(false)} className="p-1 text-white/35 hover:text-white bg-transparent border-none cursor-pointer"><X size={12} /></button>
+            </div>
+
+            <div className="flex gap-4 mb-3 overflow-x-auto no-scrollbar">
+              {installedProviderIds.map(item => {
+                const state = providers.find(providerItem => providerItem.id === item)
+                  || PROVIDER_CATALOG_FALLBACK.find(providerItem => providerItem.id === item);
+                return (
+                <button
+                  key={item}
+                  onClick={() => {
+                    const nextModel = models.find(model => model.provider === item && model.available !== false)
+                      || models.find(model => model.provider === item);
+                    setProvider(item);
+                    setModelId(nextModel?.id || '');
+                    setThinkingLevel(nextModel?.thinkingDefault || '');
+                    setAuthProfileId('');
+                    setSwitchError('');
+                  }}
+                  className={`flex items-center gap-1.5 text-[8px] tracking-[0.14em] uppercase bg-transparent border-none cursor-pointer pb-1 transition-colors ${draftProvider === item ? 'text-white border-b border-white/60' : 'text-white/30 hover:text-white/70'}`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${state?.availability === 'available' ? 'bg-emerald-400/75' : ['unavailable', 'quota_exhausted'].includes(String(state?.availability)) ? 'bg-rose-400/70' : 'bg-amber-300/55'}`} />
+                  {providerLabel(item, state)}
+                </button>
+              )})}
+            </div>
+
+            <div className="mb-4 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[8px] tracking-[0.14em] uppercase text-white/55">{providerStatusLabel(providerState)}</span>
+                <span className="text-[7px] tracking-[0.12em] uppercase text-white/25">
+                  {panelProfileCaption}
+                </span>
+              </div>
+              <p className="mt-1.5 text-[9px] text-white/60">
+                {profileDisplayName(panelProfile)}
+                {profileSecondaryLabel(panelProfile) ? ` · ${profileSecondaryLabel(panelProfile)}` : ''}
+              </p>
+              <div className="mt-2.5 border-t border-white/[0.06] pt-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[7px] tracking-[0.12em] uppercase text-white/25">cota geral do provider</span>
+                  <span className="text-[7px] text-white/25 truncate">
+                    {providerState?.usageLabel || 'sem telemetria'}
+                  </span>
+                </div>
+                {providerState?.usageScope === 'provider' && providerState.usageAccountEmail && (
+                  <p className="mt-1 text-[7px] text-white/20">
+                    fonte da telemetria: {providerState.usageAccountEmail} · não identifica a conta ativa
+                  </p>
+                )}
+              </div>
+              {providerState?.plan && (
+                <p className="mt-1.5 text-[7px] text-white/25">
+                  {providerState.plan}
+                </p>
+              )}
+              {(providerState?.usageWindows || []).map(window => (
+                <div key={window.label} className="mt-2">
+                  <div className="flex items-center justify-between text-[7px] text-white/30 uppercase tracking-[0.1em]">
+                    <span>{window.label} · {Math.max(0, 100 - window.usedPercent)}% livre</span>
+                    <span>reinicia {formatResetAt(window.resetAt)}</span>
+                  </div>
+                  <div className="mt-1 h-px bg-white/10 overflow-hidden">
+                    <div className="h-full bg-white/45" style={{ width: `${Math.max(0, 100 - window.usedPercent)}%` }} />
+                  </div>
+                </div>
+              ))}
+              {!(providerState?.usageWindows || []).length && (
+                <p className="mt-1.5 text-[7px] leading-relaxed text-white/22">Cota não informada pelo provider. O provider permanece visível.</p>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1 mb-4">
+              {providerModels.map(model => (
+                <button
+                  key={`${model.provider}/${model.id}`}
+                  disabled={model.available === false}
+                  onClick={() => {
+                    setModelId(model.id);
+                    setThinkingLevel(model.thinkingDefault || model.thinkingLevels[0]?.id || 'off');
+                  }}
+                  className={`w-full flex items-center justify-between gap-3 px-2 py-2 rounded-lg bg-transparent border-none text-left transition-colors disabled:cursor-not-allowed ${model.available === false ? 'text-white/18' : draftModel?.id === model.id ? 'bg-white/[0.08] text-white cursor-pointer' : 'text-white/45 hover:bg-white/[0.04] hover:text-white/80 cursor-pointer'}`}
+                >
+                  <span className="text-[10px] font-light truncate">{model.name}</span>
+                  <span className="text-[7px] tracking-[0.12em] uppercase text-white/25 shrink-0">{model.available === false ? 'indisponível' : formatTokenCount(model.contextWindow)}</span>
+                </button>
+              ))}
+              {providerModels.length === 0 && (
+                <p className="px-2 py-3 text-[8px] leading-relaxed text-white/30">Provider instalado, mas nenhum modelo foi informado na última leitura.</p>
+              )}
+            </div>
+
+            {orderedProfiles.length > 1 && (
+              <div className="mb-4">
+                <div className="mb-2 flex items-end justify-between gap-3">
+                  <p className="text-[7px] tracking-[0.18em] uppercase text-white/25">conta</p>
+                  <p className="text-[7px] text-white/30 text-right">
+                    ativa: <span className="text-white/65">{profileDisplayName(confirmedProfile)}</span>
+                    <span className="text-white/20"> · {authSelectionMode === 'explicit' ? 'fixada' : 'automática'}</span>
+                  </p>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setAuthProfileId('')}
+                    className={`w-full px-2 py-1.5 rounded-lg border-none text-left text-[8px] cursor-pointer ${!authProfileId ? 'bg-white/[0.08] text-white' : 'bg-transparent text-white/35'}`}
+                  >
+                    <span className="block">automática</span>
+                    <span className="mt-0.5 block text-[7px] text-white/28">
+                      resolução atual: {profileDisplayName(automaticProfile)}
+                      {profileSecondaryLabel(automaticProfile) ? ` · ${profileSecondaryLabel(automaticProfile)}` : ''}
+                    </span>
+                  </button>
+                  {orderedProfiles.map(profile => {
+                    const disabled = ['expired', 'error', 'missing'].includes(profile.status);
+                    const isConfirmed = profile.id === confirmedProfileId;
+                    return (
+                      <button
+                        key={profile.id}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => setAuthProfileId(profile.id)}
+                        className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border-none text-left text-[8px] ${disabled ? 'text-white/18 cursor-not-allowed' : authProfileId === profile.id ? 'bg-white/[0.08] text-white cursor-pointer' : 'bg-transparent text-white/35 hover:text-white/65 cursor-pointer'}`}
+                      >
+                        <span className="min-w-0">
+                          <span className="block truncate">{profileDisplayName(profile)}</span>
+                          <span className="mt-0.5 block truncate text-[7px] text-white/24">{profileSecondaryLabel(profile)}</span>
+                        </span>
+                        <span className="shrink-0 text-right text-[7px] uppercase">
+                          {authProfileId === profile.id && !isConfirmed ? 'selecionada · ' : ''}
+                          {isConfirmed ? 'ativa · ' : ''}{profile.status}{profile.expiresInLabel ? ` · ${profile.expiresInLabel}` : ''}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {draftModel && draftModel.thinkingLevels.length > 0 && (
+              <div className="mb-4">
+                <p className="text-[7px] tracking-[0.18em] uppercase text-white/25 mb-2">intensidade</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {draftModel.thinkingLevels.map(level => (
+                    <button
+                      key={level.id}
+                      onClick={() => setThinkingLevel(level.id)}
+                      className={`px-2 py-1 rounded-full border text-[7px] tracking-[0.1em] uppercase cursor-pointer transition-colors ${draftThinking === level.id ? 'border-white/35 bg-white/10 text-white' : 'border-white/10 bg-transparent text-white/30 hover:text-white/65'}`}
+                    >
+                      {level.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-[7px] tracking-[0.12em] uppercase text-white/25 mb-1.5">
+                <span>contexto</span>
+                <span>{formatTokenCount(usedTokens)} / {formatTokenCount(contextTokens)}</span>
+              </div>
+              <div className="h-px bg-white/10 overflow-hidden">
+                <div className="h-full bg-white/45 transition-all" style={{ width: `${usagePct}%` }} />
+              </div>
+            </div>
+
+            <button
+              onClick={applySelection}
+              disabled={!draftModel || draftModel.available === false || providerState?.quotaExhausted || isSaving || (orderedProfiles.length > 0 && usableProfiles.length === 0)}
+              className="w-full py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.13] disabled:opacity-30 text-[8px] tracking-[0.18em] uppercase text-white border border-white/10 cursor-pointer transition-colors"
+            >
+              {isSaving ? 'confirmando no OpenClaw…' : 'usar nesta conversa'}
+            </button>
+            {switchError ? (
+              <p className="text-[7px] leading-relaxed text-rose-200/65 mt-2.5">A troca não foi aplicada: {modelSwitchErrorLabel(switchError)}</p>
+            ) : (
+              <p className="text-[7px] leading-relaxed text-white/20 mt-2.5">O painel só fecha depois que o OpenClaw confirmar o modelo ativo nesta conversa.</p>
+            )}
+          </div>
+        </>,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function toRenderableConversationText(value: unknown): string {
+  const text = typeof value === 'string' ? value : '';
+  if (TECHNICAL_HISTORY_OMISSION.test(text)) {
+    return 'Esta resposta ficou grande demais para ser carregada integralmente neste histórico.';
+  }
+  return text;
 }
 
 function SortableChatItemDesktop({
@@ -415,13 +944,20 @@ import {
 } from '../services/pulsoService';
 import { authService } from '../../../shared/services/authService';
 import { lotusOpenClawClient } from '../services/lotusOpenClawClient';
+import { operatorControlService } from '../services/operatorControlService';
+import { DevicePresenceRail } from '../components/device/DevicePresenceRail';
+import { ExecutionTargetSelector } from '../components/device/ExecutionTargetSelector';
+import {
+  executionTargetEnvelope,
+  readLocalDeviceOrigin,
+  readExecutionTarget,
+  writeExecutionTarget,
+  type PulsoDeviceProjection,
+  type PulsoExecutionTarget,
+} from '../lib/deviceExecutionTarget';
 import { useSearchParams } from 'next/navigation';
 import { ContextSurfaceVariants } from '../components/system/ContextSurfaceVariants';
-import { 
-  MessageRenderer, 
-  MessageActions, 
-  formatMessageTimestamp 
-} from '../components/chat/MessageRenderer';
+import { MessageActions } from '../components/chat/MessageRenderer';
 import { routeInputToArea } from '../../../lib/pulso/AreaRouter';
 import { normalizeTranscript } from '../../../lib/pulso/normalizeTranscript';
 import { candidateAreas } from '../scripts/seedAreas';
@@ -431,6 +967,24 @@ import { SummaryCards } from '../../../components/pulso/SummaryCards';
 import { intentRouter } from '../../../lib/pulso/llm/IntentRouter';
 import { localActions } from '../../../lib/pulso/actions/localActions';
 import { VoiceSessionController, VoiceSessionState } from '../../../lib/pulso/audio/VoiceSessionController';
+import {
+  getPresenceDeviceId,
+  PresenceTransportPreference,
+  readPresenceTransportPreference,
+  shouldUseGeminiLive,
+  writePresenceTransportPreference,
+} from '../../../lib/pulso/audio/PresenceTransport';
+import {
+  PresenceRoutingDecision,
+  readPresenceHotContext,
+  refreshPresenceHotContext,
+  routePresenceIntent,
+} from '../../../lib/pulso/presence/PresenceCognitiveRouter';
+import {
+  createPresenceMesaArtifact,
+  isMesaDismissUtterance,
+  shouldOpenPresenceMesa,
+} from '../../../lib/pulso/presence/PresenceResultSurface';
 
 
 import { 
@@ -451,7 +1005,6 @@ import {
   Settings,
   Circle,
   Hash,
-  Database,
   Paperclip,
   FileText,
   Image as ImageIcon,
@@ -466,12 +1019,14 @@ import {
   Archive,
   ChevronDown,
   ChevronRight,
-  Globe,
-  Layers,
   Cpu,
   Palette,
   Video,
-  Terminal
+  Terminal,
+  ListTodo,
+  Mail,
+  MessageCircleMore,
+  ShieldCheck
 } from 'lucide-react';
 import { formatDate, truncateText } from '../utils/formatters';
 import { interpretLiveIntent } from '../utils/liveIntentInterpreter';
@@ -479,7 +1034,7 @@ import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, 
 import { db, storage } from '../../../shared/lib/firebase/client';
 import { ref as storageRef, uploadBytes, getDownloadURL, uploadBytesResumable } from "firebase/storage";
 import { firestorePaths } from '../services/firestorePaths';
-import { PulsoContextNode, Session } from '../types/pulso.types';
+import { Area, PulsoContextNode, Session } from '../types/pulso.types';
 import { sessionsService } from '../services/sessionsService';
 import dynamic from 'next/dynamic';
 import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
@@ -519,6 +1074,50 @@ interface Attachment {
   extractionMode?: 'none' | 'text' | 'ocr' | 'transcription' | 'multimodal';
 }
 
+const normalizeMessageAttachments = (value: unknown, contextId?: string | null): Attachment[] => {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((attachment): attachment is Record<string, unknown> => Boolean(
+      attachment && typeof attachment === 'object' && typeof (attachment as Record<string, unknown>).url === 'string'
+    ))
+    .map((attachment, index) => {
+      const mimeType = String(attachment.mimeType || attachment.mime || 'application/octet-stream');
+      const declaredType = String(attachment.type || '').toLowerCase();
+      const type: Attachment['type'] = declaredType === 'image' || mimeType.startsWith('image/')
+        ? 'image'
+        : declaredType === 'audio' || mimeType.startsWith('audio/')
+          ? 'audio'
+          : declaredType === 'pdf' || mimeType === 'application/pdf'
+            ? 'pdf'
+            : 'generic';
+      return {
+        ...attachment,
+        id: String(attachment.id || `attachment-${index}-${attachment.name || attachment.fileName || 'file'}`),
+        name: String(attachment.name || attachment.fileName || `arquivo-${index + 1}`),
+        type,
+        mimeType,
+        url: String(attachment.url),
+        sizeBytes: Number(attachment.sizeBytes || attachment.size || 0) || undefined,
+        createdAt: safeConvertToDate(attachment.createdAt) || new Date(),
+        contextId: String(attachment.contextId || contextId || ''),
+      };
+    });
+};
+
+const getAssistantAttachments = (value: unknown): Attachment[] => {
+  if (!value || typeof value !== 'object') return [];
+  const request = value as Record<string, unknown>;
+  const result = request.openclawResult && typeof request.openclawResult === 'object'
+    ? request.openclawResult as Record<string, unknown>
+    : null;
+  return normalizeMessageAttachments(
+    result?.attachments
+      || request.responseAttachments
+      || (request.requestType === 'active_message' ? request.attachments : undefined),
+    typeof request.contextId === 'string' ? request.contextId : null,
+  );
+};
+
 /**
  * Converts a persisted Session entity into the PulsoContextNode shape used throughout the UI.
  * This keeps backward compat while the UI layer gradually adopts Session directly.
@@ -530,11 +1129,26 @@ const sessionToContextNode = (session: Session): PulsoContextNode => ({
   chatId: 'default',
   openclawSessionKey: session.openclawSessionKey,
   label: session.label,
+  agentId: session.agentId,
+  assistantName: session.assistantName,
   archived: session.archived ?? false,
   isDefault: session.isDefault ?? false,
   lastMessageAt: session.lastMessageAt,
+  lastActivatedAt: session.lastActivatedAt,
   updatedAt: session.updatedAt,
   order: session.order,
+  selectedModelProvider: session.selectedModelProvider,
+  selectedModelId: session.selectedModelId,
+  selectedModelName: session.selectedModelName,
+  selectedThinkingLevel: session.selectedThinkingLevel,
+  selectedAuthProfileId: session.selectedAuthProfileId,
+  selectedResolvedAuthProfileId: session.selectedResolvedAuthProfileId,
+  selectedAuthProfileSource: session.selectedAuthProfileSource,
+  selectedAuthSelectionMode: session.selectedAuthSelectionMode,
+  modelContextTokens: session.modelContextTokens,
+  modelTotalTokens: session.modelTotalTokens,
+  modelUsageFresh: session.modelUsageFresh,
+  modelStateUpdatedAt: session.modelStateUpdatedAt,
 });
 
 /**
@@ -577,6 +1191,7 @@ const LOADING_PLACEHOLDER_NODE: PulsoContextNode = {
 const AREA_NAMES: Record<string, string> = {
   area_eu: "eu",
   area_trabalho: "trabalho",
+  area_guayi: "guayi",
   area_casa: "casa",
   area_familia: "família",
   area_criacao: "criação",
@@ -595,6 +1210,7 @@ const AREA_NAMES: Record<string, string> = {
 const AREA_ORDER = [
   "area_eu",
   "area_trabalho",
+  "area_guayi",
   "area_casa",
   "area_familia",
   "area_criacao",
@@ -770,7 +1386,10 @@ interface Message {
   id: string;
   sender: 'user' | 'lotus' | 'system';
   text: string;
+  assistantName?: string;
+  agentId?: string;
   timestamp: Date;
+  originMode?: 'text' | 'voice' | 'presence' | 'recording_once' | 'recording_meeting' | 'local_fast_path' | 'quick_read';
   interpretation?: {
     intent: string;
     domain: string;
@@ -862,6 +1481,26 @@ export default function LivePage() {
   const [inputHeight, setInputHeight] = React.useState(36);
   const [windowWidth, setWindowWidth] = React.useState<number>(1024);
   const [windowHeight, setWindowHeight] = React.useState<number>(768);
+  const [devicePresence, setDevicePresence] = React.useState<PulsoDeviceProjection[]>([]);
+  const [executionTarget, setExecutionTarget] = React.useState<PulsoExecutionTarget>('auto');
+  const [localDeviceOrigin, setLocalDeviceOrigin] = React.useState<'imac' | 'macbook' | null>(null);
+
+  const selectExecutionTarget = React.useCallback((target: PulsoExecutionTarget) => {
+    setExecutionTarget(target);
+    if (typeof window !== 'undefined') writeExecutionTarget(target, window.sessionStorage);
+  }, []);
+
+  React.useEffect(() => {
+    setExecutionTarget(readExecutionTarget(window.sessionStorage));
+    void readLocalDeviceOrigin().then(status => {
+      setLocalDeviceOrigin(status.configured && status.deviceKey ? status.deviceKey : null);
+    });
+  }, []);
+
+  React.useEffect(() => operatorControlService.subscribeRuntime(
+    runtime => setDevicePresence(runtime?.devices || []),
+    subscriptionError => console.warn('[PULSO_DEVICE_PRESENCE]', subscriptionError.message),
+  ), []);
 
   React.useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -895,14 +1534,7 @@ export default function LivePage() {
     }
   }, []);
 
-  const [messages, setMessages] = React.useState<Message[]>([
-    {
-      id: 'welcome',
-      sender: 'lotus',
-      text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
-      timestamp: new Date()
-    }
-  ]);
+  const [messages, setMessages] = React.useState<Message[]>([]);
   const [lastSentRequestsByContext, setLastSentRequestsByContext] = React.useState<Record<string, string>>({});
   const [contextTypingStates, setContextTypingStates] = React.useState<Record<string, boolean>>({});
   const [isSidebarOpen, setIsSidebarOpen] = React.useState(false);
@@ -914,10 +1546,16 @@ export default function LivePage() {
   const [pendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
   /** v2: sessions loaded from Firestore pulso_sessions (replaces customContextNodes + INITIAL_CONTEXT_NODES) */
   const [sessions, setSessions] = React.useState<PulsoContextNode[]>([LOADING_PLACEHOLDER_NODE]);
+  const [modelCatalog, setModelCatalog] = React.useState<PulsoModelCatalogEntry[]>(MODEL_CATALOG_FALLBACK);
+  const [providerCatalog, setProviderCatalog] = React.useState<PulsoProviderCatalogEntry[]>(PROVIDER_CATALOG_FALLBACK);
   const [sessionsLoaded, setSessionsLoaded] = React.useState(false);
   const [isAtelieActive, setIsAtelieActive] = React.useState(false);
   const [isEstudioActive, setIsEstudioActive] = React.useState(false);
   const [isMesaOpen, setIsMesaOpen] = React.useState(false);
+  const [isBrowserOpen, setIsBrowserOpen] = React.useState(false);
+  const [isBrowserCollapsed, setIsBrowserCollapsed] = React.useState(false);
+  const [isBrowserExpanded, setIsBrowserExpanded] = React.useState(false);
+  const [browserRequestedUrl, setBrowserRequestedUrl] = React.useState<string | null>(null);
   // Split desktop: o chat principal mais até três painéis adicionais.
   // O contexto focado é sempre o destino do compositor único.
   const [secondaryContextIds, setSecondaryContextIds] = React.useState<string[]>([]);
@@ -945,6 +1583,42 @@ export default function LivePage() {
       setIsMesaCollapsed(false);
     }
   }, [activeMesaArtifact]);
+
+  React.useEffect(() => {
+    if (isMesaOpen) {
+      setIsBrowserOpen(false);
+      setIsBrowserExpanded(false);
+    }
+  }, [isMesaOpen]);
+
+  const openBrowserMesa = React.useCallback(() => {
+    // MESA can hold one active matter at a time. Closing the document here
+    // preserves the chat while avoiding two competing right-side surfaces.
+    setIsMesaOpen(false);
+    setIsMesaCollapsed(false);
+    setIsBrowserCollapsed(false);
+    setIsBrowserOpen(true);
+  }, []);
+
+  React.useEffect(() => {
+    const onBrowserNavigate = (event: Event) => {
+      const url = (event as CustomEvent<{ url?: string }>).detail?.url;
+      if (!url) return;
+      openBrowserMesa();
+      setBrowserRequestedUrl(url);
+    };
+    const onDocumentLink = (event: MouseEvent) => {
+      const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const href = anchor.href;
+      if (!/^https?:\/\//.test(href) || new URL(href).origin === window.location.origin) return;
+      event.preventDefault();
+      onBrowserNavigate(new CustomEvent('pulso:browser:navigate', { detail: { url: href } }));
+    };
+    window.addEventListener('pulso:browser:navigate', onBrowserNavigate as EventListener);
+    document.addEventListener('click', onDocumentLink, true);
+    return () => { window.removeEventListener('pulso:browser:navigate', onBrowserNavigate as EventListener); document.removeEventListener('click', onDocumentLink, true); };
+  }, [openBrowserMesa]);
 
   const [isArcaOpen, setIsArcaOpen] = React.useState(false);
   const [isEngineeringActive, setIsEngineeringActive] = React.useState(false);
@@ -1030,7 +1704,20 @@ export default function LivePage() {
           (snapshot) => {
             const loaded: PulsoContextNode[] = [];
             snapshot.forEach((docSnap) => {
-              const data = docSnap.data() as Session;
+              const raw = docSnap.data() as Session & { documentKind?: string; models?: PulsoModelCatalogEntry[]; providers?: PulsoProviderCatalogEntry[] };
+              if (raw.documentKind === 'model_catalog') {
+                const models = Array.isArray(raw.models) ? raw.models : [];
+                const liveModels = models.filter(model => (
+                  model && typeof model.id === 'string' && typeof model.provider === 'string'
+                ));
+                // O catálogo vivo é autoritativo. Mesclar com o estado anterior
+                // mantinha modelos removidos/indisponíveis clicáveis no seletor.
+                setModelCatalog(liveModels);
+                const liveProviders = Array.isArray(raw.providers) ? raw.providers : [];
+                setProviderCatalog(liveProviders.filter(provider => provider?.id));
+                return;
+              }
+              const data = raw as Session;
               if (!data.archived) {
                 loaded.push(sessionToContextNode({ ...data, id: docSnap.id }));
               }
@@ -1067,7 +1754,6 @@ export default function LivePage() {
     return () => { if (unsubscribe) unsubscribe(); };
   }, [db, loading]);
 
-
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
     const updateThemeColor = () => {
@@ -1099,8 +1785,24 @@ export default function LivePage() {
 
 
   const pageLoadTimeRef = React.useRef(new Date());
+  const [pageLoadReadFallback] = React.useState(() => new Date().toISOString());
   const [lastReadTimes, setLastReadTimes] = React.useState<Record<string, string>>({});
   const [latestIncomingTimes, setLatestIncomingTimes] = React.useState<Record<string, string>>({});
+
+  const sortContextsByRecentActivity = React.useCallback((a: PulsoContextNode, b: PulsoContextNode) => {
+    const activityTime = (node: PulsoContextNode) => {
+      const incoming = latestIncomingTimes[node.contextId];
+      const realActivity = Math.max(
+        safeConvertToDate(incoming)?.getTime() || 0,
+        safeConvertToDate(node.lastActivatedAt)?.getTime() || 0,
+        safeConvertToDate(node.lastMessageAt)?.getTime() || 0,
+      );
+      return realActivity || safeConvertToDate(node.updatedAt)?.getTime() || 0;
+    };
+    const recentDelta = activityTime(b) - activityTime(a);
+    if (recentDelta !== 0) return recentDelta;
+    return sortByOrder(a, b);
+  }, [latestIncomingTimes]);
   
   const markContextAsRead = React.useCallback((contextId: string) => {
     const nowStr = new Date().toISOString();
@@ -1132,6 +1834,15 @@ export default function LivePage() {
   );
   const hasSplitChats = secondaryContextNodes.length > 0;
   const sendTargetContextNode = splitContextNodes.find(node => node.contextId === focusedPaneContextId) || activeContextNode;
+  const sendTargetAssistant = resolveAssistantIdentity(
+    sendTargetContextNode as unknown as Record<string, unknown>,
+    sendTargetContextNode.openclawSessionKey,
+  );
+  // Em split, o chat-base pode continuar montado à esquerda, mas o único
+  // destino válido do compositor é o painel focado. Todo sinal operacional
+  // que orienta escrita (inclusive COMPROMISSO) precisa seguir esta mesma
+  // identidade, nunca o contexto-base.
+  const sendTargetCommitment = contextStatesMap[sendTargetContextNode.contextId]?.strongState?.activeCommitment;
 
   React.useEffect(() => {
     // Cada abertura do split parte do centro. A posição é livre durante essa
@@ -1331,8 +2042,8 @@ export default function LivePage() {
     }
     // Fallback: most recently active session
     const sortedByLatest = [...sessions].sort((a, b) => {
-      const dateA = safeConvertToDate(a.lastMessageAt) || safeConvertToDate(a.updatedAt);
-      const dateB = safeConvertToDate(b.lastMessageAt) || safeConvertToDate(b.updatedAt);
+      const dateA = safeConvertToDate(a.lastActivatedAt) || safeConvertToDate(a.lastMessageAt) || safeConvertToDate(a.updatedAt);
+      const dateB = safeConvertToDate(b.lastActivatedAt) || safeConvertToDate(b.lastMessageAt) || safeConvertToDate(b.updatedAt);
       const timeA = dateA ? dateA.getTime() : 0;
       const timeB = dateB ? dateB.getTime() : 0;
       return timeB - timeA;
@@ -1410,6 +2121,36 @@ export default function LivePage() {
     });
   }, [messages, activeContextNode.contextId]);
 
+  // Progress used to scan the whole conversation three times for every
+  // progress item during render (findIndex + filter + some). A long chat with
+  // relay updates therefore became quadratic precisely while the composer was
+  // updating. Build this index once per message change instead.
+  const progressGroups = React.useMemo(() => {
+    const groups = new Map<string, { firstId: string; updates: Message[]; hasFinalResponse: boolean }>();
+    const completedRequestIds = new Set(
+      currentMessages
+        .filter(message => !message.isProgressUpdate && message.sender === 'lotus' && message.requestId)
+        .map(message => message.requestId as string)
+    );
+
+    currentMessages.forEach(message => {
+      if (!message.isProgressUpdate) return;
+      const key = message.originRequestId || message.id;
+      const group = groups.get(key);
+      if (group) {
+        group.updates.push(message);
+      } else {
+        groups.set(key, {
+          firstId: message.id,
+          updates: [message],
+          hasFinalResponse: Boolean(message.originRequestId && completedRequestIds.has(message.originRequestId)),
+        });
+      }
+    });
+
+    return groups;
+  }, [currentMessages]);
+
   const [expandedProgressGroups, setExpandedProgressGroups] = React.useState<Record<string, boolean>>({});
 
   const setContextTyping = (contextId: string, typing: boolean) => {
@@ -1468,6 +2209,26 @@ export default function LivePage() {
     setFocusedPaneContextId(newNode.contextId);
     return true;
   }, [allContextNodes]);
+
+  const handleApplySessionModel = React.useCallback(async (
+    contextId: string,
+    selection: { provider: string; modelId: string; modelName: string; thinkingLevel: string; contextWindow: number; authProfileId?: string },
+  ) => {
+    const targetSession = sessions.find(session => session.contextId === contextId);
+    if (!targetSession?.openclawSessionKey) throw new Error('Sessão sem vínculo com o OpenClaw.');
+    const request = await lotusOpenClawClient.switchSessionModel({
+      contextId,
+      areaId: targetSession.areaId,
+      chatId: targetSession.chatId,
+      openclawSessionKey: targetSession.openclawSessionKey,
+      selection,
+    });
+    const confirmed = (request.openclawResult as any)?.meta?.sessionModelState;
+    if (!confirmed?.selectedModelId) throw new Error('O OpenClaw não confirmou o modelo ativo.');
+    setSessions(previous => previous.map(session => (
+      session.contextId === contextId ? { ...session, ...confirmed } : session
+    )));
+  }, [sessions]);
 
   const dynamicAreas = React.useMemo(() => {
     const list: Array<{ id: string; name: string; order: number }> = [];
@@ -1599,6 +2360,25 @@ export default function LivePage() {
         </svg>
       );
     }
+    if (identifier.includes('guayi')) {
+      return (
+        <svg
+          viewBox="0 0 24 24"
+          className="w-[1.1em] h-[1.1em] inline-block align-middle"
+          style={{ display: 'inline-block' }}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.45"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M12 20V10.25" />
+          <path d="M12 13.25C9.15 13.25 7.25 11.55 7.25 8.5c2.9 0 4.75 1.7 4.75 4.75Z" />
+          <path d="M12 10.75C12 7.7 13.9 6 16.75 6c0 3.05-1.9 4.75-4.75 4.75Z" />
+        </svg>
+      );
+    }
     if (identifier.includes('casa')) return '⌂';
     if (identifier.includes('familia') || identifier.includes('família')) return '◎';
     if (identifier.includes('trabalho')) return '▦';
@@ -1664,6 +2444,7 @@ export default function LivePage() {
   const [ttsPrefs, setTtsPrefs] = React.useState<TTSPreferences>(() => ttsAdapter.getPreferences());
   const [availableVoices, setAvailableVoices] = React.useState<SpeechSynthesisVoice[]>([]);
   const [isTtsSettingsOpen, setIsTtsSettingsOpen] = React.useState(false);
+  const [presenceTransport, setPresenceTransport] = React.useState<PresenceTransportPreference>(() => readPresenceTransportPreference());
   const [kokoroEndpoint, setKokoroEndpoint] = React.useState(() => {
     if (typeof window !== 'undefined') {
       return safeStorageGet('pulso_tts_kokoro_endpoint') || 'http://127.0.0.1:8880/v1/audio/speech';
@@ -1821,7 +2602,25 @@ export default function LivePage() {
     });
   }, []);
 
+  // A seleção pode chegar por mais de uma superfície (linha, painel dividido,
+  // foco do compositor). Persistir cada foco repetido cria um timestamp novo,
+  // dispara o snapshot global de sessões e repinta toda a LivePage. No WebKit
+  // isso mantém as camadas animadas/filtradas em composição mesmo sem uma troca
+  // real de conversa. A recência só muda quando o destino muda de fato.
+  const lastActivatedContextIdRef = React.useRef<string | null>(null);
+  const recordSessionActivation = React.useCallback((contextId: string) => {
+    if (!contextId || contextId === 'loading') return;
+    if (lastActivatedContextIdRef.current === contextId) return;
+    lastActivatedContextIdRef.current = contextId;
+    const activatedAt = new Date();
+    setSessions(current => current.map(session => (
+      session.contextId === contextId ? { ...session, lastActivatedAt: activatedAt } : session
+    )));
+    void sessionsService.activateSession(contextId);
+  }, []);
+
   const selectChatForWriting = React.useCallback((contextNode: PulsoContextNode) => {
+    recordSessionActivation(contextNode.contextId);
     const isMobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
     if (isMobile || !hasSplitChats) {
       setSecondaryContextIds([]);
@@ -1845,11 +2644,12 @@ export default function LivePage() {
     }
     setFocusedPaneContextId(contextNode.contextId);
     focusComposer();
-  }, [activeContextNode.contextId, focusComposer, focusedPaneContextId, hasSplitChats, splitContextNodes]);
+  }, [activeContextNode.contextId, focusComposer, focusedPaneContextId, hasSplitChats, recordSessionActivation, splitContextNodes]);
 
   const openChatInNewPane = React.useCallback((contextId: string) => {
     const contextNode = allContextNodes.find(node => node.contextId === contextId);
     if (!contextNode) return;
+    recordSessionActivation(contextId);
     const alreadyOpen = splitContextNodes.some(node => node.contextId === contextId);
     if (alreadyOpen) {
       setFocusedPaneContextId(contextId);
@@ -1864,7 +2664,7 @@ export default function LivePage() {
     setSecondaryContextIds(current => [...current, contextId].slice(0, 3));
     setFocusedPaneContextId(contextId);
     focusComposer();
-  }, [allContextNodes, focusComposer, splitContextNodes]);
+  }, [allContextNodes, focusComposer, recordSessionActivation, splitContextNodes]);
 
   const closeSplitPane = React.useCallback((contextId: string) => {
     if (contextId === activeContextNode.contextId) {
@@ -1922,6 +2722,13 @@ export default function LivePage() {
         console.warn('Oscillator setup failed:', err);
       }
     });
+
+    // Estes contextos existem apenas para um sinal curto. Mantê-los suspensos
+    // depois do som deixa o WebKit registrado como cliente silencioso do
+    // CoreAudio por horas.
+    window.setTimeout(() => {
+      if (ctx.state !== 'closed') void ctx.close();
+    }, Math.ceil((duration + 0.25) * 1000));
   }, []);
 
   const playPresenceSoundCue = React.useCallback((type: 'start_listening' | 'sent' | 'response_arrived' | 'speak_start' | 'error') => {
@@ -2015,8 +2822,22 @@ export default function LivePage() {
   const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
   const audioContextRef = React.useRef<AudioContext | null>(null);
   const analyserRef = React.useRef<AnalyserNode | null>(null);
+  const mediaStreamSourceRef = React.useRef<MediaStreamAudioSourceNode | null>(null);
   const microphoneStreamRef = React.useRef<MediaStream | null>(null);
   const audioChunksRef = React.useRef<Blob[]>([]);
+  const recordingIdRef = React.useRef<string | null>(null);
+  const recordingArtifactPathRef = React.useRef<string | null>(null);
+  const recordingPcmSpoolBufferRef = React.useRef<Float32Array[]>([]);
+  const recordingPcmSpoolSamplesRef = React.useRef(0);
+  const recordingPcmSampleRateRef = React.useRef(48_000);
+  const recordingPcmProcessorRef = React.useRef<ScriptProcessorNode | null>(null);
+  const recordingSilentGainRef = React.useRef<GainNode | null>(null);
+  const recordingSpoolWriteChainRef = React.useRef<Promise<void>>(Promise.resolve());
+  const recordingSpoolErrorRef = React.useRef<Error | null>(null);
+  // O ciclo da gravação comum só termina depois de stop, WAV, transcrição e
+  // compositor/envio. Estados visuais podem mudar antes desses callbacks;
+  // esta trava impede que outro MediaRecorder seja aberto nesse intervalo.
+  const recordingCycleActiveRef = React.useRef(false);
   const silenceStartRef = React.useRef<number>(0);
   const animationFrameRef = React.useRef<number>(0);
   const startSpeechRecognitionRef = React.useRef<any>(null);
@@ -2026,6 +2847,42 @@ export default function LivePage() {
   // Atualizações podem reaparecer em cada snapshot do Firestore. Esta memória
   // local impede a mesma frase de ser narrada repetidamente na voz.
   const narratedPresenceProgressRef = React.useRef<Set<string>>(new Set());
+  const presentedPresenceResultsRef = React.useRef<Set<string>>(new Set());
+
+  const flushRecordingSpool = React.useCallback((force = false) => {
+    const recordingId = recordingIdRef.current;
+    if (!recordingId || recordingPcmSpoolBufferRef.current.length === 0) return;
+    if (!force && recordingPcmSpoolSamplesRef.current < recordingPcmSampleRateRef.current) return;
+
+    const chunks = recordingPcmSpoolBufferRef.current;
+    recordingPcmSpoolBufferRef.current = [];
+    recordingPcmSpoolSamplesRef.current = 0;
+    const pcmBytes = chunks.flatMap(float32ToInt16Bytes);
+    recordingSpoolWriteChainRef.current = recordingSpoolWriteChainRef.current
+      .then(async () => {
+        await invoke<number>('voice_recording_append', { recordingId, pcmBytes });
+      })
+      .catch((error) => {
+        recordingSpoolErrorRef.current = error instanceof Error ? error : new Error(String(error));
+        console.error('[PULSO_RECORDING_SPOOL_WRITE_FAILED]', { recordingId, error });
+      });
+  }, []);
+
+  React.useEffect(() => {
+    if (!isTauriRuntime()) return;
+    invoke<RecoverableVoiceRecording[]>('voice_recording_recover_incomplete')
+      .then((recordings) => {
+        if (recordings.length > 0) {
+          console.warn('[PULSO_RECOVERABLE_RECORDINGS_FOUND]', {
+            count: recordings.length,
+            recordingIds: recordings.map((recording) => recording.recordingId),
+          });
+          setToastMessage(`${recordings.length} áudio${recordings.length === 1 ? '' : 's'} recuperável${recordings.length === 1 ? '' : 'is'} em Documentos/PULSO`);
+          window.setTimeout(() => setToastMessage(null), 6000);
+        }
+      })
+      .catch((error) => console.error('[PULSO_RECORDING_RECOVERY_FAILED]', error));
+  }, []);
 
   React.useEffect(() => {
     voiceModeRef.current = voiceMode;
@@ -2037,25 +2894,17 @@ export default function LivePage() {
     console.log('[PULSO_VOICE_STATE_CHANGED]', { state: voiceState });
   }, [voiceState]);
 
-  const chatEndRef = React.useRef<HTMLDivElement>(null);
-  const scrollContainerRef = React.useRef<HTMLDivElement>(null);
-  const [showScrollButton, setShowScrollButton] = React.useState(false);
-
-  const scrollToBottom = React.useCallback((smooth = true) => {
-    if (scrollContainerRef.current) {
-      const container = scrollContainerRef.current;
-      container.scrollTop = container.scrollHeight;
-      chatEndRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' });
-    }
-  }, []);
-
-  const handleScroll = React.useCallback(() => {
-    if (!scrollContainerRef.current) return;
-    const container = scrollContainerRef.current;
-    const threshold = 120;
-    const isScrolledUp = container.scrollHeight - container.scrollTop - container.clientHeight > threshold;
-    setShowScrollButton(isScrolledUp);
-  }, []);
+  const {
+    scrollRef: scrollContainerRef,
+    showReturnToLatest: showScrollButton,
+    scrollToLatest: scrollToBottom,
+    handleScroll,
+  } = useConversationReadingAnchor({
+    contextId: activeContextNode.contextId,
+    lastReadAt: lastReadTimes[activeContextNode.contextId] || pageLoadReadFallback,
+    messages: currentMessages,
+    bottomOffset: inputHeight,
+  });
 
 
 
@@ -2310,39 +3159,6 @@ export default function LivePage() {
       setSubmittingExecutionId(null);
     }
   };
-  // Unified robust scroll-to-bottom controller.
-  // Fires when the active session changes (switching chats) or new messages arrive.
-  // Uses requestAnimationFrame so we scroll AFTER the browser has painted the new content.
-  React.useEffect(() => {
-    if (currentMessages.length === 0) return;
-
-    // Immediate jump (no animation) to ensure the correct position before paint
-    scrollToBottom(false);
-
-    // Then cascade with smooth passes to catch async content (images, lazy markdown, typing bubble)
-    let raf: number;
-    const scheduleRaf = () => {
-      raf = requestAnimationFrame(() => scrollToBottom(false));
-    };
-    scheduleRaf();
-
-    const t1 = setTimeout(() => scrollToBottom(true), 80);
-    const t2 = setTimeout(() => scrollToBottom(true), 300);
-    const t3 = setTimeout(() => scrollToBottom(true), 700);
-    const t4 = setTimeout(() => scrollToBottom(true), 1500);
-
-    return () => {
-      cancelAnimationFrame(raf);
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-      clearTimeout(t4);
-    };
-  }, [currentMessages.length, isTyping, activeContextNode.contextId, scrollToBottom]);
-
-  React.useEffect(() => {
-    scrollToBottom(false);
-  }, [inputHeight, scrollToBottom]);
   // Load database state once
   React.useEffect(() => {
     let cancelled = false;
@@ -2410,9 +3226,12 @@ export default function LivePage() {
           }
 
           if (req.requestType === "progress_update") {
+            const assistantIdentity = resolveAssistantIdentity(req, activeContextNode.openclawSessionKey);
             chatHistory.push({
               id: `lotus-progress-${req.id || Math.random()}`,
               sender: 'lotus',
+              assistantName: assistantIdentity.name,
+              agentId: assistantIdentity.agentId,
               text: req.text || req.message || '',
               timestamp: reqTime,
               contextId: req.contextId || null,
@@ -2427,35 +3246,43 @@ export default function LivePage() {
           
           if (isConvCommand) {
             const status = req.status;
-            const responseText = req.openclawResult?.responseText ?? null;
+            const responseText = toRenderableConversationText(getAssistantResponseText(req));
             const hasRealResponse = responseText && responseText.trim() !== '';
+            const responseAttachments = getAssistantAttachments(req);
+            const assistantIdentity = resolveAssistantIdentity(req, activeContextNode.openclawSessionKey);
             
             const isAcceptedStatus = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification'].includes(status || '');
-            if (isAcceptedStatus && hasRealResponse) {
+            if (isAcceptedStatus && (hasRealResponse || responseAttachments.length > 0)) {
               console.log('[PULSO_RESPONSE_RENDERED]', { requestId: req.id, responseText });
               chatHistory.push({
                 id: `lotus-${req.id || Math.random()}`,
                 sender: 'lotus',
+                assistantName: assistantIdentity.name,
+                agentId: assistantIdentity.agentId,
                 text: responseText || '',
                 timestamp: safeConvertToDate(req.updatedAt) || reqTime,
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
                 handoffStatus: req.status,
                 requestId: req.id || undefined,
+                originMode: req.originMode || req.mode,
                 originalCommand: req.summary || req.title || undefined,
                 executedAt: req.executedAt ? (req.executedAt instanceof Date ? req.executedAt.toISOString() : typeof req.executedAt === 'string' ? req.executedAt : req.executedAt.toDate?.().toISOString() || String(req.executedAt)) : undefined,
                 executedBy: req.executedBy || undefined,
                 createdEntityRef: req.createdEntityRef || undefined,
                 executionError: req.executionError || undefined,
-                contextId: req.contextId || null
+                contextId: req.contextId || null,
+                attachments: responseAttachments.length > 0 ? responseAttachments : undefined,
               });
             } else if (status === 'error' || status === 'timeout') {
               console.log('[PULSO_RENDER_ERROR_STATE]', { requestId: req.id, status });
-              const errorText = req.openclawResult?.responseText || req.openclawResult?.error || 'Falha operacional (Nuvem indisponível / Sem quota).';
+              const errorText = toRenderableConversationText(req.openclawResult?.responseText) || req.openclawResult?.error || 'Falha operacional (Nuvem indisponível / Sem quota).';
               chatHistory.push({
                 id: `lotus-${req.id || Math.random()}`,
                 sender: 'lotus',
-                text: `[Lótus] ${errorText}`,
+                assistantName: assistantIdentity.name,
+                agentId: assistantIdentity.agentId,
+                text: `[${assistantIdentity.name}] ${errorText}`,
                 timestamp: safeConvertToDate(req.updatedAt) || reqTime,
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
@@ -2468,15 +3295,19 @@ export default function LivePage() {
           }
         });
 
-        setMessages([
-          {
-            id: 'welcome',
-            sender: 'lotus',
-            text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
-            timestamp: new Date()
-          },
-          ...chatHistory
-        ]);
+        const sessionAssistant = resolveAssistantIdentity(
+          activeContextNode as unknown as Record<string, unknown>,
+          activeContextNode.openclawSessionKey,
+        );
+        const welcomeMessages: Message[] = sessionAssistant.agentId === 'main' ? [{
+          id: 'welcome',
+          sender: 'lotus',
+          assistantName: sessionAssistant.name,
+          agentId: sessionAssistant.agentId,
+          text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
+          timestamp: new Date(),
+        }] : [];
+        setMessages([...welcomeMessages, ...chatHistory]);
         void Promise.all([
           routinesService.getAll().catch(e => { console.error(e); return []; }),
           agentsService.getAll().catch(e => { console.error(e); return []; }),
@@ -2602,14 +3433,18 @@ export default function LivePage() {
               text: req.input || req.rawInput || req.summary || req.title || '',
               timestamp: reqTime,
               contextId: req.contextId || null,
+              originMode: req.originMode || req.mode,
               attachments: atts
             });
           }
 
           if (req.requestType === "progress_update") {
+            const assistantIdentity = resolveAssistantIdentity(req, activeContextNode.openclawSessionKey);
             chatHistory.push({
               id: `lotus-progress-${req.id}`,
               sender: 'lotus',
+              assistantName: assistantIdentity.name,
+              agentId: assistantIdentity.agentId,
               text: req.text || req.message || '',
               timestamp: reqTime,
               contextId: req.contextId || null,
@@ -2633,7 +3468,7 @@ export default function LivePage() {
               && !narratedPresenceProgressRef.current.has(req.id);
             if (canNarrateProgress) {
               const progressText = (req.text || req.message || '').trim();
-              if (progressText && presenceController?.notifyPresenceCheckpoint(progressText)) {
+              if (progressText && presenceController?.notifyPresenceCheckpoint(progressText, originRequestId)) {
                 narratedPresenceProgressRef.current.add(req.id);
                 console.log('[PULSO_GEMINI_LIVE_CHECKPOINT_NARRATED]', { requestId: req.id });
               }
@@ -2644,8 +3479,10 @@ export default function LivePage() {
 
           if (isConvCommand) {
             const status = req.status;
-            const responseText = req.openclawResult?.responseText ?? null;
+            const responseText = toRenderableConversationText(getAssistantResponseText(req));
             const hasRealResponse = responseText && responseText.trim() !== '';
+            const responseAttachments = getAssistantAttachments(req);
+            const assistantIdentity = resolveAssistantIdentity(req, activeContextNode.openclawSessionKey);
 
             // Check if auto TTS needs to be triggered in presence mode
             const originRequestId = req.meta?.originRequestId || req.openclawResult?.meta?.originRequestId || req.originRequestId || req.id;
@@ -2663,6 +3500,29 @@ export default function LivePage() {
               const isRecent = reqTimeMs > presenceSessionStartTimeRef.current;
               const presenceController = voiceSessionControllerRef.current;
               const useGeminiNarration = presenceController?.isGeminiLiveActive() ?? false;
+
+              if (
+                status === 'success'
+                && hasRealResponse
+                && isPresenceActive
+                && isRecent
+                && !presentedPresenceResultsRef.current.has(originRequestId)
+                && shouldOpenPresenceMesa(responseText)
+              ) {
+                const responseSession = sessionsRef.current.find(session => session.contextId === req.contextId);
+                const responseArea = (state?.allAreas || []).find((area: Area) => area.id === req.areaId);
+                setActiveMesaArtifact(createPresenceMesaArtifact({
+                  requestId: originRequestId,
+                  resultText: responseText,
+                  contextId: req.contextId || undefined,
+                  areaName: responseArea?.name,
+                  sessionLabel: responseSession?.label,
+                }));
+                setIsMesaCollapsed(false);
+                setIsMesaOpen(true);
+                presentedPresenceResultsRef.current.add(originRequestId);
+                console.log('[PULSO_PRESENCE_MESA_OPENED]', { requestId: originRequestId, contextId: req.contextId });
+              }
               
               if (!isPresenceActive || !isRecent) {
                 if (!spokenRequestsRef.current.has(req.id)) {
@@ -2677,14 +3537,21 @@ export default function LivePage() {
                 }
               } else if (spokenRequestsRef.current.has(originRequestId)) {
                 console.log('[PULSO_PRESENCE_AUTO_TTS_DEDUPED]', { requestId: originRequestId });
-              } else if (useGeminiNarration && presenceController?.narratePresenceResult(ttsText)) {
-                // A resposta completa continua no chat. Na conversa falada,
-                // a Gemini só a traduz para uma devolutiva curta e humana.
+              } else if (useGeminiNarration && presenceController) {
+                const narrated = presenceController.narratePresenceResult(ttsText, originRequestId);
+                // No transporte Gemini, o controlador é também a autoridade
+                // para suprimir resultados velhos ou sociais. Nunca deixar
+                // esses casos caírem no TTS local e invadirem outro turno.
                 spokenRequestsRef.current.add(originRequestId);
                 // Não deixa uma resposta antiga voltar a ser confundida com
                 // uma interação aberta numa próxima sessão de Presença.
                 voiceReplyRequestsRef.current.delete(originRequestId);
-                console.log('[PULSO_GEMINI_LIVE_RESULT_NARRATED]', { requestId: originRequestId });
+                console.log(
+                  narrated
+                    ? '[PULSO_GEMINI_LIVE_RESULT_NARRATED]'
+                    : '[PULSO_GEMINI_LIVE_RESULT_SUPPRESSED]',
+                  { requestId: originRequestId },
+                );
               } else if (voiceStateRef.current === 'speaking') {
                 console.log('[PULSO_PRESENCE_AUTO_TTS_SKIPPED_ALREADY_SPEAKING]', { requestId: req.id });
               } else {
@@ -2745,6 +3612,10 @@ export default function LivePage() {
                       }
                       return prev;
                     });
+                  },
+                  {
+                    requestId: originRequestId,
+                    kind: 'result',
                   }
                   );
                 }
@@ -2752,11 +3623,13 @@ export default function LivePage() {
             }
 
             const isAcceptedStatus = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification'].includes(status || '');
-            if (isAcceptedStatus && hasRealResponse) {
+            if (isAcceptedStatus && (hasRealResponse || responseAttachments.length > 0)) {
               console.log('[PULSO_RESPONSE_RENDERED]', { requestId: req.id, responseText });
               chatHistory.push({
                 id: `lotus-${req.id}`,
                 sender: 'lotus',
+                assistantName: assistantIdentity.name,
+                agentId: assistantIdentity.agentId,
                 text: responseText || '',
                 timestamp: safeConvertToDate(req.updatedAt) || reqTime,
                 interpretation: req.interpretation,
@@ -2768,15 +3641,18 @@ export default function LivePage() {
                 executedBy: req.executedBy || undefined,
                 createdEntityRef: req.createdEntityRef || undefined,
                 executionError: req.executionError || undefined,
-                contextId: req.contextId || null
+                contextId: req.contextId || null,
+                attachments: responseAttachments.length > 0 ? responseAttachments : undefined,
               });
             } else if (status === 'error' || status === 'timeout') {
               console.log('[PULSO_RENDER_ERROR_STATE]', { requestId: req.id, status });
-              const errorText = req.openclawResult?.responseText || req.openclawResult?.error || 'Falha operacional (Nuvem indisponível / Sem quota).';
+              const errorText = toRenderableConversationText(req.openclawResult?.responseText) || req.openclawResult?.error || 'Falha operacional (Nuvem indisponível / Sem quota).';
               chatHistory.push({
                 id: `lotus-${req.id}`,
                 sender: 'lotus',
-                text: `[Lótus] ${errorText}`,
+                assistantName: assistantIdentity.name,
+                agentId: assistantIdentity.agentId,
+                text: `[${assistantIdentity.name}] ${errorText}`,
                 timestamp: safeConvertToDate(req.updatedAt) || reqTime,
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
@@ -2801,15 +3677,19 @@ export default function LivePage() {
           reasonForSetMessages: 'realtime_update'
         });
 
-         setMessages([
-          {
-            id: 'welcome',
-            sender: 'lotus',
-            text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
-            timestamp: new Date()
-          },
-          ...chatHistory
-        ]);
+        const sessionAssistant = resolveAssistantIdentity(
+          activeContextNode as unknown as Record<string, unknown>,
+          activeContextNode.openclawSessionKey,
+        );
+        const welcomeMessages: Message[] = sessionAssistant.agentId === 'main' ? [{
+          id: 'welcome',
+          sender: 'lotus',
+          assistantName: sessionAssistant.name,
+          agentId: sessionAssistant.agentId,
+          text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
+          timestamp: new Date(),
+        }] : [];
+        setMessages([...welcomeMessages, ...chatHistory]);
 
         // Schedule t6 calculation (visible in UI) for any pending requests in latencyMapRef
         requestAnimationFrame(() => {
@@ -2929,9 +3809,10 @@ export default function LivePage() {
           snapshot.forEach((docSnap: any) => {
             const req = docSnap.data();
             const contextId = req.contextId;
-            const responseText = req.openclawResult?.responseText;
+            const responseText = toRenderableConversationText(getAssistantResponseText(req));
+            const responseAttachments = getAssistantAttachments(req);
             const isAccepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification'].includes(req.status || '');
-            if (!contextId || req.archived === true || !isAccepted || !responseText?.trim()) return;
+            if (!contextId || req.archived === true || !isAccepted || (!responseText?.trim() && responseAttachments.length === 0)) return;
 
             const incomingDate = safeConvertToDate(req.updatedAt)
               || safeConvertToDate(req.openclawProcessedAt)
@@ -2950,8 +3831,8 @@ export default function LivePage() {
           if (!globalIncomingReadyRef.current) {
             snapshot.forEach((docSnap: any) => {
               const req = docSnap.data();
-              const responseText = req.openclawResult?.responseText;
-              if (responseText?.trim()) globalIncomingSeenRef.current.add(docSnap.id);
+              const responseText = toRenderableConversationText(getAssistantResponseText(req));
+              if (responseText?.trim() || getAssistantAttachments(req).length > 0) globalIncomingSeenRef.current.add(docSnap.id);
             });
             globalIncomingReadyRef.current = true;
             return;
@@ -2962,9 +3843,10 @@ export default function LivePage() {
             const req = change.doc.data();
             const requestId = change.doc.id;
             const contextId = req.contextId;
-            const responseText = req.openclawResult?.responseText;
+            const responseText = toRenderableConversationText(getAssistantResponseText(req));
+            const responseAttachments = getAssistantAttachments(req);
             const isAccepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification'].includes(req.status || '');
-            if (!contextId || req.archived === true || !isAccepted || !responseText?.trim()) return;
+            if (!contextId || req.archived === true || !isAccepted || (!responseText?.trim() && responseAttachments.length === 0)) return;
             if (globalIncomingSeenRef.current.has(requestId)) return;
 
             const incomingDate = safeConvertToDate(req.updatedAt)
@@ -2986,7 +3868,7 @@ export default function LivePage() {
                 : 'livre';
               try {
                 new window.Notification(`Lótus — [${areaLabel}] ${chatLabel}`, {
-                  body: responseText,
+                  body: responseText || `📎 ${responseAttachments[0]?.name || 'Arquivo'}`,
                   tag: `incoming_${requestId}`,
                 });
               } catch (err) {
@@ -2995,7 +3877,11 @@ export default function LivePage() {
             }
 
             const isRemoteMessage = !latencyMapRef.current[requestId];
-            if (isRemoteMessage && isActive) {
+            const isPresenceOwnedMessage = isPresenceOwnedRequest(req);
+            // Presença já possui uma única autoridade de narração (Gemini).
+            // O listener global continua notificando/renderizando, mas nunca
+            // entrega de novo ao Kokoro um texto que a Presença já falou.
+            if (isRemoteMessage && isActive && responseText?.trim() && !isPresenceOwnedMessage) {
               console.log('[PULSO_PRESENCE_PROACTIVE_TTS]', { requestId, text: responseText });
               playPresenceSoundCue('speak_start');
               voiceStateRef.current = 'speaking';
@@ -3030,6 +3916,7 @@ export default function LivePage() {
       contextId?: string;
       chatId?: string;
       openclawSessionKey?: string;
+      presenceRouting?: PresenceRoutingDecision;
       attachments?: Array<{ id: string; name: string; type: string; mimeType: string; url: string; sizeBytes: number }>;
       requestId?: string;
     }
@@ -3046,10 +3933,27 @@ export default function LivePage() {
     const reqId = options?.requestId || `req_${Date.now()}_${Math.random().toString(36).substring(7)}`;
 
     // Routing
-    const routeResult = routeInputToArea(rawMsg, state?.allAreas || [], {
-      currentRoute: typeof window !== 'undefined' ? window.location.pathname : '/pulso/live',
-      activeAreaId: activeAreaId || undefined
-    });
+    const routeResult = options?.presenceRouting
+      ? {
+          areaRef: options.areaId,
+          routing: {
+            rawInput: rawMsg,
+            cleanInput: normalizeTranscript(rawMsg),
+            sessionTarget: options.presenceRouting.target.label,
+            intentType: 'conversation_command',
+            shouldSendToLotus: true,
+            shouldCreateSideNotes: false,
+            contextHints: options.presenceRouting.matchedTerms,
+            routerVersion: options.presenceRouting.routerVersion,
+            confidence: options.presenceRouting.confidence,
+            reason: options.presenceRouting.reason,
+            localDecisionDurationMs: options.presenceRouting.durationMs,
+          },
+        }
+      : routeInputToArea(rawMsg, state?.allAreas || [], {
+          currentRoute: typeof window !== 'undefined' ? window.location.pathname : '/pulso/live',
+          activeAreaId: activeAreaId || undefined
+        });
 
     const isTauri = typeof window !== 'undefined' && (
       window.location.protocol === 'tauri:' ||
@@ -3084,6 +3988,8 @@ export default function LivePage() {
         locale: "pt-BR" as const,
         userName: "Fê",
         interface: "pulso" as const,
+        deviceId: getPresenceDeviceId(),
+        deviceClass: isTauri ? 'desktop_local' : 'web_mobile',
         ...options?.context
       },
       contextWindow: [],
@@ -3098,6 +4004,13 @@ export default function LivePage() {
       deliveryMode: "firestore_sync",
       originType: "user_ui"
     };
+
+    lotusPayload.executionTarget = await executionTargetEnvelope(executionTarget, reqId);
+    lotusPayload.context.executionTarget = lotusPayload.executionTarget;
+
+    // Modelo e conta são persistidos pelo seletor diretamente na sessão do
+    // OpenClaw. Reenviar esse estado em cada mensagem podia reaplicar um
+    // snapshot antigo do cliente e desfazer uma troca recém-confirmada.
 
     if (routeResult.areaRef) lotusPayload.areaRef = routeResult.areaRef;
     if (routeResult.routing) lotusPayload.routing = routeResult.routing;
@@ -3147,7 +4060,7 @@ export default function LivePage() {
       console.log('[PULSO_DEBUG_LAST_SUBMIT]', JSON.stringify((window as any).lastPulsoSubmit, null, 2));
       throw err;
     }
-  }, [state, activeContextNode]);
+  }, [state, activeContextNode, executionTarget]);
 
   const uploadFile = async (file: File): Promise<Attachment> => {
     const isFirestore = pulsoService.getDataMode() === 'firestore';
@@ -3356,8 +4269,19 @@ export default function LivePage() {
     originMode?: 'text' | 'recording_once' | 'presence' | 'recording_meeting';
     displayText?: string;
     targetContextNode?: PulsoContextNode;
+    presenceRouting?: PresenceRoutingDecision;
   }) => {
-    if (isTyping || isSubmittingRef.current) {
+    const originMode = options?.originMode || 'text';
+
+    // Presença é uma entrada assíncrona própria. O estado `isTyping` pertence
+    // à interface do chat e não pode descartar um turno já transcrito. Esse
+    // descarte deixava o VoiceSessionController parado em `thinking`, sem
+    // pedido no Firestore e sem voltar a ouvir.
+    // Voz é a entrada principal do Fe. Um turno já capturado/transcrito não
+    // pode ser descartado porque a interface ainda está exibindo outro turno
+    // como ocupado. A trava de duplicidade vale apenas para envio manual de
+    // texto; as entradas de voz seguem com requestId próprio e são enfileiradas.
+    if (originMode === 'text' && (isTyping || isSubmittingRef.current)) {
       console.warn('Blocked duplicate send: message already processing or submitting.');
       return;
     }
@@ -3369,7 +4293,6 @@ export default function LivePage() {
     const hasPending = pendingAttachments.length > 0;
     if (!rawMsg.trim() && !hasPending) return;
 
-    const originMode = options?.originMode || 'text';
     const cleanMsg = originMode === 'recording_once' || originMode === 'presence'
       ? normalizeTranscript(rawMsg)
       : rawMsg.trim();
@@ -3440,6 +4363,7 @@ export default function LivePage() {
       text: options?.displayText || cleanMsg,
       timestamp: new Date(),
       contextId: sendingNode.contextId,
+      originMode,
       replyTo: capturedReplyTo || undefined,
       attachments: messageAttachments.length > 0 ? messageAttachments : undefined
     };
@@ -3456,17 +4380,37 @@ export default function LivePage() {
     }
 
     // Toda interação da /live segue diretamente para a Lótus/OpenClaw.
-    createPulsoConversationRequest(messageText, {
-      mode: sendMode,
-      areaId: sendingNode.areaId,
-      contextId: sendingNode.contextId,
-      chatId: sendingNode.chatId,
-      attachments: attachmentsMeta.length > 0 ? attachmentsMeta : undefined,
-      requestId: preGeneratedReqId,
-      context: contextStatesMap[sendingNode.contextId]?.strongState ? {
-        reusableContext: contextStatesMap[sendingNode.contextId].strongState
-      } : undefined
-    }).then(async (newRequest) => {
+    try {
+      const newRequest = await createPulsoConversationRequest(messageText, {
+        mode: sendMode,
+        areaId: sendingNode.areaId,
+        contextId: sendingNode.contextId,
+        chatId: sendingNode.chatId,
+        openclawSessionKey: sendingNode.openclawSessionKey,
+        attachments: attachmentsMeta.length > 0 ? attachmentsMeta : undefined,
+        requestId: preGeneratedReqId,
+        presenceRouting: options?.presenceRouting,
+        context: {
+          ...(contextStatesMap[sendingNode.contextId]?.strongState
+            ? { reusableContext: contextStatesMap[sendingNode.contextId].strongState }
+            : {}),
+          ...(options?.presenceRouting
+            ? {
+                presenceRouting: {
+                  targetContextId: options.presenceRouting.target.contextId,
+                  targetAreaId: options.presenceRouting.target.areaId,
+                  switched: options.presenceRouting.switched,
+                  confidence: options.presenceRouting.confidence,
+                  reason: options.presenceRouting.reason,
+                  matchedTerms: options.presenceRouting.matchedTerms,
+                  routerVersion: options.presenceRouting.routerVersion,
+                  durationMs: options.presenceRouting.durationMs,
+                },
+              }
+            : {}),
+        }
+      });
+
       // t2: Moment request vira queued_for_openclaw in Firestore
       if (latencyMapRef.current[newRequest.id]) {
         latencyMapRef.current[newRequest.id].t2_firestore_queued = Date.now();
@@ -3501,19 +4445,223 @@ export default function LivePage() {
         const diffTransToReq = latencyRequestCreatedRef.current - (latencyTranscriptionRef.current || latencyRequestCreatedRef.current);
         console.log(`[PULSO_LATENCY_TRANSCRIPTION_TO_REQUEST_CREATED_MS] ${diffTransToReq} ms`);
       }
-    }).catch((err: any) => {
+
+      // Só confirmamos despacho à camada de voz depois que o documento existe.
+      // Antes, a Presença avançava para `thinking` mesmo quando a persistência
+      // falhava ou o envio era descartado.
+      return { requestId: newRequest.id || preGeneratedReqId };
+    } catch (err: any) {
+      const assistantIdentity = resolveAssistantIdentity(
+        sendingNode as unknown as Record<string, unknown>,
+        sendingNode.openclawSessionKey,
+      );
       const lotusErrorMsg: Message = {
         id: `lotus-error-${Date.now()}`,
         sender: 'lotus',
-        text: `falha ao enviar para a Lótus: ${err?.message || 'erro de persistência'}.`,
+        assistantName: assistantIdentity.name,
+        agentId: assistantIdentity.agentId,
+        text: `falha ao enviar para ${assistantIdentity.name}: ${err?.message || 'erro de persistência'}.`,
         timestamp: new Date(),
         contextId: sendingNode.contextId
       };
       setMessages(prev => [...prev, lotusErrorMsg]);
-    }).finally(() => {
+      if (originMode === 'presence') throw err;
+      return null;
+    } finally {
       setContextTyping(sendingContextId, false);
-    });
+    }
   };
+
+  const recordLocalPresenceFastPath = React.useCallback(async (
+    input: string,
+    result: LocalPresenceFastPathResult
+  ) => {
+    const now = new Date();
+    const requestId = `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const currentUser = authService.getCurrentUser();
+    const userRef = currentUser?.email || currentUser?.displayName || 'felipe_dutra';
+    const runtimeKey = activeContextNode.openclawSessionKey || `agent:main:pulso:${activeContextNode.contextId}`;
+
+    await requestsService.createRequest({
+      id: requestId,
+      requestType: 'local_interaction' as any,
+      status: 'success' as any,
+      source: 'pulso_live' as any,
+      origin: 'local_machine_agent' as any,
+      mode: 'voice' as any,
+      originMode: (result.routeKind === 'quick_read' ? 'quick_read' : 'local_fast_path') as any,
+      input,
+      rawInput: input,
+      requestedBy: userRef,
+      createdAt: now,
+      requestedAt: now,
+      updatedAt: now,
+      processedAt: now,
+      processedBy: 'pulso_desktop_fast_path',
+      clientCreatedAtMs: now.getTime(),
+      conversationId: `conv_${activeContextNode.contextId}`,
+      messageId: `msg_${now.getTime()}`,
+      contextId: activeContextNode.contextId,
+      areaId: activeContextNode.areaId,
+      chatId: activeContextNode.chatId,
+      openclawSessionKey: runtimeKey,
+      runtimeSessionKey: runtimeKey,
+      archived: false,
+      priority: 'low' as any,
+      context: {
+        interface: 'pulso',
+        deviceClass: 'desktop_local',
+        deviceId: getPresenceDeviceId(),
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        locale: 'pt-BR',
+        userName: 'Fê',
+        localFastPath: true,
+        presenceRoute: result.routeKind || 'local_reflex',
+        capability: result.capability || null,
+      } as any,
+      openclawResult: {
+        responseText: result.responseText || '',
+        processedAt: now.toISOString(),
+        requiresHumanApproval: false,
+        riskLevel: 'low',
+        meta: {
+          localFastPath: true,
+          presenceRoute: result.routeKind || 'local_reflex',
+          capability: result.capability || null,
+          action: result.action,
+          target: result.target,
+          durationMs: result.durationMs,
+        },
+      } as any,
+      result: {
+        action: result.action,
+        summary: result.responseText || '',
+        matResult: { ok: true, local: true, durationMs: result.durationMs },
+      } as any,
+    });
+  }, [activeContextNode]);
+
+  const routePresenceInput = React.useCallback((input: string) => {
+    const areas = state?.allAreas || [];
+    const decision = routePresenceIntent({
+      utterance: input,
+      activeContext: activeContextNode,
+      sessions,
+      areas,
+      hotContext: readPresenceHotContext(),
+    });
+
+    refreshPresenceHotContext(sessions, areas, {
+      contextId: decision.target.contextId,
+      areaId: decision.target.areaId,
+      confidence: decision.confidence,
+      at: Date.now(),
+    });
+
+    if (decision.switched) {
+      setActiveContextNode(decision.target);
+      void sessionsService.touchSession(decision.target.contextId);
+    }
+
+    console.log('[PULSO_PRESENCE_LOCAL_ROUTING]', {
+      input,
+      targetContextId: decision.target.contextId,
+      switched: decision.switched,
+      confidence: decision.confidence,
+      reason: decision.reason,
+      durationMs: decision.durationMs,
+    });
+
+    return decision;
+  }, [activeContextNode, sessions, state?.allAreas]);
+
+  /**
+   * Entrada canônica dedicada do Modo Presença.
+   *
+   * O turno de voz não atravessa a maquinaria do compositor de texto
+   * (anexos, reply, textarea e trava de submit). Isso elimina uma fronteira
+   * acidental que podia rejeitar a fala antes mesmo de criar o documento no
+   * Firestore. A mesma função canônica de persistência continua sendo usada,
+   * portanto o diálogo permanece pesquisável e chega à Lótus normalmente.
+   */
+  const handlePresenceCanonicalMessage = React.useCallback(async (
+    text: string,
+    options: {
+      originMode: 'presence';
+      targetContextNode?: PresenceRoutingDecision['target'];
+      presenceRouting?: PresenceRoutingDecision;
+    },
+  ) => {
+    const cleanText = normalizeTranscript(text);
+    if (!cleanText) throw new Error('presence_transcript_empty');
+
+    const target = options.targetContextNode || activeContextNode;
+    if (!target?.contextId) throw new Error('presence_context_missing');
+
+    const requestId = `req_${Date.now()}_${Math.random().toString(36).substring(7)}`;
+    latencyMapRef.current[requestId] = { t1_client_submit: Date.now() };
+    voiceReplyRequestsRef.current.add(requestId);
+
+    setMessages(previous => [...previous, {
+      id: `user-msg-${requestId}`,
+      sender: 'user',
+      text: cleanText,
+      timestamp: new Date(),
+      contextId: target.contextId,
+      originMode: 'presence',
+      requestId,
+    }]);
+
+    setContextTyping(target.contextId, true);
+    voiceStateRef.current = 'transcribing';
+    setVoiceState('transcribing');
+
+    try {
+      const created = await createPulsoConversationRequest(cleanText, {
+        mode: 'presence',
+        areaId: target.areaId,
+        contextId: target.contextId,
+        chatId: target.chatId,
+        openclawSessionKey: target.openclawSessionKey,
+        requestId,
+        presenceRouting: options.presenceRouting,
+        context: contextStatesMap[target.contextId]?.strongState
+          ? { reusableContext: contextStatesMap[target.contextId].strongState }
+          : undefined,
+      });
+
+      const persistedRequestId = created.id || requestId;
+      if (latencyMapRef.current[persistedRequestId]) {
+        latencyMapRef.current[persistedRequestId].t2_firestore_queued = Date.now();
+      }
+      sessionsService.touchSession(target.contextId);
+      setLastSentRequestsByContext(previous => ({
+        ...previous,
+        [target.contextId]: persistedRequestId,
+      }));
+      latencyRequestCreatedRef.current = Date.now();
+      voiceStateRef.current = 'waiting_lotus';
+      setVoiceState('waiting_lotus');
+
+      return { requestId: persistedRequestId };
+    } finally {
+      setContextTyping(target.contextId, false);
+    }
+  }, [activeContextNode, contextStatesMap, createPulsoConversationRequest]);
+
+  const handlePresenceUiIntent = React.useCallback((input: string): LocalPresenceFastPathResult => {
+    if (!isMesaOpen || !isMesaDismissUtterance(input)) return { handled: false };
+
+    setIsMesaOpen(false);
+    setIsMesaCollapsed(false);
+    return {
+      handled: true,
+      action: 'close_mesa',
+      target: activeMesaArtifact?.id || 'mesa',
+      responseText: 'Fechei a MESA.',
+      durationMs: 0,
+    };
+  }, [activeMesaArtifact?.id, isMesaOpen]);
 
   const handleRenameChat = async (contextId: string) => {
     const trimmed = editingContextLabel.trim();
@@ -3596,18 +4744,50 @@ export default function LivePage() {
     }
 
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
+      // No WebKit, desmontar o AudioContext ou a origem antes do evento
+      // `stop` pode impedir o flush/finalização. Primeiro pedimos o último
+      // chunk e paramos o gravador; o próprio `onstop` encerra o grafo.
+      try {
+        mediaRecorderRef.current.requestData();
+      } catch {}
       mediaRecorderRef.current.stop();
+      return;
     } else if (microphoneStreamRef.current) {
       // Sem gravação ativa (ex: erro antes de começar), não há onstop pra
       // limpar a stream — encerra aqui mesmo.
       microphoneStreamRef.current.getTracks().forEach(track => track.stop());
       microphoneStreamRef.current = null;
     }
-    if (audioContextRef.current) {
-      if (audioContextRef.current.state === 'running') {
-        audioContextRef.current.suspend().catch(console.error);
-      }
+    // Suspender mantém o dispositivo de áudio e o processo WebKit vivos.
+    // Desmontamos o grafo inteiro para o CoreAudio realmente ficar ocioso.
+    mediaStreamSourceRef.current?.disconnect();
+    mediaStreamSourceRef.current = null;
+    analyserRef.current?.disconnect();
+    analyserRef.current = null;
+
+    const audioContext = audioContextRef.current;
+    audioContextRef.current = null;
+    if (audioContext && audioContext.state !== 'closed') {
+      audioContext.close().catch(console.error);
     }
+  }, []);
+
+  React.useEffect(() => () => {
+    recordingCycleActiveRef.current = false;
+    const recorder = mediaRecorderRef.current;
+    if (recorder?.state === 'recording') {
+      try {
+        recorder.requestData();
+      } catch {}
+      recorder.stop();
+      return;
+    }
+    mediaStreamSourceRef.current?.disconnect();
+    analyserRef.current?.disconnect();
+    microphoneStreamRef.current?.getTracks().forEach(track => track.stop());
+    const audioContext = audioContextRef.current;
+    audioContextRef.current = null;
+    if (audioContext && audioContext.state !== 'closed') void audioContext.close();
   }, []);
 
   const exitPresenceMode = React.useCallback(() => {
@@ -3635,37 +4815,78 @@ export default function LivePage() {
     inputMessageRef.current = inputMessage;
   }, [inputMessage]);
 
-  const transcribeAudioBlob = React.useCallback(async (blob: Blob, mode: VoiceMode) => {
+  const transcribeAudioBlob = React.useCallback(async (blob: Blob, mode: VoiceMode, recordingId?: string | null) => {
+    const tauri = isTauriRuntime();
+    const markRecording = async (status: string) => {
+      if (!tauri || !recordingId) return;
+      try {
+        await invoke('voice_recording_mark', { recordingId, status });
+      } catch (error) {
+        // O journal existe para recuperar a voz. Nunca pode impedir a voz de
+        // ser transcrita ou entregue se o áudio durável já está disponível.
+        console.error('[PULSO_RECORDING_MARK_FAILED]', { recordingId, status, error });
+      }
+    };
+
     try {
       voiceStateRef.current = 'transcribing';
       setVoiceState('transcribing');
-      
-      const isTauriEnv = typeof window !== 'undefined' && (
-        window.location.protocol === 'tauri:' ||
-        !!(window as any).__TAURI__ ||
-        !!(window as any).__TAURI_INTERNALS__
-      );
+      await markRecording('transcribing');
 
-      const endpointUrl = isTauriEnv 
-        ? 'https://felipedutraapps.web.app/api/pulso/transcribe' 
+      // A gravação comum e a Presença são produtos de voz distintos.
+      // O áudio do compositor mantém o contrato histórico do PULSO com
+      // pulsoTranscribe/Gemini, inclusive no Tauri. O STT local pertence
+      // somente à Presença e não pode ser exigido para enviar um áudio comum.
+      const endpointUrl = tauri
+        ? 'https://felipedutraapps.web.app/api/pulso/transcribe'
         : '/api/pulso/transcribe';
+      const requestFetch: typeof fetch = tauri
+        ? (await import('@tauri-apps/plugin-http')).fetch
+        : fetch;
 
-      const response = await fetch(endpointUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': blob.type || 'audio/webm',
-        },
-        body: blob,
-      });
+      const transcriptionAbort = new AbortController();
+      const transcriptionTimeout = window.setTimeout(() => transcriptionAbort.abort(), 3 * 60 * 1000);
+      let response: Response | null = null;
+      let lastTranscriptionError: unknown = null;
+      try {
+        // A transcrição não cria mensagens. Repetir o upload do mesmo blob é
+        // seguro e o recordingId continua ligando o bruto durável ao estado
+        // local, sem transformar o serviço de Presença em dependência.
+        for (let attempt = 1; attempt <= 2; attempt += 1) {
+          try {
+            response = await requestFetch(endpointUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': blob.type || 'audio/webm',
+              },
+              body: blob,
+              signal: transcriptionAbort.signal,
+            });
+            if (response.ok || attempt === 2) break;
+            lastTranscriptionError = new Error(`Falha no STT (${response.status})`);
+          } catch (error) {
+            lastTranscriptionError = error;
+            if (attempt === 2) throw error;
+          }
+          await new Promise(resolve => window.setTimeout(resolve, 350));
+        }
+      } finally {
+        window.clearTimeout(transcriptionTimeout);
+      }
 
-      if (!response.ok) {
-        throw new Error('Falha na transcrição');
+      if (!response?.ok) {
+        throw lastTranscriptionError || new Error('Falha na transcrição');
       }
 
       const data = await response.json();
       const transcribedText = data.text || '';
       
       if (mode === 'recording_once') {
+         if (!transcribedText.trim()) {
+           await markRecording('failed');
+         } else {
+           await markRecording('transcribed');
+         }
          const currentBase = baseTextBeforeRecordingRef.current;
          const newText = transcribedText.trim() ? (currentBase ? `${currentBase}${transcribedText}` : transcribedText) : currentBase.trim();
          const shouldSendDirect = sendAfterTranscribeRef.current;
@@ -3675,11 +4896,32 @@ export default function LivePage() {
            setInputMessage('');
            currentTextRef.current = '';
            inputMessageRef.current = '';
-           setVoiceState('idle');
-           voiceStateRef.current = 'idle';
            setVoiceMode('off');
            voiceModeRef.current = 'off';
-           handleSendMessage(newText, { originMode: 'recording_once' });
+           // O microfone permanece indisponível até a mensagem existir no
+           // transporte. Voltar a `idle` aqui abria uma segunda captura
+           // enquanto a anterior ainda estava em message_queued/committed.
+           setVoiceState('submitting');
+           voiceStateRef.current = 'submitting';
+           await markRecording('message_queued');
+           try {
+             const result = await handleSendMessage(newText, { originMode: 'recording_once' });
+             if (result?.requestId) {
+               await markRecording('committed');
+             } else {
+               // Se a entrega falhar, devolve a transcrição ao compositor. O
+               // usuário pode reenviar sem falar tudo outra vez, e o WAV segue
+               // preservado para recuperação.
+               setInputMessage(newText);
+               currentTextRef.current = newText;
+               inputMessageRef.current = newText;
+               setVoiceError('A transcrição foi recuperada, mas o envio falhou. O texto voltou para a caixa e o áudio continua salvo.');
+               await markRecording('failed');
+             }
+           } finally {
+             setVoiceState('idle');
+             voiceStateRef.current = 'idle';
+           }
            return;
          }
 
@@ -3687,9 +4929,10 @@ export default function LivePage() {
          currentTextRef.current = newText;
          inputMessageRef.current = newText;
          if (!transcribedText.trim()) {
-           // Sinaliza claramente em vez de deixar a caixa de texto igual, sem
-           // pista nenhuma de que a gravação não virou texto.
-           setVoiceError('não captei nenhum áudio nessa gravação — tenta de novo.');
+           const location = recordingArtifactPathRef.current
+             ? ` O áudio foi salvo em ${recordingArtifactPathRef.current}.`
+             : '';
+           setVoiceError(`não consegui transcrever essa gravação.${location}`);
          }
 
          setVoiceState('idle');
@@ -3717,8 +4960,12 @@ export default function LivePage() {
       }
     } catch (err) {
       console.error('[PULSO_TRANSCRIBE_ERROR]', err);
+      await markRecording('failed');
       setVoiceState('error');
-      setVoiceError('Erro ao transcrever o áudio.');
+      const location = recordingArtifactPathRef.current
+        ? ` O áudio está salvo em ${recordingArtifactPathRef.current}.`
+        : '';
+      setVoiceError(`Erro ao transcrever o áudio.${location}`);
       if (mode === 'recording_once') {
          const originalText = baseTextBeforeRecordingRef.current.trim();
          setInputMessage(originalText);
@@ -3739,6 +4986,14 @@ export default function LivePage() {
   }, [handleSendMessage]);
 
   const startSpeechRecognition = React.useCallback(async (mode: VoiceMode) => {
+    if (mode === 'recording_once') {
+      if (recordingCycleActiveRef.current) {
+        console.warn('[PULSO_RECORDING_OVERLAP_BLOCKED]');
+        return;
+      }
+      recordingCycleActiveRef.current = true;
+    }
+
     ttsAdapter.cancel();
     stopVoiceRecognition();
 
@@ -3757,6 +5012,58 @@ export default function LivePage() {
       });
       microphoneStreamRef.current = stream;
 
+      const tauriRecordingOnce = isTauriRuntime() && mode === 'recording_once';
+      let activeRecordingId: string | null = null;
+      let activeArtifactPath: string | null = null;
+      recordingPcmSpoolBufferRef.current = [];
+      recordingPcmSpoolSamplesRef.current = 0;
+      recordingSpoolWriteChainRef.current = Promise.resolve();
+      recordingSpoolErrorRef.current = null;
+      recordingArtifactPathRef.current = null;
+
+      if (tauriRecordingOnce) {
+        const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
+        const audioContext = new AudioContextCtor();
+        audioContextRef.current = audioContext;
+        if (audioContext.state === 'suspended') await audioContext.resume();
+        recordingPcmSampleRateRef.current = audioContext.sampleRate;
+
+        const recordingId = `audio_${Date.now()}_${crypto.randomUUID().replace(/-/g, '')}`;
+        activeRecordingId = recordingId;
+        recordingIdRef.current = recordingId;
+        const artifact = await invoke<RecoverableVoiceRecording>('voice_recording_begin', {
+          recordingId,
+          sampleRate: audioContext.sampleRate,
+        });
+        recordingArtifactPathRef.current = artifact.wavPath;
+        activeArtifactPath = artifact.wavPath;
+
+        const source = audioContext.createMediaStreamSource(stream);
+        mediaStreamSourceRef.current = source;
+        const processor = audioContext.createScriptProcessor(4096, 1, 1);
+        recordingPcmProcessorRef.current = processor;
+        const silentGain = audioContext.createGain();
+        silentGain.gain.value = 0;
+        recordingSilentGainRef.current = silentGain;
+        processor.onaudioprocess = (event) => {
+          const input = event.inputBuffer.getChannelData(0);
+          const chunk = new Float32Array(input);
+          recordingPcmSpoolBufferRef.current.push(chunk);
+          recordingPcmSpoolSamplesRef.current += chunk.length;
+          flushRecordingSpool(false);
+        };
+        source.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(audioContext.destination);
+        console.log('[PULSO_RECORDING_DURABLE_CAPTURE_READY]', {
+          recordingId,
+          sampleRate: audioContext.sampleRate,
+          wavPath: artifact.wavPath,
+        });
+      } else {
+        recordingIdRef.current = null;
+      }
+
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
@@ -3767,20 +5074,70 @@ export default function LivePage() {
         }
       };
 
-      mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' });
+      mediaRecorder.onstop = async () => {
+        const shouldTranscribe = voiceStateRef.current === 'recording_once'
+          || voiceStateRef.current === 'presence_listening'
+          || voiceStateRef.current === 'transcribing';
+        // O callback pertence à instância concreta que iniciou acima. Nunca
+        // consulta a identidade de uma gravação posterior.
+        const recordingId = activeRecordingId;
+        let audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' });
+        let durableCaptureReady = !tauriRecordingOnce;
         audioChunksRef.current = [];
-        // Só agora, com o gravador de fato parado e o último chunk garantido,
-        // é seguro encerrar as tracks do microfone. Pará-las antes (no clique
-        // de stop) corta o flush final em alguns navegadores/iOS e produz
-        // áudio truncado/vazio na transcrição.
-        if (microphoneStreamRef.current) {
-          microphoneStreamRef.current.getTracks().forEach(track => track.stop());
+
+        // `onstop` confirma que o MediaRecorder já entregou o último chunk.
+        // A partir daqui o hardware pode — e deve — ser liberado antes de
+        // aguardar escrita nativa, WAV, Gemini ou Firestore.
+        if (tauriRecordingOnce && recordingId) {
+          recordingPcmProcessorRef.current?.disconnect();
+          recordingPcmProcessorRef.current = null;
+          recordingSilentGainRef.current?.disconnect();
+          recordingSilentGainRef.current = null;
+          flushRecordingSpool(true);
+        }
+        if (microphoneStreamRef.current === stream) {
+          stream.getTracks().forEach(track => track.stop());
           microphoneStreamRef.current = null;
         }
-        // Only transcribe if we haven't manually aborted or completely exited
-        if (voiceStateRef.current === 'recording_once' || voiceStateRef.current === 'presence_listening' || voiceStateRef.current === 'transcribing') {
-           transcribeAudioBlob(audioBlob, mode);
+        mediaStreamSourceRef.current?.disconnect();
+        mediaStreamSourceRef.current = null;
+        analyserRef.current?.disconnect();
+        analyserRef.current = null;
+        const captureContext = audioContextRef.current;
+        audioContextRef.current = null;
+        if (captureContext && captureContext.state !== 'closed') {
+          await captureContext.close().catch(console.error);
+        }
+
+        try {
+          if (tauriRecordingOnce && recordingId) {
+            await recordingSpoolWriteChainRef.current;
+            if (recordingSpoolErrorRef.current) throw recordingSpoolErrorRef.current;
+            const artifact = await invoke<RecoverableVoiceRecording>('voice_recording_finalize', { recordingId });
+            recordingArtifactPathRef.current = artifact.wavPath;
+            activeArtifactPath = artifact.wavPath;
+            durableCaptureReady = true;
+            console.log('[PULSO_RECORDING_CAPTURED]', {
+              recordingId,
+              wavPath: artifact.wavPath,
+            });
+          }
+        } catch (error) {
+          console.error('[PULSO_RECORDING_FINALIZE_FAILED]', { recordingId, error });
+          setVoiceError('A gravação foi interrompida durante o salvamento. O bruto parcial foi preservado em Documentos/PULSO.');
+          setVoiceState('error');
+          voiceStateRef.current = 'error';
+        }
+        try {
+          // Only transcribe if we haven't manually aborted or completely exited
+          if (shouldTranscribe && durableCaptureReady && (tauriRecordingOnce || audioBlob.size > 44)) {
+             recordingArtifactPathRef.current = activeArtifactPath;
+             await transcribeAudioBlob(audioBlob, mode, recordingId);
+          }
+        } finally {
+          if (mediaRecorderRef.current === mediaRecorder) mediaRecorderRef.current = null;
+          if (recordingIdRef.current === recordingId) recordingIdRef.current = null;
+          if (mode === 'recording_once') recordingCycleActiveRef.current = false;
         }
       };
 
@@ -3801,6 +5158,7 @@ export default function LivePage() {
         analyserRef.current = analyser;
 
         const source = audioCtx.createMediaStreamSource(stream);
+        mediaStreamSourceRef.current = source;
         source.connect(analyser);
 
         const bufferLength = analyser.frequencyBinCount;
@@ -3904,16 +5262,33 @@ export default function LivePage() {
       }
       
       maxRecordingTimeoutRef.current = setTimeout(() => {
-        console.log('Max recording timeout reached.');
-        stopVoiceRecognition();
+        console.log('[PULSO_RECORDING_MAX_DURATION_REACHED]');
+        // O watchdog pertence ao gravador concreto. Não depende de refs de
+        // interface que podem ter sido resetadas por split, hidratação ou
+        // outra transição visual enquanto a captura segue no WebKit.
+        if (mediaRecorder.state === 'recording') {
+          voiceStateRef.current = 'transcribing';
+          setVoiceState('transcribing');
+          try {
+            mediaRecorder.requestData();
+          } catch {}
+          mediaRecorder.stop();
+        }
       }, 7 * 60 * 1000); // 7 minutes max
 
     } catch (error) {
       console.error('Microphone error:', error);
+      if (mode === 'recording_once') recordingCycleActiveRef.current = false;
+      microphoneStreamRef.current?.getTracks().forEach(track => track.stop());
+      microphoneStreamRef.current = null;
+      mediaRecorderRef.current = null;
+      recordingIdRef.current = null;
+      setVoiceMode('off');
+      voiceModeRef.current = 'off';
       setVoiceState('error');
       setVoiceError('Permissão de microfone negada ou indisponível.');
     }
-  }, [stopVoiceRecognition, ttsAdapter, transcribeAudioBlob]);
+  }, [stopVoiceRecognition, ttsAdapter, transcribeAudioBlob, flushRecordingSpool]);
 
   React.useEffect(() => {
     startSpeechRecognitionRef.current = startSpeechRecognition;
@@ -4072,11 +5447,16 @@ ${data.transcription}`, {
 
   const toggleRecordingOnce = React.useCallback(async () => {
     hasRetriedSpeechRecognitionRef.current = false;
-    if (voiceModeRef.current === 'recording_once') {
+    const recorderIsActive = mediaRecorderRef.current?.state === 'recording';
+    if (recorderIsActive || voiceModeRef.current === 'recording_once') {
       voiceModeRef.current = 'off'; // Mark as off immediately so onend doesn't restart
+      voiceStateRef.current = 'transcribing';
+      setVoiceState('transcribing');
       stopVoiceRecognition();
       setVoiceMode('off');
     } else {
+      if (recordingCycleActiveRef.current) return;
+      if (voiceStateRef.current === 'transcribing' || voiceStateRef.current === 'submitting') return;
       if (!isSpeechRecognitionSupported()) {
         setVoiceState('error');
         setVoiceError('transcrição indisponível no app (WebView sem suporte a STT nativo)');
@@ -4094,6 +5474,8 @@ ${data.transcription}`, {
     if (voiceModeRef.current !== 'recording_once') return;
     sendAfterTranscribeRef.current = true;
     voiceModeRef.current = 'off';
+    voiceStateRef.current = 'transcribing';
+    setVoiceState('transcribing');
     stopVoiceRecognition();
     setVoiceMode('off');
   }, [stopVoiceRecognition]);
@@ -4114,6 +5496,17 @@ ${data.transcription}`, {
     inputMessageRef.current = originalText;
   }, [stopVoiceRecognition]);
 
+  // O envio principal e o atalho Enter obedecem ao mesmo contrato do botão
+  // de envio da gravação. Se o microfone está aberto, enviar significa
+  // primeiro finalizar a captura; nunca despachar texto deixando-a viva.
+  const submitComposer = React.useCallback((targetContextNode?: PulsoContextNode) => {
+    if (voiceModeRef.current === 'recording_once') {
+      sendRecordingOnceDirect();
+      return;
+    }
+    void handleSendMessage(undefined, { targetContextNode });
+  }, [handleSendMessage, sendRecordingOnceDirect]);
+
   const togglePresenceMode = React.useCallback(async (e?: React.MouseEvent) => {
     if (e) {
       e.stopPropagation();
@@ -4122,7 +5515,12 @@ ${data.transcription}`, {
     if (presenceMode) {
       exitPresenceMode();
     } else {
-      if (!isSpeechRecognitionSupported()) {
+      const useGeminiLive = shouldUseGeminiLive(
+        presenceTransport,
+        typeof window !== 'undefined' ? window.location.search : ''
+      );
+
+      if (!useGeminiLive && !isSpeechRecognitionSupported()) {
         setPresenceMode(true);
         setVoiceState('error');
         setVoiceError('transcrição indisponível no app (WebView sem suporte a STT nativo)');
@@ -4136,15 +5534,15 @@ ${data.transcription}`, {
       spokenRequestsRef.current.clear();
       voiceReplyRequestsRef.current.clear();
       narratedPresenceProgressRef.current.clear();
-
-      // Teste manual do modo experimental Gemini Live: abrir /pulso/live?gemini_live=1
-      // Gemini é somente a voz; ferramentas e memória seguem no OpenClaw.
-      const useGeminiLive = typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).get('gemini_live') === '1';
+      presentedPresenceResultsRef.current.clear();
 
       const controller = new VoiceSessionController({
         activeContextNode,
         useGeminiLive,
+        getGeminiAccessToken: async () => {
+          const currentUser = await authService.ensurePulsoAuthReady();
+          return currentUser.getIdToken();
+        },
         onStateChange: (newState) => {
           setVoiceState(newState);
           voiceStateRef.current = newState;
@@ -4159,8 +5557,11 @@ ${data.transcription}`, {
           // Apenas adiciona ao log do chat se necessário (geralmente handleSendMessage já cria as mensagens)
         },
         handleSendMessage: async (text, options) => {
-          return handleSendMessage(text, options);
-        }
+          return handlePresenceCanonicalMessage(text, options);
+        },
+        recordLocalFastPath: recordLocalPresenceFastPath,
+        handlePresenceUiIntent,
+        routePresenceIntent: routePresenceInput,
       });
 
       voiceSessionControllerRef.current = controller;
@@ -4175,7 +5576,7 @@ ${data.transcription}`, {
 
       await controller.start(syncAudioCtx);
     }
-  }, [presenceMode, exitPresenceMode, isSpeechRecognitionSupported, activeContextNode, handleSendMessage]);
+  }, [presenceMode, exitPresenceMode, isSpeechRecognitionSupported, activeContextNode, handlePresenceCanonicalMessage, presenceTransport, recordLocalPresenceFastPath, handlePresenceUiIntent, routePresenceInput]);
 
   const handleSplitOrbPointerDown = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (!hasSplitChats || typeof window === 'undefined') return;
@@ -4605,6 +6006,7 @@ ${data.transcription}`, {
     || previewImage
     || previewPdf
     || (isMesaOpen && !isMesaCollapsed)
+    || (isBrowserOpen && !isBrowserCollapsed)
   );
 
 
@@ -4755,6 +6157,23 @@ ${data.transcription}`, {
           >
             <span>[ arca ]</span>
           </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              if (isBrowserOpen) {
+                setIsBrowserOpen(false);
+                setIsBrowserExpanded(false);
+              } else {
+                openBrowserMesa();
+              }
+            }}
+            className={`hidden md:flex text-xs font-light tracking-widest transition-all duration-300 items-center gap-1.5 lowercase bg-transparent border-none outline-none cursor-pointer ${
+              isBrowserOpen ? 'text-white' : 'text-[#fbf9f5]/80 hover:text-white'
+            }`}
+            title="Abrir Navegador na MESA"
+          >
+            <span>[ navegador ]</span>
+          </button>
           
           <div className="relative" ref={headerMenuRef}>
             <button 
@@ -4814,6 +6233,12 @@ ${data.transcription}`, {
                       <span>arca</span>
                     </button>
                     <button
+                      onMouseDown={() => { setIsHeaderMenuOpen(false); openBrowserMesa(); }}
+                      className="flex md:hidden items-center py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
+                    >
+                      <span>navegador</span>
+                    </button>
+                    <button
                       onMouseDown={() => { setIsHeaderMenuOpen(false); setIsSidebarOpen(true); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
@@ -4827,26 +6252,48 @@ ${data.transcription}`, {
                       <Mic size={12} strokeWidth={1.5} />
                       <span>voz da lótus (tts)</span>
                     </button>
+                    <div className="h-px w-full bg-white/[0.06]" />
+                    <span className="text-[8px] font-mono tracking-[0.22em] uppercase text-[#fbf9f5]/20">
+                      trabalho e comunicação
+                    </span>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/ecossistema'); }}
+                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/tarefas'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
-                      <Layers size={12} strokeWidth={1.5} />
-                      <span>visão do contexto</span>
+                      <ListTodo size={12} strokeWidth={1.5} />
+                      <span>tarefas</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/eventos'); }}
+                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/email'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
-                      <Database size={12} strokeWidth={1.5} />
-                      <span>logs técnicos</span>
+                      <Mail size={12} strokeWidth={1.5} />
+                      <span>e-mail</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/conexoes'); }}
+                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/conversas'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
-                      <Globe size={12} strokeWidth={1.5} />
-                      <span>conexões</span>
+                      <MessageCircleMore size={12} strokeWidth={1.5} />
+                      <span>conversas</span>
+                    </button>
+                    <button
+                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/downloads'); }}
+                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
+                    >
+                      <Download size={12} strokeWidth={1.5} />
+                      <span>cadastros</span>
+                    </button>
+                    <div className="h-px w-full bg-white/[0.06]" />
+                    <span className="text-[8px] font-mono tracking-[0.22em] uppercase text-[#fbf9f5]/20">
+                      bastidor
+                    </span>
+                    <button
+                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/sistema'); }}
+                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/55 hover:text-white/90"
+                    >
+                      <ShieldCheck size={12} strokeWidth={1.5} />
+                      <span>sistema</span>
                     </button>
                   </div>
                 </div>
@@ -4881,7 +6328,7 @@ ${data.transcription}`, {
           >
             {dynamicAreas.map((area) => {
               const areaId = area.id;
-              const areaContexts = allContextNodes.filter(n => n.areaId === areaId).sort(sortByOrder);
+              const areaContexts = allContextNodes.filter(n => n.areaId === areaId).sort(sortContextsByRecentActivity);
               const isHovered = hoveredAreaId === areaId;
               const isAreaActive = activeAreaId === areaId;
               const hasUnreadInArea = areaContexts.some(n => !!unreadContexts[n.contextId]);
@@ -5071,19 +6518,21 @@ ${data.transcription}`, {
           style={{
             transform: hasSplitChats
               ? 'none'
-              : (!isAtelieActive && !isEstudioActive && isMesaOpen && !isMesaCollapsed)
+              : (!isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded))
               ? 'translateX(calc(-22vw + 1.5rem))'
               : 'translateX(0)',
             transition: 'transform 700ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
 
-          {/* Atelie Workspace Container nested within main */}
-          <div className={`absolute inset-0 w-full h-full z-0 overflow-hidden pulso-transition ${
-            isAtelieActive ? 'opacity-100 filter-none pointer-events-auto' : 'opacity-0 blur-md pointer-events-none'
-          }`}>
-            <AtelieWorkspace activeContextNode={activeContextNode} isActive={isAtelieActive} />
-          </div>
+          {/* The Ateliê owns a 60 fps canvas pipeline. Keeping it merely
+              invisible still runs pixel reads/writes beneath the chat, so it
+              must only exist while the workspace is actually open. */}
+          {isAtelieActive && (
+            <div className="absolute inset-0 w-full h-full z-0 overflow-hidden opacity-100 filter-none pointer-events-auto">
+              <AtelieWorkspace activeContextNode={activeContextNode} isActive />
+            </div>
+          )}
 
           {/* Estudio Workspace Container nested within main */}
           <div className={`absolute inset-0 w-full h-full z-0 overflow-hidden pulso-transition ${
@@ -5106,7 +6555,7 @@ ${data.transcription}`, {
           />
 
           {(!hasSplitChats && (!(isAtelieActive || isEstudioActive) || (isAtelieActive && showAtelieChatHistory))) && (
-            <div className={`transition-all duration-500 ${(isMesaOpen && !isMesaCollapsed) ? 'w-full px-4 md:px-8' : 'w-[90%] md:w-[75%] lg:w-[50%] 2xl:w-[75%]'} relative border-none shadow-none overflow-hidden pulso-transition flex-1 md:flex-none min-h-[120px] md:h-[60vh] md:max-h-[60vh] 2xl:max-h-[45vh] 2xl:h-[45vh] mt-1 md:mt-2 mb-2 md:mb-4 pointer-events-auto flex flex-col gap-4 ${presenceMode ? 'pulso-hidden-center' : 'pulso-visible'}`}>
+            <div className={`transition-all duration-500 ${(isMesaOpen && !isMesaCollapsed || isBrowserOpen && !isBrowserCollapsed) ? 'w-full px-4 md:px-8' : 'w-[90%] md:w-[75%] lg:w-[50%] 2xl:w-[75%]'} relative border-none shadow-none overflow-hidden pulso-transition flex-1 md:flex-none min-h-[120px] md:h-[60vh] md:max-h-[60vh] 2xl:max-h-[45vh] 2xl:h-[45vh] mt-1 md:mt-2 mb-2 md:mb-4 pointer-events-auto flex flex-col gap-4 ${presenceMode ? 'pulso-hidden-center' : 'pulso-visible'}`}>
               
               <div 
                 className={`flex flex-col relative transition-all duration-300 ${
@@ -5147,37 +6596,24 @@ ${data.transcription}`, {
                 setFocusedPaneContextId(activeContextNode.contextId);
                 focusComposer();
               }}
-              className="absolute inset-0 chat-fade-mask overflow-y-auto no-scrollbar px-6 py-6 space-y-8 transition-opacity duration-300"
+              className="absolute inset-0 min-w-0 max-w-full chat-fade-mask overflow-x-hidden overflow-y-auto no-scrollbar px-4 md:px-6 py-6 space-y-8 transition-opacity duration-300"
             >
-              {currentMessages.map((msg, msgIndex) => {
+              {currentMessages.map((msg) => {
                 if (msg.isProgressUpdate) {
                   const progressGroupKey = msg.originRequestId || msg.id;
-                  const firstGroupIndex = currentMessages.findIndex(candidate =>
-                    candidate.isProgressUpdate &&
-                    (candidate.originRequestId || candidate.id) === progressGroupKey
-                  );
+                  const group = progressGroups.get(progressGroupKey);
+                  if (!group || msg.id !== group.firstId) return null;
 
-                  if (msgIndex !== firstGroupIndex) return null;
-
-                  const groupUpdates = currentMessages.filter(candidate =>
-                    candidate.isProgressUpdate &&
-                    (candidate.originRequestId || candidate.id) === progressGroupKey
-                  );
-                  const hasFinalResponse = Boolean(
-                    msg.originRequestId && currentMessages.some(candidate =>
-                      !candidate.isProgressUpdate &&
-                      candidate.sender === 'lotus' &&
-                      candidate.requestId === msg.originRequestId
-                    )
-                  );
+                  const groupUpdates = group.updates;
+                  const hasFinalResponse = group.hasFinalResponse;
                   const isExpanded = expandedProgressGroups[progressGroupKey] ?? !hasFinalResponse;
 
                   return (
                     <div 
                       key={msg.id} 
-                      className="flex w-full justify-start animate-fade-in py-1"
+                      className="flex min-w-0 w-full max-w-full justify-start animate-fade-in py-1"
                     >
-                      <div className="w-full max-w-[85%] border-l border-white/10 pl-3">
+                      <div className="min-w-0 w-full max-w-[85%] border-l border-white/10 pl-3">
                         <button
                           type="button"
                           onClick={() => setExpandedProgressGroups(prev => ({
@@ -5219,17 +6655,27 @@ ${data.transcription}`, {
                   );
                 }
                 const isLotus = msg.sender === 'lotus';
-                if (isLotus && !msg.text) return null;
+                if (isLotus && !msg.text && (!msg.attachments || msg.attachments.length === 0)) return null;
                 return (
                   <div 
                     key={msg.id} 
-                    className={`flex w-full ${isLotus ? 'justify-start' : 'justify-end'} animate-fade-in`}
+                    data-message-id={msg.id}
+                    data-message-sender={msg.sender}
+                    data-origin-mode={msg.originMode || 'text'}
+                    data-message-timestamp={msg.timestamp.toISOString()}
+                    className={`flex min-w-0 w-full max-w-full ${isLotus ? 'justify-start' : 'justify-end'} animate-fade-in`}
                   >
-                    <div className="max-w-[85%] space-y-1">
+                    <div className="min-w-0 max-w-[85%] space-y-1">
                       <span className={`block text-[9px] tracking-widest lowercase select-none ${
                         isLotus ? 'text-white font-bold opacity-90' : 'text-[#fbf9f5]/50 font-light'
                       }`}>
-                        {isLotus ? 'lótus' : 'fê'}
+                        {isLotus
+                          ? ['presence', 'local_fast_path', 'quick_read'].includes(msg.originMode || '')
+                            ? `${msg.assistantName || 'Lótus'} · voz`
+                            : (msg.assistantName || 'Lótus')
+                          : ['presence', 'local_fast_path', 'quick_read'].includes(msg.originMode || '')
+                            ? 'fê · voz'
+                            : 'fê'}
                       </span>
 
                       {/* Reply quote block */}
@@ -5245,40 +6691,16 @@ ${data.transcription}`, {
                       )}
                       {/* Text body & blocks renderer */}
                       {(!msg.attachments || msg.attachments.length === 0 || msg.text !== msg.attachments.map(a => a.name).join(', ')) && msg.text && (
-                        <div className="text-sm md:text-base leading-relaxed font-light text-[#fbf9f5]/90 block break-words text-left" style={{ overflowWrap: 'anywhere' }}>
-                          {(() => {
-                            const docRegex = /<pulso-doc\s+id="([^"]+)"\s+title="([^"]+)">([\s\S]*?)<\/pulso-doc>/i;
-                            const docMatch = msg.text.match(docRegex);
-                            let displayText = msg.text;
-                            let artifactData = null;
-                            if (docMatch) {
-                              artifactData = { id: docMatch[1], title: docMatch[2], content: docMatch[3].trim(), contextId: msg.contextId || undefined };
-                              displayText = msg.text.replace(docRegex, '').trim();
-                            }
-                            
-                            return (
-                              <div className="flex flex-col gap-3">
-                                {displayText && <MessageRenderer text={displayText} sender={msg.sender} />}
-                                {artifactData && (
-                                  <button
-                                    onClick={() => {
-                                      setActiveMesaArtifact(artifactData);
-                                      setIsMesaOpen(true);
-                                    }}
-                                    className="flex items-center gap-2 px-4 py-3 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-all w-fit cursor-pointer outline-none group text-left"
-                                  >
-                                    <div className="p-2 bg-black/40 rounded-lg group-hover:bg-black/60 transition-colors">
-                                      <FileText size={16} className="text-white/70" />
-                                    </div>
-                                    <div className="flex flex-col">
-                                      <span className="text-[10px] uppercase tracking-wider text-white/40 font-semibold">Abrir Mesa</span>
-                                      <span className="text-sm font-medium text-white">{artifactData.title}</span>
-                                    </div>
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })()}
+                        <div className="min-w-0 max-w-full text-sm md:text-base leading-relaxed font-light text-[#fbf9f5]/90 block break-words text-left" style={{ overflowWrap: 'anywhere' }}>
+                          <PulsoMessageContent
+                            text={msg.text}
+                            sender={msg.sender}
+                            contextId={msg.contextId || undefined}
+                            onOpenMesa={(artifact) => {
+                              setActiveMesaArtifact(artifact);
+                              setIsMesaOpen(true);
+                            }}
+                          />
                         </div>
                       )}
 
@@ -5313,6 +6735,21 @@ ${data.transcription}`, {
                                     className="w-full h-8 opacity-80 hover:opacity-100 transition-opacity" 
                                   />
                                   <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
+                                    {att.name}
+                                  </span>
+                                </div>
+                              );
+                            }
+                            if (att.mimeType?.startsWith('video/')) {
+                              return (
+                                <div key={att.id} className="mt-1 flex w-full max-w-sm flex-col gap-1">
+                                  <video
+                                    controls
+                                    preload="metadata"
+                                    src={att.url}
+                                    className="max-h-52 w-full rounded-lg border border-white/10 bg-black/20"
+                                  />
+                                  <span className="truncate px-1 text-left text-[9px] font-light text-[#fbf9f5]/40" title={att.name}>
                                     {att.name}
                                   </span>
                                 </div>
@@ -5362,23 +6799,15 @@ ${data.transcription}`, {
                         </div>
                       )}
 
-                      {/* User Message Timestamp + Reply button */}
+                      {/* User message actions use the same contract as Lótus. */}
                       {!isLotus && msg.sender !== 'system' && (
-                        <div className="flex items-center justify-end gap-3">
-                          <button
-                            onClick={() => setReplyTo({ id: msg.id, sender: msg.sender, text: msg.text })}
-                            className="text-[#fbf9f5]/30 hover:text-white/70 transition-colors bg-transparent border-none cursor-pointer outline-none"
-                            title="Responder"
-                          >
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="9 17 4 12 9 7" />
-                              <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
-                            </svg>
-                          </button>
-                          <span className="text-[9px] text-[#fbf9f5]/40 select-none lowercase">
-                            {formatMessageTimestamp(msg.timestamp)}
-                          </span>
-                        </div>
+                        <MessageActions
+                          msg={msg}
+                          playingMsgId={playingMsgId}
+                          playingState={playingState}
+                          onHearClick={handleHearClick}
+                          onCopyText={handleCopyText}
+                        />
                       )}
 
                       {/* Lótus Handoff Proposals Forms / Actions if applicable */}
@@ -5467,8 +6896,6 @@ ${data.transcription}`, {
                           playingState={playingState}
                           onHearClick={handleHearClick}
                           onCopyText={handleCopyText}
-                          onCopyPackage={handleCopyPackage}
-                          onReply={(m) => setReplyTo({ id: m.id, sender: m.sender, text: m.text })}
                         />
                       )}
 
@@ -5587,13 +7014,14 @@ ${data.transcription}`, {
             {isLatestRequestPending && (
               <div className="flex justify-start w-full animate-pulse select-none text-left">
                 <div className="space-y-1">
-                  <span className="block text-[9px] tracking-widest text-[#fbf9f5] font-bold lowercase">lótus</span>
+                  <span className="block text-[9px] tracking-widest text-[#fbf9f5] font-bold">
+                    {sendTargetAssistant.name}
+                  </span>
                   <span className="text-xs font-light text-[#fbf9f5]/40">pensando...</span>
                 </div>
               </div>
             )}
 
-            <div ref={chatEndRef} />
           </div>
 
           {/* Floating button to return to bottom */}
@@ -5674,7 +7102,9 @@ ${data.transcription}`, {
       
           {/* Mesa Panel (Split Screen) - Global Right Half */}
           {isMesaOpen && activeMesaArtifact && (
-            <div className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[70] transition-all duration-500 ease-in-out pointer-events-auto flex flex-col ${
+            <div
+              onClick={(event) => event.stopPropagation()}
+              className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[70] transition-all duration-500 ease-in-out pointer-events-auto flex flex-col ${
               windowWidth < 768 
                 ? `left-0 px-4 w-full ${isMesaCollapsed ? 'transform translate-x-full pointer-events-none' : ''}` 
                 : `w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)] ${isMesaCollapsed ? 'transform translate-x-[calc(100%-12px)] md:translate-x-[calc(100%-16px)]' : ''}`
@@ -5712,6 +7142,44 @@ ${data.transcription}`, {
             </button>
           )}
 
+          {/* Navegador: uma matéria de MESA, não uma rota que sequestra a
+              conversa. O Chromium entra na casca PULSO e pode expandir só
+              quando Fe pede. */}
+          {isBrowserOpen && (
+            <motion.div layout transition={{ layout: { duration: 0.72, ease: [0.16, 1, 0.3, 1] } }} style={{ transformOrigin: 'right center' }} className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[70] pointer-events-auto flex flex-col ${
+              windowWidth < 768
+                ? `left-0 px-4 w-full ${isBrowserCollapsed ? 'transform translate-x-full pointer-events-none' : ''}`
+                : isBrowserExpanded
+                  ? `left-4 md:left-8 w-[calc(100vw-2rem)] md:w-[calc(100vw-4rem)] ${isBrowserCollapsed ? 'transform translate-x-[calc(100%-16px)]' : ''}`
+                  : `w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)] ${isBrowserCollapsed ? 'transform translate-x-[calc(100%-12px)] md:translate-x-[calc(100%-16px)]' : ''}`
+            }`}>
+              <div className="h-full w-full overflow-visible border border-[#fbf9f5]/10 shadow-[0_24px_90px_rgba(0,0,0,0.48)]">
+                <BrowserMesaPanel
+                  isOpen={isBrowserOpen}
+                  onClose={() => {
+                    setIsBrowserOpen(false);
+                    setIsBrowserCollapsed(false);
+                    setIsBrowserExpanded(false);
+                  }}
+                  onToggleCollapse={() => setIsBrowserCollapsed(!isBrowserCollapsed)}
+                  onExpandChange={setIsBrowserExpanded}
+                  requestedUrl={browserRequestedUrl}
+                  onRequestedUrlConsumed={() => setBrowserRequestedUrl(null)}
+                />
+              </div>
+            </motion.div>
+          )}
+
+          {isBrowserOpen && isBrowserCollapsed && (
+            <button
+              onClick={() => setIsBrowserCollapsed(false)}
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-[70] px-1.5 py-2.5 bg-[#b41643] hover:bg-[#b41643]/85 text-[8px] uppercase tracking-[0.18em] text-white rounded-l-lg cursor-pointer shadow-[0_10px_30px_rgba(0,0,0,0.34)] transition-all select-none animate-fade-in flex items-center gap-1"
+            >
+              <span>‹</span>
+              <span className="writing-mode-vertical uppercase [writing-mode:vertical-lr] tracking-[0.25em]">web</span>
+            </button>
+          )}
+
           {/* Split desktop: painéis rigorosamente equivalentes. Dois e três
               chats dividem a largura em partes iguais; quatro usam uma grade
               2×2, preservando área, tipografia e respiros idênticos. */}
@@ -5739,11 +7207,20 @@ ${data.transcription}`, {
                     areaIcon={getAreaIcon({ id: contextNode.areaId, name: dynamicAreas.find(a => a.id === contextNode.areaId)?.name || '' })}
                     onClose={() => closeSplitPane(contextNode.contextId)}
                     isFocused={sendTargetContextNode.contextId === contextNode.contextId}
-                    onFocus={() => {
+                    onFocus={(shouldFocusComposer = true) => {
                       setFocusedPaneContextId(contextNode.contextId);
                       markContextAsRead(contextNode.contextId);
-                      focusComposer();
+                      if (shouldFocusComposer) focusComposer();
                     }}
+                    onOpenMesa={(artifact) => {
+                      setActiveMesaArtifact(artifact);
+                      setIsMesaOpen(true);
+                    }}
+                    playingMsgId={playingMsgId}
+                    playingState={playingState}
+                    onHearMessage={handleHearClick}
+                    onCopyMessage={handleCopyText}
+                    lastReadAt={lastReadTimes[contextNode.contextId] || pageLoadReadFallback}
                   />
                 </div>
               ))}
@@ -5751,23 +7228,22 @@ ${data.transcription}`, {
           )}
 
 <footer
-        className={`fixed bottom-0 left-1/2 w-full max-w-xl flex flex-col items-center z-30 select-none max-h-[450px] gap-3 pb-6 md:pb-8 px-4 md:px-0 ${
+        className={`pulso-composer-shell fixed bottom-0 left-1/2 w-full max-w-xl flex flex-col items-center z-30 select-none max-h-[450px] gap-3 pb-6 md:pb-8 px-4 md:px-0 pointer-events-auto ${
         presenceMode ? 'pulso-hidden-center' : 'pulso-visible'
       }`}
         style={{
           // Input fica sempre no centro padrão, mesmo com o split aberto —
           // é um input só, compartilhado, não pertence a um lado específico.
-          transform: (!isAtelieActive && !isEstudioActive && isMesaOpen && !isMesaCollapsed && !hasSplitChats)
+            transform: (!isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded) && !hasSplitChats)
             ? 'translate(calc(-50% - 22vw + 1.5rem), 0)'
             : 'translate(-50%, 0)',
           transition: 'transform 700ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
-        
         {activeContextNode && (
           <div className="w-full flex items-center justify-center gap-3 mb-0.5 animate-fade-in select-none">
             <span className="text-[9px] text-[#fbf9f5]/25 tracking-widest uppercase font-mono font-light">
-              [ contexto ativo: {sendTargetContextNode.label} ]
+              [ contexto ativo: {sendTargetContextNode.label} · agente: {sendTargetAssistant.name} ]
             </span>
             {isAtelieActive && (
               <button
@@ -5888,7 +7364,7 @@ ${data.transcription}`, {
           </div>
         )}
 
-        <div className="w-full flex items-center gap-1.5 sm:gap-3.5 bg-transparent border-b border-white/20 focus-within:border-white transition-colors py-2 px-1 relative">
+        <div className="w-full flex items-center gap-1.5 sm:gap-3.5 border-b border-white/20 focus-within:border-white transition-colors py-2 px-1 relative">
           {(voiceState === 'recording_once' || voiceState === 'transcribing') && (
             <div 
               className="absolute inset-0 blur-md pointer-events-none"
@@ -5971,6 +7447,20 @@ ${data.transcription}`, {
             )}
           </div>
 
+          <SessionModelSelector
+            session={sendTargetContextNode}
+            models={modelCatalog}
+            providers={providerCatalog}
+            onApply={(selection) => handleApplySessionModel(sendTargetContextNode.contextId, selection)}
+          />
+
+          <ExecutionTargetSelector
+            devices={devicePresence}
+            value={executionTarget}
+            localOrigin={localDeviceOrigin}
+            onChange={selectExecutionTarget}
+          />
+
         {/* Quote preview bar was moved above the input row — removed from here */}
 
           {/* Mapeamento de status físico do canal cognitivo ativo */}
@@ -6020,7 +7510,7 @@ ${data.transcription}`, {
                     
                     if (!e.shiftKey) {
                       e.preventDefault();
-                      handleSendMessage(undefined, { targetContextNode: sendTargetContextNode });
+                      submitComposer(sendTargetContextNode);
                     }
                   }
                 }}
@@ -6058,16 +7548,17 @@ ${data.transcription}`, {
                 autoCapitalize="none"
                 autoCorrect="off"
                 spellCheck={false}
-                className="flex-1 bg-transparent border-none text-sm font-light text-white placeholder:text-white/30 outline-none disabled:opacity-40 resize-none min-h-[36px] max-h-[212px] py-1.5 overflow-y-auto no-scrollbar"
+                className="relative z-[1] flex-1 bg-transparent border-none text-sm font-light text-white placeholder:text-white/30 outline-none disabled:opacity-40 resize-none min-h-[36px] max-h-[212px] py-1.5 overflow-y-auto no-scrollbar select-text"
               />
             );
           })()}
 
           {/* Indicador de Compromisso Ativo Minimalista */}
-          {contextStatesMap[activeContextNode.contextId]?.strongState?.activeCommitment?.status === 'pending' && (
+          {sendTargetCommitment?.status === 'pending' && (
             <div 
               className="flex items-center gap-1.5 px-2 py-1 text-[9px] font-mono tracking-[0.2em] text-[#fbf9f5]/30 select-none cursor-help hover:text-[#f59e0b]/60 transition-colors"
-              title={`Compromisso ativo: ${contextStatesMap[activeContextNode.contextId].strongState.activeCommitment.description}`}
+              data-commitment-context-id={sendTargetContextNode.contextId}
+              title={`Compromisso ativo em ${sendTargetContextNode.label}: ${sendTargetCommitment.description}`}
             >
               <span className="text-[#f59e0b] animate-ping text-[6px]">●</span>
               <span className="hidden md:inline max-w-[120px] truncate uppercase">compromisso</span>
@@ -6076,7 +7567,7 @@ ${data.transcription}`, {
 
           <button
             onClick={toggleRecordingOnce}
-            disabled={false}
+            disabled={voiceState === 'transcribing' || voiceState === 'submitting'}
             className={`p-1.5 rounded-full transition-all duration-300 cursor-pointer border-none outline-none bg-transparent ${
               voiceMode === 'recording_once' 
                 ? 'text-[#b8283e] bg-white scale-105 shadow-md' 
@@ -6118,14 +7609,18 @@ ${data.transcription}`, {
           </button>
 
           <button
-            onClick={() => handleSendMessage(undefined, { targetContextNode: sendTargetContextNode })}
-            disabled={!inputMessage.trim()}
+            onClick={() => submitComposer(sendTargetContextNode)}
+            disabled={!inputMessage.trim() && voiceMode !== 'recording_once'}
             className="p-1.5 text-[#fbf9f5]/60 hover:text-white disabled:opacity-20 disabled:hover:text-[#fbf9f5]/60 transition-colors bg-transparent border-none cursor-pointer outline-none"
           >
             <Send size={14} strokeWidth={1.5} />
           </button>
         </div>
       </footer>
+
+      <DevicePresenceRail
+        devices={devicePresence}
+      />
 
       {/* Badge flutuante mobile: quando uma área não visível apita, mostra só
           o ícone dela piscando, no mesmo alinhamento em que a lista de áreas
@@ -6176,7 +7671,7 @@ ${data.transcription}`, {
               {dynamicAreas.map((area) => {
                 const areaId = area.id;
                 const areaName = area.name || AREA_NAMES[areaId] || areaId.replace('area_', '');
-                const areaContexts = allContextNodes.filter(n => n.areaId === areaId).sort(sortByOrder);
+                const areaContexts = allContextNodes.filter(n => n.areaId === areaId).sort(sortContextsByRecentActivity);
                 const isAreaActive = activeAreaId === areaId;
                 const isExpanded = activeMobileAreaId === areaId;
                 const hasUnreadInArea = areaContexts.some(n => !!unreadContexts[n.contextId]);
@@ -6447,6 +7942,25 @@ ${data.transcription}`, {
             </div>
 
             <div className="space-y-3">
+              <div className="flex flex-col gap-0.5">
+                <label className="text-[9px] font-bold tracking-widest text-[#fbf9f5]/45 uppercase">conversa no modo presença</label>
+                <select
+                  value={presenceTransport}
+                  onChange={(e) => {
+                    const preference = e.target.value as PresenceTransportPreference;
+                    setPresenceTransport(preference);
+                    writePresenceTransportPreference(preference);
+                  }}
+                  className="pulso-select w-full"
+                >
+                  <option value="gemini_live" className="bg-[#121212]">gemini live — priorizar baixa latência</option>
+                  <option value="turn_based" className="bg-[#121212]">local — openclaw + kokoro</option>
+                </select>
+                <span className="text-[8px] text-[#fbf9f5]/40 leading-relaxed block mt-1">
+                  O Gemini conduz ritmo, escuta e narração. Memória, decisões e ferramentas continuam na Lótus/OpenClaw.
+                </span>
+              </div>
+
               <div className="flex flex-col gap-0.5">
                 <label className="text-[9px] font-bold tracking-widest text-[#fbf9f5]/45 uppercase">provedor de voz</label>
                 <select

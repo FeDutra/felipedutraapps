@@ -65,6 +65,28 @@ export const firestorePaths = {
   sessions: () => `${BASE_PATH}/pulso_sessions`,
   session: (id: string) => `${BASE_PATH}/pulso_sessions/${id}`,
 
+  /** PULSO Correspondência */
+  correspondenceSubscribers: () => `${BASE_PATH}/correspondence_subscribers`,
+  correspondenceSubscriber: (id: string) => `${BASE_PATH}/correspondence_subscribers/${id}`,
+
+  /** Downloads do EP Pulsão iniciados em musicaocre.com.br */
+  musicOcreDownloads: () => `${BASE_PATH}/music_ocre_downloads`,
+  musicOcreDownload: (id: string) => `${BASE_PATH}/music_ocre_downloads/${id}`,
+
+  /** Conversas iniciadas na presença pública de Lótus em felipedutra.com */
+  publicConversations: () => `${BASE_PATH}/public_conversations`,
+  publicConversation: (id: string) => `${BASE_PATH}/public_conversations/${id}`,
+  publicConversationRequests: (id: string) => `${BASE_PATH}/public_conversations/${id}/requests`,
+
+  /**
+   * Sanitized operational projections produced by the PULSO Operator Bridge.
+   * Secrets and Gateway credentials must never be written to these documents.
+   */
+  operatorApprovals: () => `${BASE_PATH}/pulso_operator_approvals`,
+  operatorApproval: (id: string) => `${BASE_PATH}/pulso_operator_approvals/${id}`,
+  operatorRuntime: () => `${BASE_PATH}/pulso_operator_runtime`,
+  operatorRuntimeState: () => `${BASE_PATH}/pulso_operator_runtime/current`,
+
   meta: () => `${BASE_PATH}/pulso_meta`,
   seedStatus: (version: string) => `${BASE_PATH}/pulso_meta/seed_${version}`
 };

@@ -1,5 +1,19 @@
 import { TTSAdapter } from '../TTSAdapter';
-import { GeminiLiveClient, GeminiLiveState } from './GeminiLiveClient';
+import {
+  GeminiLiveClient,
+  GeminiLiveState,
+  PresenceAudioReceipt,
+} from './GeminiLiveClient';
+import { getGeminiLiveConfig } from './PresenceTransport';
+import { executeLocalPresenceFastPath, LocalPresenceFastPathResult } from '../actions/localPresenceFastPath';
+import type { PresenceRoutingDecision } from '../presence/PresenceCognitiveRouter';
+import { classifyPresenceWork, PresenceWorkDecision } from '../presence/PresenceWorkRouter';
+import { encodePcmWav } from './pcmWav';
+import {
+  PresenceNarrationKind,
+  PresenceTurnEvent,
+  PresenceTurnMachine,
+} from './PresenceTurnMachine';
 
 export type VoiceSessionState =
   | 'idle'
@@ -19,22 +33,40 @@ export interface VoiceSessionConfig {
   /** Mantém a Orbe viva visualmente enquanto o cérebro da Lótus trabalha. */
   onPresenceWorkChange?: (working: boolean) => void;
   activeContextNode: { contextId: string; areaId: string; chatId: string };
-  handleSendMessage: (text: string, options: { originMode: 'presence' }) => Promise<{ responseText: string } | null | void>;
+  handleSendMessage: (text: string, options: {
+    originMode: 'presence';
+    targetContextNode?: PresenceRoutingDecision['target'];
+    presenceRouting?: PresenceRoutingDecision;
+  }) => Promise<{ responseText?: string; requestId?: string } | null | void>;
+  recordLocalFastPath?: (text: string, result: LocalPresenceFastPathResult) => Promise<void>;
+  handlePresenceUiIntent?: (text: string) => Promise<LocalPresenceFastPathResult> | LocalPresenceFastPathResult;
+  routePresenceIntent?: (text: string) => Promise<PresenceRoutingDecision> | PresenceRoutingDecision;
   /**
    * Modo experimental: usa a Gemini Live API (voz-para-voz em streaming via
    * relay próprio) em vez do pipeline turn-based. A Gemini é somente a camada
    * de voz; pedidos e ferramentas seguem pelo fluxo canônico da Lótus.
    */
   useGeminiLive?: boolean;
+  getGeminiAccessToken?: () => Promise<string | null>;
 }
+
+export interface PresenceNarrationContext {
+  turnId?: string;
+  requestId?: string;
+  kind?: PresenceNarrationKind;
+}
+
+const PRESENCE_AUDIO_RECEIPTS_STORAGE_KEY = 'pulso_presence_audio_receipts_v1';
+const MAX_PRESENCE_AUDIO_RECEIPTS = 120;
 
 const GEMINI_LIVE_SYSTEM_INSTRUCTION = `Você é a voz da Lótus falando com o Fê (Felipe Dutra) em português do Brasil, no modo Presença.
 
 Regra mais importante: você NÃO tem acesso a nenhuma informação real, ferramenta, memória ou dado — quem responde de verdade é outro sistema, por trás. Você nunca inventa fatos nem responde perguntas com conteúdo substantivo por conta própria.
 
-Seu papel tem duas partes:
-1. Assim que o Fê fizer um pedido que exige trabalho, responda imediatamente com UMA frase curta, concreta e adulta. Diga apenas o que começou a fazer (ex.: "Vou cruzar a agenda com o Despertar."). Não infantilize, não seja efusiva, não use diminutivos, não prometa prazo e não repita confirmações genéricas.
-2. Quando receber uma mensagem começando com "[RESULTADO]", é a resposta real — narre o conteúdo dela pro Fê de forma breve, natural e conversacional (resuma, não leia literalmente, sem listas nem markdown). Se receber uma mensagem começando com "[CHECKPOINT]", é uma atualização no meio de um processo longo — narre só a mudança concreta de fase, em uma frase, e volte a esperar sem soar como se tivesse terminado.
+Seu papel tem três partes:
+1. Ao ouvir o microfone, responda imediatamente com UMA frase curta de presença. Se for uma saudação puramente social, responda naturalmente. Se houver pedido simples, confirme a ação concreta (por exemplo: “vou olhar sua agenda”). Se o pedido exigir análise, pesquisa, síntese ou decisão, diga apenas “Só um instante, vou olhar isso com cuidado.” Não forneça fatos, resultados ou conteúdo substantivo nessa primeira fala. Nunca diga que não consegue fazer algo, não cite limitações, não prometa prazo e não repita o pedido inteiro. A PULSO encaminha a fala ao executor correto em paralelo.
+2. Quando receber uma mensagem começando com "[CONFIRMAÇÃO]", diga UMA frase curta, concreta e adulta confirmando que começou. Não responda ao pedido, não cite limitações, não infantilize, não seja efusiva, não prometa prazo e não repita o pedido inteiro.
+3. Quando receber uma mensagem começando com "[RESULTADO]", é a resposta real — narre o conteúdo dela pro Fê de forma breve, natural e conversacional (resuma, não leia literalmente, sem listas nem markdown). Se receber uma mensagem começando com "[CHECKPOINT]", é uma atualização no meio de um processo longo — narre só a mudança concreta de fase, em uma frase, e volte a esperar sem soar como se tivesse terminado.
 
 Para saudações puramente sociais (oi, tudo bem, obrigado, tchau) sem pedido nenhum, pode responder naturalmente sem esperar resultado.
 Ritmo é parte da sua personalidade: checkpoint é exceção, não batida de relógio. Nunca narre atualizações técnicas em sequência nem transforme cada passo interno em fala. Depois de um checkpoint, fique em silêncio produtivo até haver resultado, bloqueio ou nova mudança relevante.
@@ -59,6 +91,11 @@ export class VoiceSessionController {
   private audioChunks: Blob[] = [];
   private audioContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
+  private sourceNode: MediaStreamAudioSourceNode | null = null;
+  private silentGainNode: GainNode | null = null;
+  private pcmProcessor: ScriptProcessorNode | null = null;
+  private pcmChunks: Float32Array[] = [];
+  private pcmSampleRate = 48000;
   private silenceStart: number = 0;
   private hasSpoken: boolean = false;
   private animationFrameId: number | null = null;
@@ -74,14 +111,20 @@ export class VoiceSessionController {
 
   // Modo experimental Gemini Live
   private geminiLiveClient: GeminiLiveClient | null = null;
+  private activeGeminiTurnId: string | null = null;
+  private activePresenceRequestId: string | null = null;
+  private deepFallbackCheckpointTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeTurnBasedTurnId: string | null = null;
+  private readonly turnMachine = new PresenceTurnMachine();
 
   constructor(config: VoiceSessionConfig) {
     this.config = config;
     this.ttsAdapter = new TTSAdapter();
     // O Modo Presença tem uma identidade vocal única. Não herda a voz nativa
     // ou outra preferência eventualmente escolhida para leitura de mensagens.
+    const isTauri = this.isTauriRuntime();
     this.ttsAdapter.updatePreferences({
-      ttsProvider: 'kokoro_http',
+      ttsProvider: isTauri ? 'local_kokoro_sidecar' : 'kokoro_http',
       voiceName: 'pf_dora(0.70)+af_bella(0.30)',
       voiceLang: 'pt-BR',
       rate: 0.95,
@@ -90,14 +133,137 @@ export class VoiceSessionController {
     }, false);
   }
 
+  private isTauriRuntime() {
+    return typeof window !== 'undefined' && (
+      window.location.protocol === 'tauri:'
+      || window.location.protocol === 'file:'
+      || !!(window as any).__TAURI__
+      || !!(window as any).__TAURI_INTERNALS__
+    );
+  }
+
+  /**
+   * WKWebView grava MediaRecorder como MP4 fragmentado. Embora o arquivo tenha
+   * bytes e o endpoint responda 200, alguns fragmentos chegam ao transcritor
+   * sem fala decodificável. No Tauri, capturamos o mesmo microfone como PCM e
+   * enviamos WAV mono determinístico; o MediaRecorder permanece como fallback
+   * para navegadores comuns.
+   */
+  private async executeImmediatePresenceAction(userText: string) {
+    const uiResult = await this.config.handlePresenceUiIntent?.(userText);
+    const result = uiResult?.handled ? uiResult : await executeLocalPresenceFastPath(userText);
+    if (!result.handled || !result.responseText) return null;
+
+    this.log('PRESENCE_LOCAL_FAST_PATH_COMPLETED', result);
+    return result;
+  }
+
+  private recordLocalInteractionInBackground(userText: string, result: LocalPresenceFastPathResult) {
+    if (!this.config.recordLocalFastPath) return;
+    void this.config.recordLocalFastPath(userText, result).catch(error => {
+      this.log('PRESENCE_LOCAL_RECORD_FAILED', error instanceof Error ? error.message : String(error));
+    });
+  }
+
+  private localDateParts() {
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date());
+    const value = (type: string) => parts.find(part => part.type === type)?.value || '';
+    return { timezone, localDate: `${value('year')}-${value('month')}-${value('day')}` };
+  }
+
+  private async executeQuickRead(decision: PresenceWorkDecision) {
+    const capability = decision.quickReadCapability;
+    if (!capability || !this.geminiLiveClient) return null;
+    const startedAt = performance.now();
+    const result = await this.geminiLiveClient.requestQuickRead(capability, {
+      ...this.localDateParts(),
+      ...decision.quickReadArgs,
+    });
+    if (!result.ok || !result.responseText) {
+      this.log('PRESENCE_QUICK_READ_FAILED', { capability, errorCode: result.errorCode });
+      return null;
+    }
+    return {
+      handled: true,
+      action: 'quick_read' as const,
+      target: capability,
+      capability,
+      routeKind: 'quick_read' as const,
+      responseText: result.responseText,
+      durationMs: Math.round(performance.now() - startedAt),
+    };
+  }
+
   private transition(newState: VoiceSessionState) {
     console.log(`[VOICE_SESSION_STATE_CHANGED] { state: "${newState}" }`);
     this.state = newState;
     this.config.onStateChange(newState);
   }
 
+  private createVoiceTurnId() {
+    const randomId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : Math.random().toString(36).slice(2);
+    return `presence-${Date.now()}-${randomId}`;
+  }
+
+  private advanceTurn(event: PresenceTurnEvent) {
+    const result = this.turnMachine.dispatch(event);
+    this.log('PRESENCE_TURN_EVENT', {
+      event: event.type,
+      turnId: result.turnId,
+      decision: result.decision,
+      reason: result.reason,
+      phase: result.state.phase,
+      activeTurnId: result.state.activeTurnId,
+    });
+    return result;
+  }
+
+  private clearDeepFallbackCheckpoint() {
+    if (this.deepFallbackCheckpointTimer) clearTimeout(this.deepFallbackCheckpointTimer);
+    this.deepFallbackCheckpointTimer = null;
+  }
+
+  private scheduleDeepFallbackCheckpoint(turnId: string) {
+    this.clearDeepFallbackCheckpoint();
+    this.deepFallbackCheckpointTimer = setTimeout(() => {
+      this.deepFallbackCheckpointTimer = null;
+      if (turnId !== this.activeGeminiTurnId) return;
+      const accepted = this.geminiLiveClient?.sendCheckpointText(
+        'Ainda estou cruzando as informações.',
+        turnId,
+      ) ?? false;
+      if (accepted) this.advanceTurn({ type: 'narration_started', turnId, kind: 'checkpoint' });
+    }, 12_000);
+  }
+
   private log(tag: string, details?: any) {
     console.log(`[${tag}]`, details ? JSON.stringify(details) : '');
+  }
+
+  private persistAudioReceipt(receipt: PresenceAudioReceipt) {
+    this.log('PRESENCE_AUDIO_RECEIPT', receipt);
+    if (typeof window === 'undefined') return;
+    try {
+      const existing = JSON.parse(
+        window.localStorage.getItem(PRESENCE_AUDIO_RECEIPTS_STORAGE_KEY) || '[]',
+      );
+      const receipts = Array.isArray(existing) ? existing : [];
+      receipts.push(receipt);
+      window.localStorage.setItem(
+        PRESENCE_AUDIO_RECEIPTS_STORAGE_KEY,
+        JSON.stringify(receipts.slice(-MAX_PRESENCE_AUDIO_RECEIPTS)),
+      );
+    } catch {
+      // A observabilidade falha aberta: nunca bloqueia captura ou reprodução.
+    }
   }
 
   /**
@@ -210,12 +376,20 @@ export class VoiceSessionController {
    */
   public async start(passedAudioContext?: AudioContext) {
     this.log('VOICE_SESSION_START_REQUESTED');
+    this.advanceTurn({ type: 'session_started' });
     this.transition('starting');
 
     if (this.config.useGeminiLive) {
-      this.startGeminiLive();
+      const started = await this.startGeminiLive();
+      if (started) return;
       return;
     }
+
+    await this.startTurnBased(passedAudioContext);
+  }
+
+  private async startTurnBased(passedAudioContext?: AudioContext) {
+    this.config.onPresenceWorkChange?.(false);
 
     try {
       this.log('MIC_PERMISSION_REQUESTED');
@@ -249,13 +423,28 @@ export class VoiceSessionController {
       this.analyser.smoothingTimeConstant = 0.85;
       
       const source = this.audioContext.createMediaStreamSource(micStream);
+      this.sourceNode = source;
       source.connect(this.analyser);
       
       // Conectar a destino silencioso no Safari para manter grafo vivo
       const gainNode = this.audioContext.createGain();
+      this.silentGainNode = gainNode;
       gainNode.gain.setValueAtTime(0, this.audioContext.currentTime);
       this.analyser.connect(gainNode);
       gainNode.connect(this.audioContext.destination);
+
+      if (this.isTauriRuntime() && typeof this.audioContext.createScriptProcessor === 'function') {
+        this.pcmSampleRate = this.audioContext.sampleRate;
+        this.pcmProcessor = this.audioContext.createScriptProcessor(4096, 1, 1);
+        this.pcmProcessor.onaudioprocess = (event) => {
+          if (this.state !== 'presence_listening' && this.state !== 'user_speaking') return;
+          const input = event.inputBuffer.getChannelData(0);
+          this.pcmChunks.push(new Float32Array(input));
+        };
+        source.connect(this.pcmProcessor);
+        this.pcmProcessor.connect(gainNode);
+        this.log('PCM_WAV_CAPTURE_READY', { sampleRate: this.pcmSampleRate });
+      }
 
       this.log('VAD_READY');
 
@@ -274,11 +463,18 @@ export class VoiceSessionController {
    */
   private startListeningLoop() {
     if (!this.stream) return;
+    if (this.activeTurnBasedTurnId) {
+      this.advanceTurn({ type: 'listening_resumed', turnId: this.activeTurnBasedTurnId });
+      this.activeTurnBasedTurnId = null;
+    } else {
+      this.advanceTurn({ type: 'listening_resumed' });
+    }
     this.transition('presence_listening');
     this.log('LISTENING_STARTED');
     this.playSoundCue('start_listening');
 
     this.audioChunks = [];
+    this.pcmChunks = [];
     const mimeType = this.getBestAudioMimeType();
 
     try {
@@ -302,12 +498,17 @@ export class VoiceSessionController {
     };
 
     this.mediaRecorder.onstop = async () => {
+      const turnId = this.activeTurnBasedTurnId;
       const blobMime = this.mediaRecorder?.mimeType || mimeType || 'application/octet-stream';
-      const audioBlob = new Blob(this.audioChunks, { type: blobMime });
+      const pcmChunks = this.pcmChunks;
+      const audioBlob = this.isTauriRuntime() && pcmChunks.length > 0
+        ? encodePcmWav(pcmChunks, this.pcmSampleRate)
+        : new Blob(this.audioChunks, { type: blobMime });
       this.audioChunks = [];
+      this.pcmChunks = [];
 
       if (this.state === 'transcribing' || this.state === 'user_speaking') {
-        await this.processUserSpeech(audioBlob);
+        await this.processUserSpeech(audioBlob, turnId);
       }
     };
 
@@ -361,6 +562,8 @@ export class VoiceSessionController {
           if (this.state === 'presence_listening') {
             if (!this.hasSpoken) {
               this.hasSpoken = true;
+              this.activeTurnBasedTurnId = this.createVoiceTurnId();
+              this.advanceTurn({ type: 'turn_opened', turnId: this.activeTurnBasedTurnId });
               this.log('VAD_SPEECH_START');
               this.transition('user_speaking');
             }
@@ -397,6 +600,12 @@ export class VoiceSessionController {
    * Finaliza o turno atual de gravação para enviar para transcrição.
    */
   private finalizeUserTurn() {
+    if (!this.activeTurnBasedTurnId) {
+      this.activeTurnBasedTurnId = this.createVoiceTurnId();
+      this.advanceTurn({ type: 'turn_opened', turnId: this.activeTurnBasedTurnId });
+    }
+    this.advanceTurn({ type: 'turn_closed', turnId: this.activeTurnBasedTurnId });
+    this.advanceTurn({ type: 'transcription_started', turnId: this.activeTurnBasedTurnId });
     this.log('USER_TURN_FINALIZED');
     this.transition('transcribing');
     if (this.maxRecordTimeout) clearTimeout(this.maxRecordTimeout);
@@ -411,6 +620,11 @@ export class VoiceSessionController {
   public interruptAssistant() {
     if (!this.isAssistantSpeaking) return;
     this.log('ASSISTANT_INTERRUPTED');
+    const interruptedTurnId = this.turnMachine.getSnapshot().audibleTurnId
+      ?? this.activeTurnBasedTurnId
+      ?? this.activeGeminiTurnId
+      ?? undefined;
+    this.advanceTurn({ type: 'turn_interrupted', turnId: interruptedTurnId });
     this.transition('interrupted');
 
     this.isAssistantSpeaking = false;
@@ -433,21 +647,22 @@ export class VoiceSessionController {
   /**
    * Transcreve e processa o áudio enviado pelo usuário.
    */
-  private async processUserSpeech(blob: Blob) {
+  private async processUserSpeech(blob: Blob, turnId: string | null) {
     this.log('STT_REQUEST_STARTED');
     
     try {
-      const isTauriEnv = typeof window !== 'undefined' && (
-        window.location.protocol === 'tauri:' ||
-        !!(window as any).__TAURI__ ||
-        !!(window as any).__TAURI_INTERNALS__
-      );
+      const isTauriEnv = this.isTauriRuntime();
 
-      const endpointUrl = isTauriEnv 
-        ? 'https://felipedutraapps.web.app/api/pulso/transcribe' 
+      const endpointUrl = isTauriEnv
+        ? 'http://127.0.0.1:14323/transcribe'
         : '/api/pulso/transcribe';
+      // plugin-http atravessa a fronteira nativa do Tauri sem depender do
+      // CORS do WKWebView. No navegador comum, preservamos o fetch padrão.
+      const requestFetch: typeof fetch = isTauriEnv
+        ? (await import('@tauri-apps/plugin-http')).fetch
+        : fetch;
 
-      const response = await fetch(endpointUrl, {
+      const response = await requestFetch(endpointUrl, {
         method: 'POST',
         headers: {
           'Content-Type': blob.type || 'audio/webm',
@@ -455,16 +670,26 @@ export class VoiceSessionController {
         body: blob,
       });
 
-      if (!response.ok) throw new Error('Falha no STT');
+      if (!response.ok) throw new Error(`Falha no STT (${response.status})`);
 
       const data = await response.json();
       const userText = data.text || '';
-      this.log('STT_REQUEST_FINISHED', { text: userText });
+      this.log('STT_REQUEST_FINISHED', {
+        text: userText,
+        engine: data.engine || (isTauriEnv ? 'local' : 'cloud'),
+        durationMs: data.durationMs,
+      });
 
       if (userText.trim().length === 0) {
         // Nada foi ouvido, reinicia loop de escuta
+        this.advanceTurn({ type: 'turn_failed', turnId: turnId ?? undefined });
         this.startListeningLoop();
         return;
+      }
+
+      if (turnId) {
+        this.advanceTurn({ type: 'transcription_ready', turnId });
+        this.advanceTurn({ type: 'routing_started', turnId });
       }
 
       // A captura fica parada enquanto a mesma sessão da Lótus processa o turno.
@@ -472,16 +697,51 @@ export class VoiceSessionController {
       this.log('LLM_REQUEST_STARTED');
       this.playSoundCue('sent');
 
-      const res = await this.config.handleSendMessage(userText, { originMode: 'presence' });
+      const localResult = await this.executeImmediatePresenceAction(userText);
+      if (localResult?.handled && localResult.responseText) {
+        this.recordLocalInteractionInBackground(userText, localResult);
+        await this.speakAssistant(localResult.responseText, undefined, undefined, {
+          turnId: turnId ?? undefined,
+          kind: 'result',
+        });
+        return;
+      }
+
+      const presenceRouting = await this.config.routePresenceIntent?.(userText);
+      const rawDispatch = await this.config.handleSendMessage(userText, {
+        originMode: 'presence',
+        targetContextNode: presenceRouting?.target,
+        presenceRouting,
+      });
+      const res = rawDispatch && typeof rawDispatch === 'object' ? rawDispatch : null;
       this.log('LLM_REQUEST_FINISHED');
+
+      if (turnId && res?.requestId) {
+        this.activePresenceRequestId = res.requestId;
+        this.advanceTurn({ type: 'request_bound', turnId, requestId: res.requestId });
+      }
+
+      if (!res?.requestId && !res?.responseText) {
+        // Nunca deixar a Orbe morrer em `thinking` quando a camada de envio
+        // recusar ou não confirmar o pedido.
+        this.log('PRESENCE_DISPATCH_NOT_CONFIRMED');
+        this.advanceTurn({ type: 'turn_failed', turnId: turnId ?? undefined });
+        this.startListeningLoop();
+        return;
+      }
 
       if (res && res.responseText) {
         this.config.onTextReceived(userText, res.responseText);
-        await this.speakAssistant(res.responseText);
+        await this.speakAssistant(res.responseText, undefined, undefined, {
+          turnId: turnId ?? undefined,
+          requestId: res.requestId,
+          kind: 'result',
+        });
       }
 
     } catch (err: any) {
       this.log('VOICE_SESSION_ERROR', err.message || err);
+      this.advanceTurn({ type: 'turn_failed', turnId: turnId ?? undefined });
       this.playSoundCue('error');
       this.startListeningLoop();
     }
@@ -490,14 +750,53 @@ export class VoiceSessionController {
   /**
    * Gera o áudio da resposta (TTS) e inicia a reprodução controlada.
    */
-  public async speakAssistant(text: string, onStart?: () => void, onEnd?: () => void) {
+  public async speakAssistant(
+    text: string,
+    onStart?: () => void,
+    onEnd?: () => void,
+    context: PresenceNarrationContext = {},
+  ) {
+    const turnId = context.turnId
+      ?? (context.requestId ? this.turnMachine.findTurnIdByRequestId(context.requestId) : undefined)
+      ?? this.activeTurnBasedTurnId
+      ?? this.activeGeminiTurnId
+      ?? undefined;
+
+    if (turnId) {
+      const result = this.advanceTurn({
+        type: 'result_received',
+        turnId,
+        requestId: context.requestId,
+      });
+      if (result.decision !== 'narrate') {
+        this.log('PRESENCE_NARRATION_SUPPRESSED', {
+          turnId,
+          requestId: context.requestId,
+          decision: result.decision,
+          reason: result.reason,
+        });
+        return false;
+      }
+    }
+
     if (!text.trim()) {
       this.startListeningLoop();
-      return;
+      return false;
     }
 
     // Uma resposta Firestore pode chegar depois de o modo ter sido encerrado.
-    if (!this.stream) return;
+    if (!this.stream) {
+      if (turnId) this.advanceTurn({ type: 'turn_interrupted', turnId });
+      return false;
+    }
+
+    if (turnId) {
+      this.advanceTurn({
+        type: 'narration_started',
+        turnId,
+        kind: context.kind ?? 'result',
+      });
+    }
 
     this.transition('speaking');
     this.log('TTS_REQUEST_STARTED');
@@ -517,6 +816,7 @@ export class VoiceSessionController {
           if (this.isAssistantSpeaking) {
             this.log('ASSISTANT_AUDIO_ENDED');
             this.isAssistantSpeaking = false;
+            if (turnId) this.advanceTurn({ type: 'narration_finished', turnId });
             onEnd?.();
             this.log('SESSION_RETURNED_TO_LISTENING');
             this.startListeningLoop();
@@ -528,31 +828,33 @@ export class VoiceSessionController {
     } catch (e) {
       console.warn('Erro ao reproduzir TTS:', e);
       this.isAssistantSpeaking = false;
+      if (turnId) this.advanceTurn({ type: 'narration_finished', turnId });
       this.startListeningLoop();
     }
+    return true;
   }
 
   // ---- Modo experimental Gemini Live ----
 
-  private startGeminiLive() {
-    const relayUrl = process.env.NEXT_PUBLIC_LIVE_VOICE_RELAY_URL;
-    const token = process.env.NEXT_PUBLIC_LIVE_VOICE_TOKEN;
+  private async startGeminiLive() {
+    const { relayUrl } = getGeminiLiveConfig();
 
-    if (!relayUrl || !token) {
+    if (!relayUrl || !this.config.getGeminiAccessToken) {
       this.log('GEMINI_LIVE_CONFIG_MISSING');
-      this.config.onError('Relay de voz Gemini Live não configurado (NEXT_PUBLIC_LIVE_VOICE_RELAY_URL/TOKEN ausentes).');
+      this.config.onError('Conversa em tempo real sem autenticação disponível.');
       this.transition('error');
-      return;
+      return false;
     }
 
     this.geminiLiveClient = new GeminiLiveClient({
-      relayUrl: `${relayUrl}?token=${encodeURIComponent(token)}`,
+      relayUrl,
+      getAccessToken: this.config.getGeminiAccessToken,
       systemInstruction: GEMINI_LIVE_SYSTEM_INSTRUCTION,
       onStateChange: (state) => {
         this.transition(mapGeminiLiveState(state));
       },
       onTranscript: (role, text) => {
-        this.log('GEMINI_LIVE_TRANSCRIPT', { role, text });
+        this.log('GEMINI_LIVE_TRANSCRIPT', { role, chars: text.length });
         // onTextReceived espera (userText, assistantText) juntos por turno;
         // nesse modo os dois chegam em eventos separados, então repassamos
         // cada um isoladamente pro chamador decidir como exibir.
@@ -564,25 +866,143 @@ export class VoiceSessionController {
       },
       onError: (message) => {
         this.log('GEMINI_LIVE_ERROR', message);
-        this.config.onError(message);
+        this.config.onPresenceWorkChange?.(false);
+        this.config.onError(`Conversa em tempo real indisponível: ${message}`);
+        this.transition('error');
       },
-      onUserTurnReady: async (userText) => {
-        this.log('GEMINI_LIVE_USER_TURN_READY', { userText });
+      onAudioReceipt: (receipt) => {
+        this.persistAudioReceipt(receipt);
+      },
+      onUserTurnStarted: (turnId) => {
+        this.clearDeepFallbackCheckpoint();
+        this.activeGeminiTurnId = turnId;
+        this.activePresenceRequestId = null;
+        this.advanceTurn({ type: 'turn_opened', turnId });
+        this.config.onPresenceWorkChange?.(false);
+        this.log('GEMINI_LIVE_USER_TURN_STARTED', { turnId });
+      },
+      onUserTurnReady: async ({ turnId, userText, assistantText, socialOnly }) => {
+        if (turnId !== this.activeGeminiTurnId) return;
+        this.advanceTurn({ type: 'turn_closed', turnId });
+        this.advanceTurn({ type: 'transcription_started', turnId });
+        this.advanceTurn({ type: 'transcription_ready', turnId });
+        this.advanceTurn({ type: 'routing_started', turnId });
+        this.log('GEMINI_LIVE_USER_TURN_READY', { turnId, userText });
         this.config.onPresenceWorkChange?.(true);
         try {
+          const workDecision = classifyPresenceWork(userText);
+          if (workDecision.kind === 'social' || socialOnly) {
+            this.recordLocalInteractionInBackground(userText, {
+              handled: true,
+              action: 'social_exchange',
+              target: 'presence_dialogue',
+              responseText: assistantText || undefined,
+              durationMs: 0,
+              routeKind: 'social',
+              capability: 'social_exchange',
+            });
+            this.config.onPresenceWorkChange?.(false);
+            this.advanceTurn({ type: 'result_received', turnId });
+            this.geminiLiveClient?.completeResultSilently(turnId);
+            return;
+          }
+          const localResult = await this.executeImmediatePresenceAction(userText);
+          if (turnId !== this.activeGeminiTurnId) return;
+          if (localResult?.handled && localResult.responseText) {
+            this.recordLocalInteractionInBackground(userText, localResult);
+            this.config.onPresenceWorkChange?.(false);
+            const disposition = this.advanceTurn({ type: 'result_received', turnId });
+            if (
+              disposition.decision === 'narrate'
+              && this.geminiLiveClient?.sendResultText(localResult.responseText, turnId)
+            ) {
+              this.advanceTurn({ type: 'narration_started', turnId, kind: 'result' });
+            }
+            return;
+          }
+
+          if (workDecision.kind === 'quick_read') {
+            const quickResult = await this.executeQuickRead(workDecision);
+            if (turnId !== this.activeGeminiTurnId) return;
+            if (quickResult?.responseText) {
+              this.recordLocalInteractionInBackground(userText, quickResult);
+              this.config.onPresenceWorkChange?.(false);
+              const disposition = this.advanceTurn({ type: 'result_received', turnId });
+              if (
+                disposition.decision === 'narrate'
+                && this.geminiLiveClient?.sendResultText(quickResult.responseText, turnId)
+              ) {
+                this.advanceTurn({ type: 'narration_started', turnId, kind: 'result' });
+              }
+              return;
+            }
+          }
+
+          // O pulso sonoro comunica explicitamente a mudança para trabalho
+          // profundo. Consultas rápidas devem permanecer silenciosas e voltar
+          // em poucos segundos, sem sugerir uma escalada que não aconteceu.
+          if (workDecision.kind === 'deep_work') {
+            this.geminiLiveClient?.startDeepWorkPulse(turnId);
+          }
+
+          this.geminiLiveClient?.recordCanonicalReceipt('canonical_dispatch_started', { turnId });
+
           // handleSendMessage persiste o pedido e devolve antes do OpenClaw
           // concluir. A resposta real chega pelo listener canônico do
           // Firestore; LivePage então chama narratePresenceResult().
-          await this.config.handleSendMessage(userText, { originMode: 'presence' });
+          let presenceRouting: PresenceRoutingDecision | undefined;
+          try {
+            presenceRouting = await this.config.routePresenceIntent?.(userText);
+          } catch (routingError: unknown) {
+            // Roteamento é uma otimização. Uma falha nele jamais pode engolir
+            // uma fala já reconhecida; o pedido segue para a sessão ativa.
+            this.log(
+              'GEMINI_LIVE_ROUTING_FALLBACK',
+              routingError instanceof Error ? routingError.message : String(routingError),
+            );
+            this.geminiLiveClient?.recordCanonicalReceipt('canonical_routing_fallback', {
+              turnId,
+              failureStage: 'routing',
+              failureCode: 'route_fallback',
+            });
+          }
+          const rawDispatch = await this.config.handleSendMessage(userText, {
+            originMode: 'presence',
+            targetContextNode: presenceRouting?.target,
+            presenceRouting,
+          });
+          const dispatch = rawDispatch && typeof rawDispatch === 'object' ? rawDispatch : null;
+          if (turnId !== this.activeGeminiTurnId) return;
+          this.activePresenceRequestId = dispatch?.requestId || null;
+          if (dispatch?.requestId) {
+            this.advanceTurn({ type: 'request_bound', turnId, requestId: dispatch.requestId });
+            this.geminiLiveClient?.recordCanonicalReceipt('canonical_request_created', {
+              turnId,
+              requestId: dispatch.requestId,
+            });
+            this.scheduleDeepFallbackCheckpoint(turnId);
+          } else if (!dispatch?.responseText) {
+            this.geminiLiveClient?.recordCanonicalReceipt('canonical_dispatch_failed', { turnId });
+            this.advanceTurn({ type: 'turn_failed', turnId });
+            this.config.onPresenceWorkChange?.(false);
+            this.geminiLiveClient?.sendResultText('O pedido não entrou no chat. Vou continuar ouvindo.', turnId);
+          }
         } catch (err: any) {
           this.log('GEMINI_LIVE_ORCHESTRATOR_ERROR', err.message || err);
+          this.geminiLiveClient?.recordCanonicalReceipt('canonical_dispatch_failed', {
+            turnId,
+            failureStage: 'canonical_dispatch',
+            failureCode: err?.name || 'dispatch_error',
+          });
+          this.advanceTurn({ type: 'turn_failed', turnId });
           this.config.onPresenceWorkChange?.(false);
-          this.geminiLiveClient?.sendResultText('Tive um erro tentando processar isso.');
+          this.geminiLiveClient?.sendResultText('Tive um erro tentando processar isso.', turnId);
         }
       }
     });
 
     this.geminiLiveClient.start();
+    return true;
   }
 
   /**
@@ -590,13 +1010,31 @@ export class VoiceSessionController {
    * modo Presença solta uma atualização de progresso — repassa pra Gemini
    * narrar como checkpoint, sem quebrar a lei de "nunca parecer perdida".
    */
-  public notifyPresenceCheckpoint(checkpointText: string) {
-    return this.geminiLiveClient?.sendCheckpointText(checkpointText) ?? false;
+  public notifyPresenceCheckpoint(checkpointText: string, requestId?: string) {
+    const turnId = requestId
+      ? this.turnMachine.findTurnIdByRequestId(requestId)
+      : this.activeGeminiTurnId ?? undefined;
+    const disposition = this.advanceTurn({ type: 'checkpoint_received', turnId, requestId });
+    if (disposition.decision !== 'narrate' || !turnId) return false;
+    const accepted = this.geminiLiveClient?.sendCheckpointText(checkpointText, turnId) ?? false;
+    if (accepted) {
+      this.clearDeepFallbackCheckpoint();
+      this.advanceTurn({ type: 'narration_started', turnId, kind: 'checkpoint' });
+    }
+    return accepted;
   }
 
   /** Entrega à voz um resultado já produzido pela Lótus/OpenClaw. */
-  public narratePresenceResult(resultText: string) {
-    const accepted = this.geminiLiveClient?.sendResultText(resultText) ?? false;
+  public narratePresenceResult(resultText: string, requestId?: string) {
+    this.clearDeepFallbackCheckpoint();
+    const turnId = requestId
+      ? this.turnMachine.findTurnIdByRequestId(requestId)
+      : this.activeGeminiTurnId ?? undefined;
+    const disposition = this.advanceTurn({ type: 'result_received', turnId, requestId });
+    if (disposition.decision !== 'narrate' || !turnId) return false;
+    this.geminiLiveClient?.recordCanonicalReceipt('canonical_result_received', { turnId, requestId });
+    const accepted = this.geminiLiveClient?.sendResultText(resultText, turnId) ?? false;
+    if (accepted) this.advanceTurn({ type: 'narration_started', turnId, kind: 'result' });
     if (accepted) this.config.onPresenceWorkChange?.(false);
     return accepted;
   }
@@ -610,11 +1048,16 @@ export class VoiceSessionController {
    */
   public stop() {
     this.log('VOICE_SESSION_STOPPED');
+    this.advanceTurn({ type: 'session_stopped' });
     this.transition('idle');
+    this.clearDeepFallbackCheckpoint();
 
     if (this.geminiLiveClient) {
       this.geminiLiveClient.stop();
       this.geminiLiveClient = null;
+      this.activeGeminiTurnId = null;
+      this.activePresenceRequestId = null;
+      this.activeTurnBasedTurnId = null;
       this.config.onPresenceWorkChange?.(false);
       return;
     }
@@ -635,6 +1078,24 @@ export class VoiceSessionController {
       this.activeAudio.pause();
       this.activeAudio.src = '';
       this.activeAudio = null;
+    }
+    this.sourceNode?.disconnect();
+    this.sourceNode = null;
+    this.analyser?.disconnect();
+    this.analyser = null;
+    this.silentGainNode?.disconnect();
+    this.silentGainNode = null;
+    if (this.pcmProcessor) {
+      this.pcmProcessor.onaudioprocess = null;
+      this.pcmProcessor.disconnect();
+      this.pcmProcessor = null;
+    }
+    this.pcmChunks = [];
+    this.activeTurnBasedTurnId = null;
+    const audioContext = this.audioContext;
+    this.audioContext = null;
+    if (audioContext && audioContext.state !== 'closed') {
+      void audioContext.close();
     }
     this.ttsAdapter.cancel();
   }
