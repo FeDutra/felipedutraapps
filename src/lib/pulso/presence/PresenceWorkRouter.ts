@@ -48,11 +48,18 @@ const APP_ALIASES: Array<{ aliases: string[]; appName: string; spokenName: strin
 const SOCIAL_ONLY_PATTERNS = [
   /\b(?:bom dia|boa tarde|boa noite|tudo bem|como vai|como voce esta|e voce|e ai|salve salve|ate logo|ate mais)\b/g,
   /\b(?:oi|ola|obrigado|obrigada|valeu|tchau|beleza|show|perfeito|yay|yey)\b/g,
+  // Confirmações e encerramentos curtos pertencem ao diálogo da Presença.
+  // Sem esta faixa, qualquer retorno que não seja uma saudação literal cai
+  // no fallback profundo, mesmo quando a própria Gemini Live já respondeu.
+  /\b(?:ja esta tudo certo|esta tudo certo|ta tudo certo|ficou tudo certo|deu tudo certo|tudo certo)\b/g,
+  /\b(?:sem problema|nao tem problema|pode deixar|ta bom|esta bom|e isso|deixa pra la|nao precisa)\b/g,
+  /\b(?:ok|certo|entendi|otimo|boa|isso|exato|exatamente|combinado|simples)\b/g,
   /\blotus\b/g,
 ];
 
 const LEADING_WRAPPERS = [
   /^(?:ei|oi|ola|lotus)\s+/,
+  /^(?:(?:ja\s+)?(?:esta|ta)\s+|(?:ficou|deu)\s+)?tudo certo\s+/,
   /^(?:beleza|ok|certo|entendi|entao|bom|show|perfeito)\s+/,
   /^(?:por favor|faz favor)\s+/,
   /^(?:voce\s+)?(?:pode|consegue)\s+/,

@@ -87,6 +87,33 @@ test('saudação pura permanece social', () => {
   assert.equal(classifyPresenceWork('Bom dia, Lótus').kind, 'social');
 });
 
+test('confirmações simples não entram no modo profundo', () => {
+  for (const phrase of [
+    'Já está tudo certo.',
+    'Tudo certo.',
+    'Entendi.',
+    'Exatamente.',
+    'É isso.',
+    'Simples.',
+  ]) {
+    const decision = classifyPresenceWork(phrase);
+    assert.equal(decision.kind, 'social', phrase);
+    assert.equal(decision.reason, 'social_only', phrase);
+  }
+});
+
+test('confirmação seguida de trabalho mantém a solicitação profunda', () => {
+  const decision = classifyPresenceWork('Já está tudo certo, agora analise meu dia');
+  assert.equal(decision.kind, 'deep_work');
+  assert.equal(decision.reason, 'analytical_judgement_required');
+});
+
+test('confirmação antes de reflexo local não engole a ação', () => {
+  const decision = classifyPresenceWork('Tudo certo, abre o WhatsApp');
+  assert.equal(decision.kind, 'local_reflex');
+  assert.equal(decision.target, 'WhatsApp');
+});
+
 test('mensagens já faladas pela Presença não voltam ao narrador global', () => {
   assert.equal(isPresenceOwnedRequest({ requestType: 'local_interaction' }), true);
   assert.equal(isPresenceOwnedRequest({ originMode: 'quick_read' }), true);

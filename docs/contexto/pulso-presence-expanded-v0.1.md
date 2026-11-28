@@ -4,9 +4,11 @@
 
 Cada fala é classificada de novo, sem herdar a velocidade do turno anterior:
 
-1. **reflexo local** — abrir aplicativo e tocar música;
-2. **consulta rápida** — agenda por intervalo e últimas mensagens do WhatsApp;
-3. **trabalho profundo** — Lótus/OpenClaw, com resultado completo no chat/MESA.
+1. **diálogo social** — saudações, confirmações e encerramentos curtos ficam na
+   própria Presença, sem abrir trabalho profundo;
+2. **reflexo local** — abrir aplicativo e tocar música;
+3. **consulta rápida** — agenda por intervalo e últimas mensagens do WhatsApp;
+4. **trabalho profundo** — Lótus/OpenClaw, com resultado completo no chat/MESA.
 
 ## Fronteiras
 
@@ -26,6 +28,8 @@ Cada fala é classificada de novo, sem herdar a velocidade do turno anterior:
 - `hoje até quarta-feira` permanece em consulta rápida;
 - `última mensagem do Rodrigo` não toma mouse nem tela;
 - `toca Bon Iver no Apple Music` é reflexo local mesmo após turno profundo;
+- `já está tudo certo`, `entendi` e confirmações equivalentes permanecem no
+  diálogo social, mas uma solicitação anexada à confirmação continua roteada;
 - nenhum pulso ou checkpoint sobrepõe a voz;
 - resultado velho não invade turno novo;
 - gravação comum permanece intacta.

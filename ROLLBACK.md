@@ -966,3 +966,27 @@ Baseline: `c46012ea` (`origin/main`).
 - Rollback procedure: use `firebase hosting:rollback` for site
   `felipedutraapps`, or rebuild/deploy the commit above if a source rollback is
   required. This release does not modify Firestore documents or Functions.
+
+---
+
+# Rollback — confirmações simples no Modo Presença (28/11/2026)
+
+Baseline: `f832bb67`.
+
+## Escopo
+
+- manter confirmações, concordâncias e encerramentos curtos no diálogo social;
+- impedir que frases como `já está tudo certo`, `entendi` e `simples` acionem
+  trabalho profundo sem pedido anexado;
+- preservar o roteamento profundo quando a mesma fala contém análise,
+  priorização ou outra solicitação substantiva;
+- não alterar áudio, relay, providers, conectores ou persistência.
+
+## Reversão
+
+1. reverter o commit desta correção ou restaurar os quatro arquivos alterados ao
+   baseline `f832bb67`;
+2. não reiniciar `pulso-live-voice.service`, pois o relay não muda;
+3. não apagar conversas ou registros já persistidos;
+4. se a correção tiver sido incluída em um bundle, reinstalar o bundle anterior
+   preservando dados locais.
