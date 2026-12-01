@@ -987,3 +987,6 @@ Baseline web 58efeaef e desktop 698d5728. Antes de instalação, preservar o bun
 
 ## Alinhamento srv e PRUMO · 01/12/2026
 Candidata derivada de main 0.1.5 + LASTRO/PRUMO + correção de voz 4f3b6bd7. Checkout anterior e ajustes locais preservados; ver docs/PULSO-CANDIDATE-ALIGNMENT-v1.md e docs/PULSO-SRV-LOCAL-ROLLBACK-HISTORY-20261201.md. Reversão do runner mantém origem/portal/dados; não reiniciar Gateway nem alterar aplicativos dos Macs.
+
+## Glifos sem emoji · 01/12/2026
+Reverter somente o commit de glifos/retomada, preservando as alterações financeiras preexistentes e qualquer trabalho posterior. Baselines dos sete componentes, package.json e AGENTS.md em /root/proofs/pulso-glyphs-resume-20261201. AgentGlyph.tsx e check-agent-glyphs.cjs são novos. Nenhuma migração, cookie, consentimento ou dado de projeto foi modificado. Hot reload da candidata; sem pacote nativo ou promoção de produção. Reversão de apresentação não revoga a decisão de não usar emojis.

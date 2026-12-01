@@ -42,3 +42,6 @@ Regras invariantes:
 * Toda release desktop valida nó offline/online, permissões reais, sidecars,
   fallback de voz e uma prova local reversível. Registre o que não foi testado.
 <!-- END:pulso-local-execution-standard -->
+
+## Glifos de identidade sem emojis
+Glifos de agentes/bancadas usam caracteres sem apresentação emoji ou SVG monocromático currentColor. Renderizar pelo AgentGlyph compartilhado; não inserir glyph diretamente em JSX. Em select nativo, usar nome quando SVG não for suportado. Preservar dados autorais. Rodar npm run check:agent-glyphs antes de promover; verificar docks e cabeçalhos em desktop/móvel.

@@ -1,4 +1,5 @@
 'use client';
+import {AgentGlyph} from '../components/AgentGlyph';
 import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
@@ -8294,7 +8295,7 @@ ${data.transcription}`, {
           {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
           {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
           {pendingIdentity&&<section aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">
-            <h1 className="text-xl tracking-widest">{pendingIdentity.glyph} {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
+            <h1 className="text-xl tracking-widest"><AgentGlyph glyph={pendingIdentity.glyph}/> {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
             {pendingConversation?<button className="text-xs" onClick={()=>{selectChatForWriting(pendingConversation);toggleLive(true);}}>abrir conversa com {pendingIdentity.name}</button>:<p className="text-xs text-white/40">sem conversa deste ofício vinculada à área atual</p>}
             <button className="text-xs" onClick={()=>{setStudioHomeRequested(true);setAgentDockRequested(true);}}>voltar ao dock</button>
           </section>}

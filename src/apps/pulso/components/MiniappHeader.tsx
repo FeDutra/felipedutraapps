@@ -1,12 +1,10 @@
 'use client';
+import {AgentGlyph} from './AgentGlyph';
 import React from 'react';
 import {ChevronLeft,ChevronRight} from 'lucide-react';
 import {AGENT_IDENTITIES} from '../lib/assistantIdentity';
-/** Draw the canonical overlapping-squares glyph without depending on OS font coverage. */
 export function MiniappGlyph({glyph}:{glyph:string}) {
- return glyph==='⧉'
-  ? <svg data-agent-glyph={glyph} aria-hidden="true" viewBox="0 0 24 24" width="1em" height="1em" className="inline-block mr-3 align-[-.1em]" fill="none" stroke="currentColor" strokeWidth="1"><path d="M9 3h12v12H9zM3 9h12v12H3z"/></svg>
-  : <span data-agent-glyph={glyph} aria-hidden="true" className="mr-3">{glyph}</span>;
+ return <AgentGlyph glyph={glyph} className="mr-3"/>;
 }
 export function MiniappHeader({glyph,name,description,contextLabel='PULSO',onClose,disabled=false,headingRef,children}:{glyph?:string;name:string;description:string;contextLabel?:string;onClose:()=>void;disabled?:boolean;headingRef?:React.Ref<HTMLHeadingElement>;children?:React.ReactNode}){
  const resolvedGlyph=glyph??Object.values(AGENT_IDENTITIES).find(identity=>identity.name.toUpperCase()===name.toUpperCase())?.glyph;

@@ -1,4 +1,5 @@
 'use client';
+import {AgentGlyph} from './AgentGlyph';
 import React from 'react';
 import {AnimatePresence,motion,useReducedMotion} from 'framer-motion';
 import {ArrowUpRight,ChevronDown,ChevronUp,FileText,GripVertical,ListX,X} from 'lucide-react';
@@ -23,7 +24,7 @@ export function PresenceCanvas({items,onOpen,onNavigate,onDismiss,onClear}:{item
        <motion.span drag="x" dragSnapToOrigin dragElastic={0.25} dragConstraints={{left:0,right:0}} onDragEnd={(_,info)=>{if(Math.abs(info.offset.x)>90)onDismiss(item.id);}} aria-label={'arrastar para dispensar '+title} className="pulso-presence-handle"><GripVertical size={12}/></motion.span>
        <div className="pulso-presence-result-content">
         {result.kind==='document'?<button className="pulso-presence-target" type="button" onClick={()=>onOpen(item)} aria-label={'abrir na LENTE · '+item.title}><FileText size={14}/><span>{item.title}</span><ArrowUpRight size={12}/></button>:
-         result.kind==='navigation'?result.destinations.map((target,index)=><button key={index} className="pulso-presence-target" type="button" aria-label={'abrir '+target.label} onClick={()=>onNavigate(target)}><span aria-hidden="true">{target.type==='bench'?AGENT_IDENTITIES[DOCK_BENCHES[target.bench].agent].glyph:'⊞'}</span><span>{target.label}</span><ArrowUpRight size={12}/></button>):
+         result.kind==='navigation'?result.destinations.map((target,index)=><button key={index} className="pulso-presence-target" type="button" aria-label={'abrir '+target.label} onClick={()=>onNavigate(target)}><span aria-hidden="true">{target.type==='bench'?<AgentGlyph glyph={AGENT_IDENTITIES[DOCK_BENCHES[target.bench].agent].glyph}/>:'⊞'}</span><span>{target.label}</span><ArrowUpRight size={12}/></button>):
          result.kind==='link'?result.links.map(link=><a key={link.url} data-presence-direct="true" className="pulso-presence-target" href={link.url} target="_blank" rel="noopener noreferrer"><span>{link.label}</span><ArrowUpRight size={12}/></a>):<span>{item.content}</span>}
         {result.kind==='navigation'&&result.links.map(link=><a key={link.url} data-presence-direct="true" className="pulso-presence-target" href={link.url} target="_blank" rel="noopener noreferrer"><span>{link.label}</span><ArrowUpRight size={12}/></a>)}
         <AnimatePresence initial={false}>

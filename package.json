@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/write-build-provenance.cjs && npm run check:voice-policy && next build",
+    "build": "node scripts/write-build-provenance.cjs && npm run check:voice-policy && npm run check:agent-glyphs && next build",
     "start": "next start",
     "lint": "eslint",
     "pulso:web": "next dev -p 3001",
@@ -17,7 +17,8 @@
     "pulso:app:dev": "npm run pulso:desktop:dev",
     "pulso:app:build": "tauri build",
     "ritmo:prepare": "python3 scripts/prepare-ritmo-engine.py",
-    "check:voice-policy": "node scripts/check-voice-policy.cjs"
+    "check:voice-policy": "node scripts/check-voice-policy.cjs",
+    "check:agent-glyphs": "node scripts/check-agent-glyphs.cjs"
   },
   "dependencies": {
     "@blocknote/core": "0.57.0",
