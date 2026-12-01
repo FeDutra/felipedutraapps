@@ -43,3 +43,7 @@ Acervo Studio já publicado:28fontes, sendo FORMA20(8estáticas/12WEB), VERBO4, 
 - Seis atalhos do VÍNCULO: 232 px em duas colunas a 320 px; 136 px em três colunas a 390/430 px. Cartões individuais de 64–72 px, alvos de toque preservados.
 - Oito testes de recuperação/concorrência do assistente: fallback sem admissão duplicada, consulta de pedido preparado, resposta com editor indisponível, resultado único, conflito por revisão/hash e aplicação interrompida preservada.
 - TypeScript conserva os 49 erros preexistentes (sem nova categoria; apenas ordem de união no diagnóstico). Build webpack limpo concluído. Não equivale a teste físico de iPhone.
+
+## Ritmo do texto · 01/12/2026
+
+Resposta em lista produzia três listas isoladas e 56px entre itens: Markdown por linha sob whitespace-pre-wrap. Renderização agora por bloco, espaços HTML normais, parágrafos preservam quebras e listas têm 0,25em entre itens. Texto de origem intocado; códigos, tabelas e documentos mantêm seus renderizadores. Mesmo componente LIVE/split/acompanhamento. Prova em 320/390/430/1440px: três itens em uma lista, gap4px, sem overflow. Teste emulado não é aceite Safari físico. Esta revisão é web; artefatos nativos mantêm698d5728.

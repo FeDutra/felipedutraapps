@@ -975,3 +975,8 @@ Baseline web: 6baec3a865e522990463b7b613ffc1fe7b3b853b, preservada em origin/mai
 
 ## Densidade móvel das bancadas · 01/12/2026
 Baseline: 3fee342551bbd7d74a4c2a78b7ded07eb675f00d, publicada e preservada. Reverter o commit desta revisão e publicar somente Hosting após compilação limpa e confirmação do manifesto. Não alterar dados, modelos, provedores, rotas de execução ou apps instalados. Provas em /root/proofs/pulso-mobile-benches-20261201.
+
+## Chat spacing 01/12/2026
+Baseline 698d5728. Reverter somente MessageRenderer.tsx e regras pulso-chat-markdown de globals.css; publicar Hosting anterior se necessário. Não alterar conversas. Apps nativos permanecem no artefato 698d5728 nesta revisão móvel.
+
+Core convergência v1 é decisão/documentação: não troca runtime. Reverter a documentação não reativa serviços; nenhum corte de execução realizado nesta rodada.

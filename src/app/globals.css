@@ -1683,3 +1683,16 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
   .pulso-model-backdrop,.pulso-composer-tools[data-open="true"]>.pulso-composer-tools-body {backdrop-filter:blur(24px);}
  }
 }
+
+/* Chat blocks share a single rhythm in LIVE, split and progress. */
+.pulso-chat-markdown { white-space: normal; overflow-wrap: anywhere; }
+.pulso-chat-markdown > * { margin-block: 0; }
+.pulso-chat-markdown > * + * { margin-top: .65em; }
+.pulso-chat-markdown :is(ul, ol) { padding-left: 1.2em; white-space: normal; }
+.pulso-chat-markdown ul { list-style: disc; }
+.pulso-chat-markdown ol { list-style: decimal; }
+.pulso-chat-markdown li { margin-block: 0; padding: 0; }
+.pulso-chat-markdown li + li { margin-top: .25em; }
+.pulso-chat-markdown li > p { margin-block: 0; }
+.pulso-chat-markdown li > p + p, .pulso-chat-markdown li > :is(ul, ol) { margin-top: .25em; }
+.pulso-chat-markdown pre { white-space: pre; overflow-x: auto; }

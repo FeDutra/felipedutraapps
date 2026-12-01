@@ -136,52 +136,16 @@ export const extractUrls = (text: string): string[] => {
   );
 };
 
-// Formats inline Markdown while preserving the compact visual rhythm of chat lines.
-const formatTextLine = (text: string) => {
-  if (!text) return null;
-
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        p: ({ children }) => <>{children}</>,
-        a: ({ href, children }) => (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(event) => event.stopPropagation()}
-            className="text-white underline font-normal hover:text-white/80 transition-colors"
-          >
-            {children}
-          </a>
-        ),
-        strong: ({ children }) => (
-          <strong className="font-bold text-white">{children}</strong>
-        ),
-      }}
-    >
-      {text}
-    </ReactMarkdown>
-  );
-};
-
-// Renders blocks of text, separating paragraphs
-const TextBlockRenderer = ({ content }: { content: string }) => {
-  const lines = content.split('\n');
-  return (
-    <div className="space-y-1 whitespace-pre-wrap">
-      {lines.map((line, idx) => {
-        if (line.trim() === '') return <div key={idx} className="h-2">{'\n'}</div>;
-        return (
-          <div key={idx} className="leading-relaxed">
-            {formatTextLine(line)}
-          </div>
-        );
-      })}
-    </div>
-  );
-};
+// Parse each text block once: list whitespace must not inherit pre-wrap.
+const TextBlockRenderer = ({ content }: { content: string }) => (
+  <div className="pulso-chat-markdown whitespace-normal leading-relaxed">
+    <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
+      p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
+      a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} className="text-white underline font-normal hover:text-white/80 transition-colors">{children}</a>,
+      strong: ({ children }) => <strong className="font-bold text-white">{children}</strong>,
+    }}>{content}</ReactMarkdown>
+  </div>
+);
 
 // Renders markdown tables with responsive scroll and limit-based expand/collapse
 const TableRenderer = ({ content }: { content: string }) => {
