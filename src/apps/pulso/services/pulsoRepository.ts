@@ -40,7 +40,7 @@ export interface IPulsoRepository {
   
   // Tasks
   getTasks(includeArchived?: boolean): Promise<Task[]>;
-  saveTask(task: Partial<Task>): Promise<Task>;
+  saveTask(task: Partial<Task>, expectedUpdatedAt?: number): Promise<Task>;
   
   // Decisions
   getDecisions(): Promise<Decision[]>;

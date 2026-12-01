@@ -1,3 +1,4 @@
+import { visibleConversationInput } from '../lib/visibleConversationInput';
 import {
   collection,
   doc,
@@ -54,7 +55,7 @@ function mapSummary(
     lastMessageAt: data.lastMessageAt ?? data.updatedAt ?? null,
     internalLastReadAt: data.internalLastReadAt ?? null,
     latestRequestId: data.latestRequestId ?? null,
-    preview: String(latestRequest?.input ?? latestRequest?.rawInput ?? '').trim(),
+    preview: visibleConversationInput(latestRequest || {}).trim(),
     latestRequestStatus: latestRequest
       ? mapSiteConversationRequestStatus(latestRequest.status)
       : null,
@@ -97,7 +98,7 @@ export const siteConversationService = {
       .filter((request): request is DocumentData & { id: string } => Boolean(request))
       .map((request) => ({
         requestId: request.id,
-        userText: String(request.input ?? request.rawInput ?? '').trim(),
+        userText: visibleConversationInput(request).trim(),
         responseText: extractResponseText(request),
         status: mapSiteConversationRequestStatus(request.status),
         createdAt: request.createdAt ?? request.requestedAt ?? null,

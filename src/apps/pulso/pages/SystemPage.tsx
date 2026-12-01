@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import {EnvironmentConnections} from '../components/EnvironmentConnections';
 import Link from 'next/link';
 import {
   Activity,
@@ -304,13 +305,7 @@ export default function SystemPage() {
         ) : null}
 
         {section === 'connections' ? (
-          <div className="rounded-[28px] border border-white/9 bg-black/16 p-6 backdrop-blur-2xl md:p-8">
-            <PlugZap size={18} className="mb-5 text-white/40" strokeWidth={1.4} />
-            <h2 className="text-lg font-light">Integrações entram aqui, sem expor credenciais.</h2>
-            <p className="mt-3 max-w-2xl text-sm font-light leading-relaxed text-white/38">
-              O painel antigo de Conexões ficará em quarentena. Esta nova superfície mostrará estado, dono, origem e última verificação; configuração sensível será feita pelo operador seguro.
-            </p>
-          </div>
+          <EnvironmentConnections/>
         ) : null}
 
         {section === 'keys' ? (

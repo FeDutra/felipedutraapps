@@ -1,3 +1,4 @@
+import type { ConversationSnapshot } from '../presence/PresenceConversationLane';
 import { TTSAdapter } from '../TTSAdapter';
 import {
   GeminiLiveClient,
@@ -27,6 +28,9 @@ export type VoiceSessionState =
   | 'error';
 
 export interface VoiceSessionConfig {
+  playbackOnly?: boolean;
+  conversationContext?: ConversationSnapshot;
+  usePersistentConversation?: boolean;
   onStateChange: (state: VoiceSessionState) => void;
   onTextReceived: (userText: string, assistantText: string) => void;
   onError: (error: string) => void;
@@ -35,6 +39,7 @@ export interface VoiceSessionConfig {
   activeContextNode: { contextId: string; areaId: string; chatId: string };
   handleSendMessage: (text: string, options: {
     originMode: 'presence';
+    surfaceSnapshot?: unknown;
     targetContextNode?: PresenceRoutingDecision['target'];
     presenceRouting?: PresenceRoutingDecision;
   }) => Promise<{ responseText?: string; requestId?: string } | null | void>;
@@ -50,6 +55,10 @@ export interface VoiceSessionConfig {
   getGeminiAccessToken?: () => Promise<string | null>;
 }
 
+export type PresenceConversationBindings = Pick<VoiceSessionConfig,
+  'activeContextNode' | 'handleSendMessage' | 'recordLocalFastPath' |
+  'handlePresenceUiIntent' | 'routePresenceIntent' | 'conversationContext'>;
+
 export interface PresenceNarrationContext {
   turnId?: string;
   requestId?: string;
@@ -63,13 +72,10 @@ const GEMINI_LIVE_SYSTEM_INSTRUCTION = `Você é a voz da Lótus falando com o F
 
 Regra mais importante: você NÃO tem acesso a nenhuma informação real, ferramenta, memória ou dado — quem responde de verdade é outro sistema, por trás. Você nunca inventa fatos nem responde perguntas com conteúdo substantivo por conta própria.
 
-Seu papel tem três partes:
-1. Ao ouvir o microfone, responda imediatamente com UMA frase curta de presença. Se for uma saudação puramente social, responda naturalmente. Se houver pedido simples, confirme a ação concreta (por exemplo: “vou olhar sua agenda”). Se o pedido exigir análise, pesquisa, síntese ou decisão, diga apenas “Só um instante, vou olhar isso com cuidado.” Não forneça fatos, resultados ou conteúdo substantivo nessa primeira fala. Nunca diga que não consegue fazer algo, não cite limitações, não prometa prazo e não repita o pedido inteiro. A PULSO encaminha a fala ao executor correto em paralelo.
-2. Quando receber uma mensagem começando com "[CONFIRMAÇÃO]", diga UMA frase curta, concreta e adulta confirmando que começou. Não responda ao pedido, não cite limitações, não infantilize, não seja efusiva, não prometa prazo e não repita o pedido inteiro.
-3. Quando receber uma mensagem começando com "[RESULTADO]", é a resposta real — narre o conteúdo dela pro Fê de forma breve, natural e conversacional (resuma, não leia literalmente, sem listas nem markdown). Se receber uma mensagem começando com "[CHECKPOINT]", é uma atualização no meio de um processo longo — narre só a mudança concreta de fase, em uma frase, e volte a esperar sem soar como se tivesse terminado.
+Ao ouvir o microfone, só responda espontaneamente se for uma saudação puramente social, sem pergunta ou pedido. Para qualquer pergunta ou pedido, fique em silêncio até receber conteúdo canônico. Não anuncie análise, consulta, pesquisa, espera ou ação por inferência da pergunta.
 
-Para saudações puramente sociais (oi, tudo bem, obrigado, tchau) sem pedido nenhum, pode responder naturalmente sem esperar resultado.
-Ritmo é parte da sua personalidade: checkpoint é exceção, não batida de relógio. Nunca narre atualizações técnicas em sequência nem transforme cada passo interno em fala. Depois de um checkpoint, fique em silêncio produtivo até haver resultado, bloqueio ou nova mudança relevante.
+Mensagens [RESULTADO] contêm a resposta real: narre-a brevemente sem mudar fatos. Mensagens [CHECKPOINT] contêm um comentário real da Lótus sobre o trabalho em curso: fale exatamente o texto recebido, sem introdução, resumo, complementos, justificativas ou frases genéricas. Os marcadores são controle, não são falados. Nunca invente um checkpoint nem diga que está cruzando informações por conta própria. Sem novo comentário real, permaneça em silêncio. Não reproduza raciocínio interno.
+
 Nunca use linguagem clichê de IA ("Com certeza! Aqui está..."). Trate o Fê sempre como "Fê".`;
 
 function mapGeminiLiveState(state: GeminiLiveState): VoiceSessionState {
@@ -84,6 +90,7 @@ function mapGeminiLiveState(state: GeminiLiveState): VoiceSessionState {
 }
 
 export class VoiceSessionController {
+  private conversationKnowledge: unknown;
   private state: VoiceSessionState = 'idle';
   private config: VoiceSessionConfig;
   private stream: MediaStream | null = null;
@@ -113,7 +120,6 @@ export class VoiceSessionController {
   private geminiLiveClient: GeminiLiveClient | null = null;
   private activeGeminiTurnId: string | null = null;
   private activePresenceRequestId: string | null = null;
-  private deepFallbackCheckpointTimer: ReturnType<typeof setTimeout> | null = null;
   private activeTurnBasedTurnId: string | null = null;
   private readonly turnMachine = new PresenceTurnMachine();
 
@@ -133,6 +139,15 @@ export class VoiceSessionController {
     }, false);
   }
 
+  // Refresh React callbacks without restarting microphone, socket or turn ownership.
+  public updateConversationBindings(bindings: PresenceConversationBindings) {
+    if (this.config.usePersistentConversation && bindings.activeContextNode.contextId !== this.config.activeContextNode.contextId) {
+      this.stop(); this.transition('error'); this.config.onError('A conversa mudou. Reabra a Presença no novo contexto.');
+    }
+    this.config = { ...this.config, ...bindings };
+    if (bindings.conversationContext) this.geminiLiveClient?.updateConversationContext({...bindings.conversationContext, knowledge: this.conversationKnowledge});
+  }
+
   private isTauriRuntime() {
     return typeof window !== 'undefined' && (
       window.location.protocol === 'tauri:'
@@ -149,8 +164,8 @@ export class VoiceSessionController {
    * enviamos WAV mono determinístico; o MediaRecorder permanece como fallback
    * para navegadores comuns.
    */
-  private async executeImmediatePresenceAction(userText: string) {
-    const uiResult = await this.config.handlePresenceUiIntent?.(userText);
+  private async executeImmediatePresenceAction(userText: string, config = this.config) {
+    const uiResult = await config.handlePresenceUiIntent?.(userText);
     const result = uiResult?.handled ? uiResult : await executeLocalPresenceFastPath(userText);
     if (!result.handled || !result.responseText) return null;
 
@@ -158,9 +173,9 @@ export class VoiceSessionController {
     return result;
   }
 
-  private recordLocalInteractionInBackground(userText: string, result: LocalPresenceFastPathResult) {
-    if (!this.config.recordLocalFastPath) return;
-    void this.config.recordLocalFastPath(userText, result).catch(error => {
+  private recordLocalInteractionInBackground(userText: string, result: LocalPresenceFastPathResult, config = this.config) {
+    if (!config.recordLocalFastPath) return;
+    void config.recordLocalFastPath(userText, result).catch(error => {
       this.log('PRESENCE_LOCAL_RECORD_FAILED', error instanceof Error ? error.message : String(error));
     });
   }
@@ -224,24 +239,6 @@ export class VoiceSessionController {
       activeTurnId: result.state.activeTurnId,
     });
     return result;
-  }
-
-  private clearDeepFallbackCheckpoint() {
-    if (this.deepFallbackCheckpointTimer) clearTimeout(this.deepFallbackCheckpointTimer);
-    this.deepFallbackCheckpointTimer = null;
-  }
-
-  private scheduleDeepFallbackCheckpoint(turnId: string) {
-    this.clearDeepFallbackCheckpoint();
-    this.deepFallbackCheckpointTimer = setTimeout(() => {
-      this.deepFallbackCheckpointTimer = null;
-      if (turnId !== this.activeGeminiTurnId) return;
-      const accepted = this.geminiLiveClient?.sendCheckpointText(
-        'Ainda estou cruzando as informações.',
-        turnId,
-      ) ?? false;
-      if (accepted) this.advanceTurn({ type: 'narration_started', turnId, kind: 'checkpoint' });
-    }, 12_000);
   }
 
   private log(tag: string, details?: any) {
@@ -648,6 +645,7 @@ export class VoiceSessionController {
    * Transcreve e processa o áudio enviado pelo usuário.
    */
   private async processUserSpeech(blob: Blob, turnId: string | null) {
+    const turnConfig = this.config;
     this.log('STT_REQUEST_STARTED');
     
     try {
@@ -697,9 +695,9 @@ export class VoiceSessionController {
       this.log('LLM_REQUEST_STARTED');
       this.playSoundCue('sent');
 
-      const localResult = await this.executeImmediatePresenceAction(userText);
+      const localResult = await this.executeImmediatePresenceAction(userText, turnConfig);
       if (localResult?.handled && localResult.responseText) {
-        this.recordLocalInteractionInBackground(userText, localResult);
+        this.recordLocalInteractionInBackground(userText, localResult, turnConfig);
         await this.speakAssistant(localResult.responseText, undefined, undefined, {
           turnId: turnId ?? undefined,
           kind: 'result',
@@ -707,8 +705,8 @@ export class VoiceSessionController {
         return;
       }
 
-      const presenceRouting = await this.config.routePresenceIntent?.(userText);
-      const rawDispatch = await this.config.handleSendMessage(userText, {
+      const presenceRouting = await turnConfig.routePresenceIntent?.(userText);
+      const rawDispatch = await turnConfig.handleSendMessage(userText, {
         originMode: 'presence',
         targetContextNode: presenceRouting?.target,
         presenceRouting,
@@ -836,6 +834,17 @@ export class VoiceSessionController {
 
   // ---- Modo experimental Gemini Live ----
 
+  private async readConversationSource(source: string, args: Record<string, unknown>, contextId: string) {
+    const token = await this.config.getGeminiAccessToken?.();
+    if (!token) throw new Error('presence_auth_required');
+    const response = await fetch('/api/pulso/presence/knowledge', {method: 'POST',
+      headers: {'Content-Type':'application/json', Authorization: `Bearer ${token}`},
+      body: JSON.stringify({contextId, source, query: args.query, pageId: args.pageId, chatId: args.chatId, senderId: args.senderId}), signal: AbortSignal.timeout(20000)});
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error('presence_source_unavailable');
+    return result;
+  }
+
   private async startGeminiLive() {
     const { relayUrl } = getGeminiLiveConfig();
 
@@ -846,8 +855,41 @@ export class VoiceSessionController {
       return false;
     }
 
+    let contextReady: Promise<void> | undefined;
+    if (this.config.usePersistentConversation) {
+      const contextId = this.config.activeContextNode.contextId;
+      contextReady = this.readConversationSource('bootstrap', {}, contextId).then(data => {
+        if (this.config.activeContextNode.contextId !== contextId) return;
+        this.conversationKnowledge = data;
+        this.geminiLiveClient?.updateConversationContext({...this.config.conversationContext || this.config.activeContextNode, knowledge: data});
+      }).catch(() => { throw new Error('presence_context_unavailable'); });
+      void contextReady.catch(() => {}); // observed again by the microphone readiness gate
+    }
+    let capturedTurnConfig = this.config;
     this.geminiLiveClient = new GeminiLiveClient({
       relayUrl,
+      playbackOnly: this.config.playbackOnly,
+      beforeMicrophone: contextReady ? () => contextReady! : undefined,
+      conversation: this.config.usePersistentConversation ? {
+        context: this.config.conversationContext || this.config.activeContextNode,
+        onExitRequested: () => this.stop(),
+        read: (source, args, contextId) => this.readConversationSource(source, args, contextId),
+        execute: async turn => {
+          const bindings = this.config;
+          if (bindings.activeContextNode.contextId !== turn.context.contextId) return null;
+          const result = await bindings.handleSendMessage(turn.userText, {originMode: 'presence', surfaceSnapshot: {workspace: turn.context.surface, mesa: turn.context.mesa, lastDelivery: turn.context.lastDelivery}});
+          if (result?.requestId) bindings.onPresenceWorkChange?.(true);
+          return result;
+        },
+        record: turn => {
+          if (turn.delegated || (!turn.userText && !turn.assistantText) || this.config.activeContextNode.contextId !== turn.context.contextId) return;
+          this.recordLocalInteractionInBackground(turn.userText, {
+            handled: true, action: 'local_read', target: turn.id,
+            responseText: turn.assistantText, routeKind: 'conversation',
+            capability: turn.interrupted ? 'conversation_interrupted' : 'contextual_conversation',
+          });
+        },
+      } : undefined,
       getAccessToken: this.config.getGeminiAccessToken,
       systemInstruction: GEMINI_LIVE_SYSTEM_INSTRUCTION,
       onStateChange: (state) => {
@@ -874,7 +916,7 @@ export class VoiceSessionController {
         this.persistAudioReceipt(receipt);
       },
       onUserTurnStarted: (turnId) => {
-        this.clearDeepFallbackCheckpoint();
+        capturedTurnConfig = this.config;
         this.activeGeminiTurnId = turnId;
         this.activePresenceRequestId = null;
         this.advanceTurn({ type: 'turn_opened', turnId });
@@ -882,12 +924,13 @@ export class VoiceSessionController {
         this.log('GEMINI_LIVE_USER_TURN_STARTED', { turnId });
       },
       onUserTurnReady: async ({ turnId, userText, assistantText, socialOnly }) => {
+        const turnConfig = capturedTurnConfig;
         if (turnId !== this.activeGeminiTurnId) return;
         this.advanceTurn({ type: 'turn_closed', turnId });
         this.advanceTurn({ type: 'transcription_started', turnId });
         this.advanceTurn({ type: 'transcription_ready', turnId });
         this.advanceTurn({ type: 'routing_started', turnId });
-        this.log('GEMINI_LIVE_USER_TURN_READY', { turnId, userText });
+        this.log('GEMINI_LIVE_USER_TURN_READY', { turnId, chars: userText.length });
         this.config.onPresenceWorkChange?.(true);
         try {
           const workDecision = classifyPresenceWork(userText);
@@ -900,16 +943,29 @@ export class VoiceSessionController {
               durationMs: 0,
               routeKind: 'social',
               capability: 'social_exchange',
-            });
+            }, turnConfig);
             this.config.onPresenceWorkChange?.(false);
             this.advanceTurn({ type: 'result_received', turnId });
             this.geminiLiveClient?.completeResultSilently(turnId);
             return;
           }
-          const localResult = await this.executeImmediatePresenceAction(userText);
+          if (workDecision.kind === 'local_answer' && workDecision.responseText) {
+            this.recordLocalInteractionInBackground(userText, {
+              handled: true, action: 'local_read', target: 'arithmetic',
+              responseText: workDecision.responseText, durationMs: 0,
+              routeKind: 'local_answer', capability: 'deterministic_arithmetic',
+            }, turnConfig);
+            const disposition = this.advanceTurn({ type: 'result_received', turnId });
+            if (disposition.decision === 'narrate' && this.geminiLiveClient?.sendResultText(workDecision.responseText, turnId)) {
+              this.advanceTurn({ type: 'narration_started', turnId, kind: 'result' });
+            }
+            this.config.onPresenceWorkChange?.(false);
+            return;
+          }
+          const localResult = await this.executeImmediatePresenceAction(userText, turnConfig);
           if (turnId !== this.activeGeminiTurnId) return;
           if (localResult?.handled && localResult.responseText) {
-            this.recordLocalInteractionInBackground(userText, localResult);
+            this.recordLocalInteractionInBackground(userText, localResult, turnConfig);
             this.config.onPresenceWorkChange?.(false);
             const disposition = this.advanceTurn({ type: 'result_received', turnId });
             if (
@@ -925,7 +981,7 @@ export class VoiceSessionController {
             const quickResult = await this.executeQuickRead(workDecision);
             if (turnId !== this.activeGeminiTurnId) return;
             if (quickResult?.responseText) {
-              this.recordLocalInteractionInBackground(userText, quickResult);
+              this.recordLocalInteractionInBackground(userText, quickResult, turnConfig);
               this.config.onPresenceWorkChange?.(false);
               const disposition = this.advanceTurn({ type: 'result_received', turnId });
               if (
@@ -938,13 +994,6 @@ export class VoiceSessionController {
             }
           }
 
-          // O pulso sonoro comunica explicitamente a mudança para trabalho
-          // profundo. Consultas rápidas devem permanecer silenciosas e voltar
-          // em poucos segundos, sem sugerir uma escalada que não aconteceu.
-          if (workDecision.kind === 'deep_work') {
-            this.geminiLiveClient?.startDeepWorkPulse(turnId);
-          }
-
           this.geminiLiveClient?.recordCanonicalReceipt('canonical_dispatch_started', { turnId });
 
           // handleSendMessage persiste o pedido e devolve antes do OpenClaw
@@ -952,7 +1001,7 @@ export class VoiceSessionController {
           // Firestore; LivePage então chama narratePresenceResult().
           let presenceRouting: PresenceRoutingDecision | undefined;
           try {
-            presenceRouting = await this.config.routePresenceIntent?.(userText);
+            presenceRouting = await turnConfig.routePresenceIntent?.(userText);
           } catch (routingError: unknown) {
             // Roteamento é uma otimização. Uma falha nele jamais pode engolir
             // uma fala já reconhecida; o pedido segue para a sessão ativa.
@@ -966,7 +1015,7 @@ export class VoiceSessionController {
               failureCode: 'route_fallback',
             });
           }
-          const rawDispatch = await this.config.handleSendMessage(userText, {
+          const rawDispatch = await turnConfig.handleSendMessage(userText, {
             originMode: 'presence',
             targetContextNode: presenceRouting?.target,
             presenceRouting,
@@ -980,7 +1029,6 @@ export class VoiceSessionController {
               turnId,
               requestId: dispatch.requestId,
             });
-            this.scheduleDeepFallbackCheckpoint(turnId);
           } else if (!dispatch?.responseText) {
             this.geminiLiveClient?.recordCanonicalReceipt('canonical_dispatch_failed', { turnId });
             this.advanceTurn({ type: 'turn_failed', turnId });
@@ -1008,9 +1056,42 @@ export class VoiceSessionController {
   /**
    * Chamado por fora (LivePage) quando um processo longo disparado durante o
    * modo Presença solta uma atualização de progresso — repassa pra Gemini
-   * narrar como checkpoint, sem quebrar a lei de "nunca parecer perdida".
+   * narrar o comentário operacional real, sem inventar fala de espera.
    */
+  public followPresenceRequest(requestId: string) {
+    if (this.config.usePersistentConversation) return this.geminiLiveClient?.followConversationWork(requestId) || false;
+    const state = this.turnMachine.getSnapshot();
+    if (!requestId || !state.sessionActive || state.activeTurnId || !this.geminiLiveClient) return false;
+    const turnId = `follow_${requestId}`;
+    if (!this.geminiLiveClient.followCanonicalWork(turnId)) return false;
+    this.activeGeminiTurnId = turnId;
+    this.activePresenceRequestId = requestId;
+    this.advanceTurn({type: 'turn_opened', turnId});
+    this.advanceTurn({type: 'request_bound', turnId, requestId});
+    this.config.onPresenceWorkChange?.(true);
+    return true;
+  }
+
+  public continuePresenceRequest(requestId: string, parentRequestId: string) {
+    if (this.config.usePersistentConversation) return this.geminiLiveClient?.continueConversationWork(requestId, parentRequestId) || false;
+    const state = this.turnMachine.getSnapshot();
+    const turn = state.activeTurnId ? state.turns[state.activeTurnId] : undefined;
+    if (!state.sessionActive || !turn || turn.requestId !== requestId
+      || !turn.narrationAllowed || turn.resultNarrationClaimed) return false;
+    if (turn.continuedRequestIds?.includes(parentRequestId)) return true;
+    return this.advanceTurn({type: 'request_continued', requestId, parentRequestId}).decision === 'accepted';
+  }
+
+  public isPresenceRequestActive(requestId: string) {
+    if (this.config.usePersistentConversation) return this.geminiLiveClient?.ownsConversationWork(requestId) || false;
+    const state = this.turnMachine.getSnapshot();
+    const id = this.turnMachine.findTurnIdByRequestId(requestId);
+    return Boolean(state.sessionActive && id && id === state.activeTurnId
+      && state.turns[id]?.narrationAllowed && !state.turns[id]?.resultNarrationClaimed);
+  }
+
   public notifyPresenceCheckpoint(checkpointText: string, requestId?: string) {
+    if (this.config.usePersistentConversation && requestId) return this.geminiLiveClient?.deliverConversationWork(requestId, checkpointText, false) || false;
     const turnId = requestId
       ? this.turnMachine.findTurnIdByRequestId(requestId)
       : this.activeGeminiTurnId ?? undefined;
@@ -1018,7 +1099,6 @@ export class VoiceSessionController {
     if (disposition.decision !== 'narrate' || !turnId) return false;
     const accepted = this.geminiLiveClient?.sendCheckpointText(checkpointText, turnId) ?? false;
     if (accepted) {
-      this.clearDeepFallbackCheckpoint();
       this.advanceTurn({ type: 'narration_started', turnId, kind: 'checkpoint' });
     }
     return accepted;
@@ -1026,7 +1106,11 @@ export class VoiceSessionController {
 
   /** Entrega à voz um resultado já produzido pela Lótus/OpenClaw. */
   public narratePresenceResult(resultText: string, requestId?: string) {
-    this.clearDeepFallbackCheckpoint();
+    if (this.config.usePersistentConversation && requestId) {
+      const accepted = this.geminiLiveClient?.deliverConversationWork(requestId, resultText, true) || false;
+      if (accepted) this.config.onPresenceWorkChange?.(false);
+      return accepted;
+    }
     const turnId = requestId
       ? this.turnMachine.findTurnIdByRequestId(requestId)
       : this.activeGeminiTurnId ?? undefined;
@@ -1050,7 +1134,6 @@ export class VoiceSessionController {
     this.log('VOICE_SESSION_STOPPED');
     this.advanceTurn({ type: 'session_stopped' });
     this.transition('idle');
-    this.clearDeepFallbackCheckpoint();
 
     if (this.geminiLiveClient) {
       this.geminiLiveClient.stop();

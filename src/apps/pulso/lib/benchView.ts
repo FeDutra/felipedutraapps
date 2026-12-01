@@ -1,0 +1,2 @@
+const labels:Record<string,string>={overview:'visão geral',analysis:'visão geral',crm:'relações / CRM',email:'e-mail',drafts:'redação',campaigns:'campanhas',reports:'performance',automations:'automações',funnels:'funis',calendar:'agenda',connections:'conexões',tasks:'tarefas',areas:'áreas',projects:'projetos',project:'projeto',home:'biblioteca',folder:'pasta',models:'modelos',brief:'direção',create:'criação',profiles:'perfis',channels:'canais',publish:'distribuição',creatives:'criativos'};
+export const benchViewLabel=(id:string)=>labels[id]||id;

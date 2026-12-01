@@ -1,10 +1,16 @@
+import {navigationIsCommitting} from '../lib/navigationMotion';
+import { parseRitmoPreview } from '../lib/ritmo';
+import { RitmoPreview } from './RitmoPreview';
+import { parseMiniappDocument, miniappSource, type RevisionRequest } from '../lib/miniappReview';
+import { MiniappReview, type MiniappReviewProps } from './MiniappReview';
 import React, { useState, useEffect } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { X, Copy, Download, Edit3, Save, ChevronRight, Square, Volume2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 export interface MesaArtifact {
+  kind?: 'response';
   id: string;
   title: string;
   content: string;
@@ -12,9 +18,16 @@ export interface MesaArtifact {
 }
 
 interface MesaPanelProps {
+  editorContent?: React.ReactNode;
+  headerActions?: React.ReactNode;
+  headerContent?: React.ReactNode;
+  downloadControl?: React.ReactNode;
   isOpen: boolean;
   onClose: () => void;
   artifact: MesaArtifact | null;
+  miniappReview?: MiniappReviewProps;
+  sharedComposer?: boolean;
+  onRequestRevision?: (request: RevisionRequest) => Promise<{id: string}>;
   onSave?: (id: string, content: string) => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
@@ -24,14 +37,22 @@ interface MesaPanelProps {
 
 export function MesaPanel({
   isOpen,
+  editorContent,
+  headerActions,
+  headerContent,
+  downloadControl,
   onClose,
   artifact,
   onSave,
+  miniappReview,
+  onRequestRevision,
+  sharedComposer,
   isCollapsed,
   onToggleCollapse,
   speechState = 'stopped',
   onToggleSpeech,
 }: MesaPanelProps) {
+  const reduceMotion = useReducedMotion();
   const [isEditing, setIsEditing] = useState(false);
   const [editedContent, setEditedContent] = useState('');
   const [isCopied, setIsCopied] = useState(false);
@@ -43,7 +64,36 @@ export function MesaPanel({
     }
   }, [artifact]);
 
+  const [remoteContent, setRemoteContent] = useState<{id: string; content: string} | null>(null);
+  const [remoteError, setRemoteError] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  useEffect(() => {
+    setRemoteContent(null); setRemoteError(false);
+    const source=miniappSource(artifact?.content||'');
+    if (!source || !artifact) return;
+    const controller = new AbortController();
+    fetch(source.url, {signal: controller.signal, cache:'no-store'})
+      .then(async response => {
+        if (!response.ok) throw new Error('preview_unavailable');
+        const raw = await response.json();
+        if(source.version && (raw.contextId!==artifact.contextId || raw.projects?.length!==1 || raw.projects[0].version!==source.version))throw Error('revision_conflict');
+        const payload=source.version?{schemaVersion:1,scope:raw.scope,engine:raw.projects[0].pages[0].engine,pages:raw.projects[0].pages}:raw;
+        const content = '```pulso-miniapp\n' + JSON.stringify(payload) + '\n```';
+        parseMiniappDocument(content); // validate before rendering
+        setRemoteContent({id:artifact.id, content});
+      }).catch(error => {if (error.name !== 'AbortError') setRemoteError(true);});
+    return () => controller.abort();
+  }, [artifact, refreshNonce]);
+
   if (!isOpen || !artifact) return null;
+
+  const ritmoPreview = parseRitmoPreview(artifact.content);
+  let review = miniappReview;
+  let previewError = remoteError;
+  try {
+    const document = parseMiniappDocument(remoteContent?.id === artifact.id ? remoteContent.content : artifact.content);
+    if (document) review = {...document, sharedComposer, onRequestRevision: document.readOnly ? undefined : onRequestRevision, ...(remoteContent ? {onRefresh:()=>setRefreshNonce(value=>value+1)} : {})};
+  } catch { previewError = true; }
 
   const handleCopy = () => {
     navigator.clipboard.writeText(isEditing ? editedContent : artifact.content);
@@ -73,14 +123,14 @@ export function MesaPanel({
   return (
     <AnimatePresence>
       <motion.div 
-        initial={{ opacity: 0, x: 20 }}
-        animate={{ opacity: 1, x: 0 }}
-        exit={{ opacity: 0, x: 20 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
+        initial={{ opacity: 0, x: reduceMotion ? 0 : 32, filter: reduceMotion ? "none" : "blur(6px)" }}
+        animate={{ opacity: 1, x: 0, filter: reduceMotion ? "none" : "blur(0px)" }}
+        exit={{ opacity: 0, x: reduceMotion ? 0 : 32 }}
+        transition={{ duration: navigationIsCommitting() || reduceMotion ? 0 : 0.72, ease: [0.16, 1, 0.3, 1] }}
         className="h-full w-full bg-transparent backdrop-blur-xl flex flex-col relative overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-2 px-3 sm:px-6 py-4">
+        {headerContent ?? <div className="flex items-center justify-between gap-2 px-3 sm:px-6 py-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
             <span className="text-[10px] font-light tracking-widest text-white/50 lowercase shrink-0">
               [ mesa ]
@@ -91,7 +141,7 @@ export function MesaPanel({
           </div>
           
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {onToggleSpeech && !isEditing && (
+            {onToggleSpeech && !review && !ritmoPreview && !isEditing && (
               <button
                 onClick={() => onToggleSpeech(artifact.id, artifact.content)}
                 className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
@@ -110,7 +160,7 @@ export function MesaPanel({
               </button>
             )}
 
-            {!isEditing ? (
+            {!editorContent && !review && !ritmoPreview && (!isEditing ? (
               <button 
                 onClick={() => setIsEditing(true)}
                 className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
@@ -125,7 +175,7 @@ export function MesaPanel({
               >
                 <Save size={12} /> Salvar
               </button>
-            )}
+            ))}
 
             <button 
               onClick={handleCopy}
@@ -135,13 +185,15 @@ export function MesaPanel({
               <Copy size={14} className={isCopied ? 'text-green-400' : ''} />
             </button>
             
-            <button 
+            {downloadControl ?? <button
+              disabled={!!ritmoPreview}
               onClick={handleDownload}
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
               title="Baixar .md"
             >
               <Download size={14} />
-            </button>
+            </button>}
+            {headerActions}
 
             {onToggleCollapse && (
               <button 
@@ -157,16 +209,17 @@ export function MesaPanel({
             
             <button 
               onClick={onClose}
+              aria-label="fechar LENTE"
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
             >
               <X size={16} />
             </button>
           </div>
-        </div>
+        </div>}
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-8">
-          {isEditing ? (
+        <div className={editorContent ? "flex-1 min-h-0 overflow-hidden" : "flex-1 overflow-y-auto no-scrollbar p-8"}>
+          {editorContent ?? (!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
             <textarea
               value={editedContent}
               onChange={(e) => setEditedContent(e.target.value)}
@@ -175,12 +228,12 @@ export function MesaPanel({
               spellCheck={false}
             />
           ) : (
-            <div className="prose prose-invert prose-sm max-w-none text-white/80 font-light leading-relaxed prose-headings:font-normal prose-headings:text-white prose-a:text-blue-400 hover:prose-a:text-blue-300 prose-strong:font-medium prose-strong:text-white">
+            <div className="pulso-mesa-document prose prose-invert prose-sm max-w-none text-white/80 font-light leading-relaxed prose-headings:font-normal prose-headings:text-white prose-a:text-blue-400 hover:prose-a:text-blue-300 prose-strong:font-medium prose-strong:text-white">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {editedContent}
               </ReactMarkdown>
             </div>
-          )}
+          ))}
         </div>
       </motion.div>
     </AnimatePresence>

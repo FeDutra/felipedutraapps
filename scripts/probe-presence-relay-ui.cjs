@@ -1,0 +1,19 @@
+const fs=require('node:fs'),{parseEnv}=require('node:util'),esbuild=require('/usr/lib/node_modules/openclaw/node_modules/esbuild'),{chromium}=require('/usr/lib/node_modules/openclaw/node_modules/playwright-core');
+const {initializeApp,cert}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth');
+(async()=>{
+const env=parseEnv(fs.readFileSync('.env.production','utf8'));const app=initializeApp({credential:cert(require('/root/.openclaw/secrets/lotus-openclaw-felipedutraapps.json'))},'lab-proof');const auth=getAuth(app);const user=await auth.getUserByEmail('felipemachadodutra@gmail.com'),token=await auth.createCustomToken(user.uid);
+const browser=await chromium.launch({executablePath:'/snap/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream']});
+try{
+ const page=await browser.newPage({viewport:{width:1440,height:950}});const errors=[],reads=[],phases=[],logs=[];
+ page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.url().includes('/api/pulso/presence/knowledge'))reads.push(r.status())});page.on('console',m=>{if(/VOICE_SESSION|GEMINI_LIVE|MIC_CAPTURE|PRESENCE_TURN_EVENT/.test(m.text()))logs.push(m.text());if(m.text().includes('PRESENCE_AUDIO_RECEIPT')){try{phases.push(JSON.parse(m.text().slice(m.text().indexOf('{'))).phase)}catch{}}});
+ await page.addInitScript(()=>{navigator.mediaDevices.getUserMedia=async()=>{const c=new AudioContext();window.silentMic=c;await c.resume();return c.createMediaStreamDestination().stream;}});
+ await page.goto(fs.readFileSync('.preview-private/vinculo-mail-launch-url','utf8').trim(),{waitUntil:'domcontentloaded',timeout:120000});
+ const seed=esbuild.buildSync({stdin:{contents:"import{initializeApp}from'firebase/app';import{getAuth,signInWithCustomToken}from'firebase/auth';window.probeLogin=async(c,t)=>{const a=getAuth(initializeApp(c));await a.authStateReady();await signInWithCustomToken(a,t);};",resolveDir:process.cwd()},bundle:true,write:false,platform:'browser'}).outputFiles[0].text;
+ await page.addScriptTag({content:seed});await page.evaluate(async({config,token})=>probeLogin(config,token),{config:{apiKey:env.NEXT_PUBLIC_FIREBASE_API_KEY,authDomain:env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,projectId:env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,appId:env.NEXT_PUBLIC_FIREBASE_APP_ID},token});await page.reload({waitUntil:'domcontentloaded',timeout:120000});
+ await page.locator('[data-navigation-revision]').waitFor({state:'visible',timeout:60000});await page.waitForTimeout(8000);const expand=page.getByRole('button',{name:'expandir LIVE',exact:true});if(await expand.isVisible())await expand.click({noWaitAfter:true});await page.waitForTimeout(2000);
+ const before=await page.locator('body').innerText();
+ const buttons=page.getByRole('button',{name:/andamento|processo|percurso/i});for(let i=0;i<Math.min(await buttons.count(),5);i++)try{await buttons.nth(i).click({timeout:1000,noWaitAfter:true})}catch{}
+ const text=await page.locator('body').innerText();const result={pageErrors:errors,bodyHasGeneric:/Estou analisando o material e estruturando|Estou consolidando o que foi feito|Execução iniciada. Estou lendo/.test(text),hasRawModel:/^model$/m.test(text),hasRealCommentary:/Vou conferir a última mensagem|Conferi: não há|Conferi:/.test(text),physicalDevice:false};
+ await page.screenshot({path:'/root/proofs/pulso-presence-relay-20261129/ui.png'});fs.writeFileSync('/root/proofs/pulso-presence-relay-20261129/ui.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));if(errors.length||result.bodyHasGeneric||result.hasRawModel)process.exitCode=1;
+}finally{await browser.close();}process.exit(process.exitCode||0);
+})().catch(e=>{console.error(e.message);process.exit(1)});

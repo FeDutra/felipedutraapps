@@ -1,0 +1,13 @@
+export type TramaAsset={path:string;name:string;projectId:string;revision:string;sha256:string;mime:string};
+export type TramaItem={demoArtwork?:number;demoProjectId?:string;id:string;title:string;text:string;campaign:string;objective:string;audience:string;format:string;channel:string;profileId?:string;plannedAt:string;sourceUrl:string;revision:number;status:'draft'|'review'|'approved';approval:{revision:number;actor:string;at:string}|null;variants:{id:string;channel:string;text:string}[];assets:TramaAsset[];briefs:{id:string;app:string;itemRevision:number;at:string;status:string;instruction:string}[]};
+export type TramaBoard={schema:string;mode:'demo'|'work';revision:number;project?:{id:string;name:string;profileId:string;handle:string;demonstration:boolean};items:TramaItem[];receipts:{id:string;itemId:string;itemRevision:number;kind:string;status:string;at:string;plannedAt?:string;message:string;providerIds?:string[];targetProfile?:string;variantId?:string;variantChannel?:string;releaseURL?:string|null;releaseId?:string|null;submittedAt?:string;checkedAt?:string;media?:{name:string;sha256:string;revision:string;providerId?:string}}[];events:{id:string;op:string;actor:string;at:string;itemId?:string}[]};
+export const tramaStates={draft:'em elaboração',review:'em revisão',approved:'aprovado'};
+export function tramaDate(value:string){if(!value)return 'sem data';const [d,t]=value.split('T');return d.split('-').reverse().join('/')+(t?' · '+t:'');}
+export function calendarDays(month:string){const [y,m]=month.split('-').map(Number);const count=new Date(Date.UTC(y,m,0)).getUTCDate(),offset=(new Date(Date.UTC(y,m-1,1)).getUTCDay()+6)%7;return [...Array(offset).fill(''),...Array.from({length:count},(_,i)=>`${month}-${String(i+1).padStart(2,'0')}`)];}
+export function localMonth(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit'}).format(new Date());}
+
+export type TramaProfile={id:string;handle:string;network:string;url:string;connection:string};
+export type TramaObservation={source:string;account:string;observedAt:string;period:{since:string;until:string};identity:{http:number;data?:{followers_count?:number;media_count?:number;account_type?:string}};media:{http:number;data?:{data:{id:string;caption?:string;permalink:string;timestamp:string;like_count?:number;comments_count?:number}[]}};reach:{http:number;data?:{data:{name:string;total_value?:{value:number}}[]}}};
+
+export type TramaChannel={id:string;name:string;identifier:string;profile:string;disabled:boolean};
+export function tramaHandle(value:string){return value.replace(/^https:\/\/(www\.)?instagram\.com\//,'').replace(/^@/,'').replace(/\/$/,'');}

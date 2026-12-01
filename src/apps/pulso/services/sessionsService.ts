@@ -1,5 +1,6 @@
 import { pulsoRepository } from "./pulsoRepositoryInstance";
 import { Session } from "../types/pulso.types";
+import { normalizeAmbientes, type AmbienteId } from '../lib/ambientes';
 
 /**
  * @file sessionsService.ts
@@ -22,6 +23,8 @@ export const sessionsService = {
    */
   createSession: async (data: {
     label: string;
+    originAmbiente?: AmbienteId;
+    ambienteIds?: AmbienteId[];
     areaId?: string | null;
     subareaId?: string;
     id?: string;
@@ -33,6 +36,8 @@ export const sessionsService = {
     return pulsoRepository.saveSession({
       id,
       label: data.label,
+      ...(data.originAmbiente ? { originAmbiente: data.originAmbiente } : {}),
+      ambienteIds: normalizeAmbientes(data.ambienteIds),
       areaId: data.areaId ?? null,
       subareaId: data.subareaId,
       openclawSessionKey,
@@ -51,6 +56,10 @@ export const sessionsService = {
    */
   renameSession: async (id: string, label: string): Promise<Session> => {
     return pulsoRepository.updateSession(id, { label, updatedAt: new Date() });
+  },
+
+  setAmbientes: async (id: string, ids: AmbienteId[]): Promise<Session> => {
+    return pulsoRepository.updateSession(id, { ambienteIds: normalizeAmbientes(ids), updatedAt: new Date() });
   },
 
   /**

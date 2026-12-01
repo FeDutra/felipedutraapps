@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run check:voice-policy && next build",
     "start": "next start",
     "lint": "eslint",
     "pulso:web": "next dev -p 3001",
@@ -15,13 +15,22 @@
     "pulso:update": "git pull && npm install && npm run pulso:setup && npm run pulso:whatsapp:setup && npm run pulso:app:build",
     "pulso:desktop:dev": "npm run pulso:desktop",
     "pulso:app:dev": "npm run pulso:desktop:dev",
-    "pulso:app:build": "tauri build"
+    "pulso:app:build": "tauri build",
+    "ritmo:prepare": "python3 scripts/prepare-ritmo-engine.py",
+    "check:voice-policy": "node scripts/check-voice-policy.cjs"
   },
   "dependencies": {
+    "@blocknote/core": "0.57.0",
+    "@blocknote/mantine": "0.57.0",
+    "@blocknote/react": "0.57.0",
+    "@blocknote/xl-docx-exporter": "0.57.0",
+    "@blocknote/xl-pdf-exporter": "0.57.0",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@google/generative-ai": "^0.24.1",
+    "@mantine/core": "8.3.11",
+    "@mantine/hooks": "8.3.11",
     "@notionhq/client": "^5.22.0",
     "@remotion/player": "^4.0.490",
     "@tauri-apps/api": "^2.11.1",

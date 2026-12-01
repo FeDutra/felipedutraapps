@@ -1,3 +1,8 @@
+import { EchoReferencedOutput } from './EchoReferencedOutput';
+import { configurePresenceEchoCancellation } from '../presence/PresenceAudioPolicy';
+import { PresenceConversationLane, type LaneOptions, type ConversationSnapshot } from '../presence/PresenceConversationLane';
+import { conversationSetup } from '../presence/PresenceConversationContract';
+import { isPurelySocialTurn } from '../presence/PresenceSocialTurn';
 /**
  * Cliente de voz-para-voz em tempo real usando a Gemini Live API, via o relay
  * WebSocket que mantém a chave no servidor (services/pulso-live-voice).
@@ -23,6 +28,9 @@ export type GeminiLiveState =
   | 'error';
 
 export interface GeminiLiveConfig {
+  playbackOnly?: boolean;
+  beforeMicrophone?: () => Promise<void>;
+  conversation?: Omit<LaneOptions, 'send' | 'play' | 'interrupt' | 'error'>;
   relayUrl: string;
   getAccessToken: () => Promise<string | null>;
   model?: string;
@@ -52,6 +60,11 @@ export type PresenceAudioReceiptPhase =
   | 'socket_open'
   | 'setup_complete'
   | 'mic_open'
+  | 'capture_echo_policy'
+  | 'playback_echo_reference_ready'
+  | 'playback_echo_reference_failed'
+  | 'provider_interruption'
+  | 'research_cue'
   | 'audio_worklet_ready'
   | 'first_pcm_frame'
   | 'first_ws_frame'
@@ -64,7 +77,10 @@ export type PresenceAudioReceiptPhase =
   | 'canonical_routing_fallback'
   | 'canonical_request_created'
   | 'canonical_dispatch_failed'
-  | 'canonical_result_received';
+  | 'canonical_result_received'
+  | 'narration_queued'
+  | 'narration_sent'
+  | 'narration_audio_received';
 
 export interface PresenceAudioReceipt {
   sessionId: string;
@@ -72,12 +88,17 @@ export interface PresenceAudioReceipt {
   elapsedMs: number;
   turnId?: string;
   requestId?: string;
+  narrationKind?: 'acknowledgement' | 'checkpoint' | 'result';
   frameCount?: number;
   bytes?: number;
   sampleRate?: number;
   contextState?: AudioContextState;
   failureStage?: 'routing' | 'canonical_dispatch';
   failureCode?: string;
+  echoCancellation?: boolean | string;
+  noiseSuppression?: boolean;
+  autoGainControl?: boolean;
+  pendingPlaybackSources?: number;
 }
 
 export interface PresenceQuickReadResult {
@@ -93,6 +114,7 @@ export interface PresenceQuickReadResult {
 type NarrationKind = 'acknowledgement' | 'checkpoint' | 'result';
 
 interface NarrationItem {
+  audioReceived?: boolean;
   kind: NarrationKind;
   text: string;
   turnId: string;
@@ -105,25 +127,12 @@ function int16FromBase64(base64: string): Int16Array {
   return new Int16Array(bytes.buffer);
 }
 
-function isPurelySocialTurn(text: string) {
-  const normalized = text
-    .toLocaleLowerCase('pt-BR')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!normalized) return false;
-  const remainder = normalized
-    .replace(/\b(bom dia|boa tarde|boa noite|tudo bem|como vai|como voce esta|e voce|salve salve|ate logo|ate mais)\b/g, ' ')
-    .replace(/\b(oi|ola|obrigado|obrigada|valeu|tchau|beleza)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return remainder.length === 0;
-}
+
 
 export class GeminiLiveClient {
   private config: GeminiLiveConfig;
+  private conversationLane: PresenceConversationLane | null = null;
+  private conversationReady = false;
   private ws: WebSocket | null = null;
   private state: GeminiLiveState = 'idle';
 
@@ -148,11 +157,15 @@ export class GeminiLiveClient {
   // Reprodução de áudio (PCM 24kHz vindo do Gemini)
   private playbackContext: AudioContext | null = null;
   private nextPlaybackTime = 0;
+  private echoOutput: EchoReferencedOutput | null = null;
   private pendingSources = 0;
   private turnCompletePending = false;
+  // O áudio pode drenar antes de o servidor fechar sua geração.
+  private inputResponseInFlight = false;
   private playbackSources = new Set<AudioBufferSourceNode>();
   private deepWorkPulseSources = new Set<AudioBufferSourceNode>();
   private playbackGeneration = 0;
+  private lastResearchCueTurn: string | null = null;
   private firstOutputAudioSeen = false;
   private firstPlaybackStarted = false;
   private transcriptReceiptTurnId: string | null = null;
@@ -164,6 +177,7 @@ export class GeminiLiveClient {
   // Orquestração reconhecimento -> backend real -> narração do resultado
   private pendingUserTranscript = '';
   private pendingAssistantTranscript = '';
+  private allowSpontaneousSpeech = false;
   private inputTurnFinalizeTimer: ReturnType<typeof setTimeout> | null = null;
   private awaitingResult = false;
   private turnSequence = 0;
@@ -177,19 +191,8 @@ export class GeminiLiveClient {
   private narrationQueue: NarrationItem[] = [];
   private narrationInFlight: NarrationItem | null = null;
   /** O chat pode produzir muitos eventos; a voz precisa de marcos, não de logs. */
-  private deferredCheckpointText: string | null = null;
-  private checkpointTimer: ReturnType<typeof setTimeout> | null = null;
-  private lastNarrationCompletedAt = 0;
-  private lastCheckpointSpokenAt = 0;
-  private checkpointSpokenCount = 0;
 
-  // Equivale ao soft timeout recomendado para conversa: presença cedo, sem
-  // virar relógio. O espaçamento longo vale apenas entre marcos posteriores.
-  private static readonly FIRST_CHECKPOINT_DELAY_MS = 6_000;
-  private static readonly MIN_CHECKPOINT_GAP_MS = 12_000;
-  private static readonly MAX_SPOKEN_CHECKPOINTS = 3;
-  private static readonly DEEP_PULSE_GAP_MS = 2_900;
-  private static readonly DEEP_PULSE_MAX_MS = 90_000;
+  private static readonly MAX_QUEUED_CHECKPOINTS = 16;
 
   private closedByUser = false;
   private reconnectAttempts = 0;
@@ -202,6 +205,27 @@ export class GeminiLiveClient {
 
   constructor(config: GeminiLiveConfig) {
     this.config = config;
+    if (config.conversation) this.conversationLane = new PresenceConversationLane({
+      ...config.conversation,
+      send: message => { if (this.conversationReady && this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(message)); },
+      play: data => this.enqueuePlayback(data),
+      interrupt: () => this.flushPlayback(), error: config.onError,
+      canSpeak: () => this.pendingSources === 0 && this.deepWorkPulseSources.size === 0,
+      onWorkStarted: turnId => { this.playResearchCue(turnId); },
+    });
+  }
+
+  public updateConversationContext(context: ConversationSnapshot) {
+    if (this.config.conversation) this.config.conversation.context = context;
+    if (this.conversationReady) this.conversationLane?.updateContext(context);
+  }
+  public followConversationWork(requestId: string) { return this.conversationLane?.follow(requestId) || false; }
+  public continueConversationWork(requestId: string, parentRequestId: string) { return this.conversationLane?.link(requestId, parentRequestId) || false; }
+  public ownsConversationWork(requestId: string) { return this.conversationLane?.owns(requestId) || false; }
+  public deliverConversationWork(requestId: string, text: string, final: boolean) {
+    const accepted = this.conversationLane?.deliver(requestId, text, final) || false;
+    if (accepted && this.pendingSources === 0) this.conversationLane?.flushEvents();
+    return accepted;
   }
 
   private setState(next: GeminiLiveState) {
@@ -272,23 +296,29 @@ export class GeminiLiveClient {
       return;
     }
 
-    this.ws.onopen = async () => {
+    const socket = this.ws;
+    socket.onopen = async () => {
       console.log('[GEMINI_LIVE_RELAY_OPEN]');
       this.receipt('socket_open');
       try {
         const firebaseIdToken = await this.config.getAccessToken();
         if (!firebaseIdToken) throw new Error('Sessão PULSO sem autenticação.');
-        this.ws?.send(JSON.stringify({ auth: { firebaseIdToken } }));
+        if (this.closedByUser || this.ws !== socket || socket.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify({ auth: { firebaseIdToken } }));
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : null;
-        this.config.onError(message || 'Falha ao autenticar a conversa em tempo real.');
-        this.setState('error');
-        this.ws?.close(1008, 'auth unavailable');
+        if (this.closedByUser || this.ws !== socket) return;
+        this.failConnection(message || 'Falha ao autenticar a conversa em tempo real.');
       }
     };
 
     this.ws.onmessage = (event) => {
-      this.handleMessage(event.data);
+      if (this.closedByUser || this.ws !== socket) return;
+      void this.handleMessage(event.data).catch(() => {
+        if (!this.closedByUser && this.ws === socket) {
+          this.failConnection('Falha ao iniciar a sessão de voz. Tente novamente.');
+        }
+      });
     };
 
     this.ws.onerror = () => {
@@ -297,7 +327,12 @@ export class GeminiLiveClient {
 
     this.ws.onclose = (event) => {
       console.log('[GEMINI_LIVE_WS_CLOSED]', event.code, event.reason);
+      if (this.ws !== socket) return;
       if (!this.closedByUser) {
+        if (event.code === 1008) {
+          this.failConnection('Sessão de voz não autorizada. Entre na sua conta PULSO e tente novamente.');
+          return;
+        }
         this.teardownMic();
         this.scheduleReconnect(event.reason || 'Conexão de voz encerrada inesperadamente.');
         return;
@@ -306,13 +341,22 @@ export class GeminiLiveClient {
     };
   }
 
+  private failConnection(message: string) {
+    // Authentication/policy failures are terminal; reconnecting the same identity
+    // cannot repair them and used to make the orb pulse without an explanation.
+    this.stop();
+    this.setState('error');
+    this.config.onError(message);
+  }
+
   private scheduleReconnect(reason: string) {
     if (this.closedByUser) return;
     if (this.reconnectAttempts >= GeminiLiveClient.MAX_RECONNECT_ATTEMPTS) {
-      this.config.onError(reason);
-      this.setState('error');
+      this.failConnection(reason);
       return;
     }
+    this.conversationReady = false;
+    this.conversationLane?.reconnect();
     this.reconnectAttempts += 1;
     const delay = this.reconnectAttempts * 750;
     console.warn('[GEMINI_LIVE_RECONNECT_SCHEDULED]', { attempt: this.reconnectAttempts, delay, reason });
@@ -324,6 +368,10 @@ export class GeminiLiveClient {
   }
 
   private sendSetup() {
+    if (this.config.conversation) {
+      this.ws?.send(JSON.stringify({setup: conversationSetup(this.config.conversation.context)}));
+      return;
+    }
     const defaultVoice = this.config.voiceName || 'Kore';
     this.ws?.send(JSON.stringify({
       setup: {
@@ -376,9 +424,7 @@ export class GeminiLiveClient {
     }
 
     if (msg.authError) {
-      this.config.onError('Sessão de voz não autorizada.');
-      this.setState('error');
-      this.ws?.close(1008, 'auth rejected');
+      this.failConnection('Sessão de voz não autorizada. Entre na sua conta PULSO e tente novamente.');
       return;
     }
 
@@ -395,17 +441,31 @@ export class GeminiLiveClient {
     if (msg.setupComplete) {
       console.log('[GEMINI_LIVE_SETUP_COMPLETE]');
       this.receipt('setup_complete');
+      this.conversationReady = true;
+      if (this.config.conversation) this.conversationLane?.updateContext(this.config.conversation.context);
       this.reconnectAttempts = 0;
       try {
-        await this.startMic();
+        if (this.config.beforeMicrophone) {
+          await this.config.beforeMicrophone();
+          if (!this.conversationReady || this.ws?.readyState !== WebSocket.OPEN) return;
+        }
+        if (!this.config.playbackOnly) await this.startMic();
       } catch (e: any) {
         console.error('[GEMINI_LIVE_MIC_START_FAILED]', e?.message || e);
-        this.config.onError('Permissão de microfone negada ou indisponível.');
-        this.setState('error');
-        this.ws?.close(1011, 'mic start failed');
+        this.failConnection(e?.message === 'presence_context_unavailable' ? 'Não consegui carregar seu contexto. A Presença não foi aberta; sua conversa está preservada.' : 'Permissão de microfone negada ou indisponível.');
         return;
       }
       this.setState('listening');
+      return;
+    }
+
+    if (this.conversationLane && (msg.serverContent || msg.toolCall || msg.toolCallCancellation)) {
+      if (msg.serverContent?.interrupted) this.receipt('provider_interruption', {pendingPlaybackSources: this.pendingSources});
+      this.conversationLane.handle(msg);
+      if (msg.serverContent?.turnComplete) {
+        this.turnCompletePending = true;
+        this.maybeReturnToListening();
+      }
       return;
     }
 
@@ -435,6 +495,7 @@ export class GeminiLiveClient {
       if (sc.interrupted) {
         console.log('[GEMINI_LIVE_INTERRUPTED]');
         this.flushPlayback();
+        this.inputResponseInFlight = false;
         // Um barge-in durante a narração de um checkpoint/resultado corta o
         // turno sem nunca mandar turnComplete — sem isso, narrationInFlight
         // ficava preso pra sempre e travava toda fala seguinte (incluindo
@@ -457,7 +518,6 @@ export class GeminiLiveClient {
           this.resumeDeepWorkPulse();
         }
         this.narrationQueue = [];
-        this.deferredCheckpointText = null;
         this.pendingAssistantTranscript = '';
         this.setState('listening');
         return;
@@ -476,23 +536,26 @@ export class GeminiLiveClient {
       const parts = sc.modelTurn?.parts || [];
       for (const p of parts) {
         if (p.inlineData?.data) {
+          if (!this.narrationInFlight) this.inputResponseInFlight = true;
+          if (this.narrationInFlight && !this.narrationInFlight.audioReceived) {
+            this.narrationInFlight.audioReceived = true;
+            this.receipt('narration_audio_received', { turnId: this.narrationInFlight.turnId, narrationKind: this.narrationInFlight.kind });
+          }
           if (!this.firstOutputAudioSeen) {
             this.firstOutputAudioSeen = true;
             this.receipt('first_output_audio', { turnId: this.activeTurnId ?? undefined });
           }
           if (this.narrationInFlight) {
             this.enqueuePlayback(p.inlineData.data);
-          } else {
-            // A primeira fala do Gemini é somente uma confirmação curta,
-            // limitada pela instrução de sistema. Tocar o streaming agora
-            // evita esperar uma segunda geração só para dizer “estou vendo”.
-            // Conteúdo substantivo continua vindo exclusivamente da Lótus.
+          } else if (this.allowSpontaneousSpeech || isPurelySocialTurn(this.pendingUserTranscript)) {
             this.enqueuePlayback(p.inlineData.data);
+          // Non-social input cannot invent an operational acknowledgement.
           }
         }
       }
 
       if (sc.turnComplete) {
+        this.inputResponseInFlight = false;
         if (this.narrationInFlight?.kind === 'checkpoint') {
           // Checkpoint narrado no meio de um processo longo — não mexe no
           // ciclo de reconhecimento/resultado, só libera a próxima fala.
@@ -521,6 +584,9 @@ export class GeminiLiveClient {
           this.receipt('turn_closed', { turnId: this.activeTurnId ?? undefined });
           this.turnCompletePending = true;
           this.scheduleInputTurnFinalization(100);
+          // onended pode ter ocorrido antes deste pacote. Liberar aqui também,
+          // inclusive em respostas sem áudio; não esperar um callback já passado.
+          this.maybeReturnToListening();
         }
       }
       return;
@@ -554,9 +620,8 @@ export class GeminiLiveClient {
 
     if (userText) {
       const turnId = this.activeTurnId || this.createTurnId();
+      this.allowSpontaneousSpeech = isPurelySocialTurn(userText);
       this.awaitingResult = true;
-      this.checkpointSpokenCount = 0;
-      this.lastCheckpointSpokenAt = 0;
       // Toda fala entra no fluxo canônico, inclusive saudações. O áudio curto
       // já começou a tocar em streaming; não geramos uma segunda confirmação.
       this.config.onUserTurnReady?.({
@@ -574,17 +639,12 @@ export class GeminiLiveClient {
   private beginUserTurn() {
     const turnId = this.createTurnId();
     this.activeTurnId = turnId;
+    this.allowSpontaneousSpeech = false;
+    this.inputResponseInFlight = false;
     this.stopDeepWorkPulse();
     this.awaitingResult = false;
     this.narrationQueue = [];
     this.narrationInFlight = null;
-    this.deferredCheckpointText = null;
-    this.checkpointSpokenCount = 0;
-    this.lastCheckpointSpokenAt = 0;
-    if (this.checkpointTimer) {
-      clearTimeout(this.checkpointTimer);
-      this.checkpointTimer = null;
-    }
     if (this.inputTurnFinalizeTimer) {
       clearTimeout(this.inputTurnFinalizeTimer);
       this.inputTurnFinalizeTimer = null;
@@ -602,6 +662,25 @@ export class GeminiLiveClient {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
     });
     this.receipt('mic_open');
+    const track = this.micStream.getAudioTracks()[0];
+    if (track) {
+      try { this.receipt('capture_echo_policy', await configurePresenceEchoCancellation(track)); }
+      catch { this.receipt('capture_echo_policy', {echoCancellation: 'unknown'}); }
+    }
+    // Give native AEC a call-like playout reference even when all-output support
+    // is advertised. Preserve full-duplex; never blanket-mute human input.
+    if (typeof RTCPeerConnection !== 'undefined' && !this.echoOutput) {
+      const output = new EchoReferencedOutput(this.ensurePlaybackContext());
+      try {
+        await output.start();
+        if (this.closedByUser) {output.stop();return;}
+        this.echoOutput = output;
+        this.receipt('playback_echo_reference_ready');
+      } catch (error) {
+        output.stop();this.receipt('playback_echo_reference_failed', {failureCode: error instanceof Error && error.message.startsWith('echo_reference_') ? error.message : 'echo_reference_unavailable'});
+        // Retain the established output if this browser can't create the local path.
+      }
+    }
 
     const AudioContextCtor = window.AudioContext || (window as any).webkitAudioContext;
     this.captureContext = new AudioContextCtor();
@@ -660,6 +739,11 @@ export class GeminiLiveClient {
       // deixar de drenar o WebSocket.
       if (this.ws.bufferedAmount > 512 * 1024) return;
 
+      if (this.conversationLane) {
+        let energy = 0;
+        for (const sample of pcm16) energy += sample * sample;
+        if (Math.sqrt(energy / pcm16.length) > 200) this.conversationLane.markSpeech();
+      }
       this.ws.send(JSON.stringify(createRealtimeAudioEnvelope(pcm16)));
       this.pcmBytesSent += pcm16.byteLength;
       if (!this.firstWsFrameSent) {
@@ -677,9 +761,7 @@ export class GeminiLiveClient {
       this.receipt('capture_watchdog_failed', {
         contextState: this.captureContext?.state,
       });
-      this.config.onError('O microfone abriu, mas a captura de áudio não iniciou.');
-      this.setState('error');
-      this.ws?.close(1011, 'capture watchdog failed');
+      this.failConnection('O microfone abriu, mas a captura de áudio não iniciou.');
     }, 2_000);
 
     // Destino de ganho zero mantém o grafo vivo no WKWebView sem realimentar
@@ -730,11 +812,14 @@ export class GeminiLiveClient {
    * próprio sinal não voltar como fala do usuário.
    */
   private emitDeepWorkPulse(turnId: string) {
-    if (turnId !== this.activeTurnId || !this.awaitingResult || this.deepWorkPulsePaused) return;
-    if (this.narrationInFlight || this.pendingSources > 0 || this.turnCompletePending) {
-      this.scheduleDeepWorkPulse(700);
-      return;
-    }
+    this.playResearchCue(turnId);
+  }
+
+  public playResearchCue(turnId: string): boolean {
+    if (this.closedByUser || this.lastResearchCueTurn === turnId) return false;
+    this.lastResearchCueTurn = turnId;
+    // Never pre-empt speech just to announce a read.
+    if (this.pendingSources > 0) return false;
     const ctx = this.ensurePlaybackContext();
     const now = Math.max(ctx.currentTime, this.nextPlaybackTime) + 0.03;
     const waitMs = Math.max(0, (now - ctx.currentTime) * 1_000);
@@ -764,28 +849,19 @@ export class GeminiLiveClient {
     }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(ctx.destination);
+    source.connect(this.echoOutput?.input || ctx.destination);
     this.playbackSources.add(source);
     this.deepWorkPulseSources.add(source);
     source.onended = () => {
       this.playbackSources.delete(source);
       this.deepWorkPulseSources.delete(source);
+      this.conversationLane?.flushEvents();
     };
     source.start(now);
     this.nextPlaybackTime = now + durationSeconds;
     void ctx.resume().catch(() => {});
-    this.scheduleDeepWorkPulse(GeminiLiveClient.DEEP_PULSE_GAP_MS);
-  }
-
-  private scheduleDeepWorkPulse(delayMs: number) {
-    if (this.deepWorkPulseTimer) clearTimeout(this.deepWorkPulseTimer);
-    const turnId = this.deepWorkPulseTurnId;
-    if (!turnId || this.deepWorkPulsePaused) return;
-    if (Date.now() - this.deepWorkPulseStartedAt >= GeminiLiveClient.DEEP_PULSE_MAX_MS) return;
-    this.deepWorkPulseTimer = setTimeout(() => {
-      this.deepWorkPulseTimer = null;
-      this.emitDeepWorkPulse(turnId);
-    }, delayMs);
+    this.receipt('research_cue', {turnId});
+    return true;
   }
 
   public startDeepWorkPulse(turnId = this.activeTurnId) {
@@ -820,7 +896,7 @@ export class GeminiLiveClient {
   private resumeDeepWorkPulse() {
     if (!this.deepWorkPulseTurnId || !this.awaitingResult) return;
     this.deepWorkPulsePaused = false;
-    this.scheduleDeepWorkPulse(1_400);
+    // One-shot cue: progress/result never schedules another sound.
   }
 
   private stopDeepWorkPulse() {
@@ -872,7 +948,7 @@ export class GeminiLiveClient {
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.connect(ctx.destination);
+    source.connect(this.echoOutput?.input || ctx.destination);
     this.playbackSources.add(source);
 
     const startTime = Math.max(this.nextPlaybackTime, ctx.currentTime);
@@ -913,10 +989,9 @@ export class GeminiLiveClient {
   private maybeReturnToListening() {
     if (this.turnCompletePending && this.pendingSources === 0) {
       this.turnCompletePending = false;
-      this.lastNarrationCompletedAt = Date.now();
       this.setState('listening');
       this.flushNarrationQueue();
-      this.scheduleDeferredCheckpoint();
+      this.conversationLane?.flushEvents();
     }
   }
 
@@ -924,46 +999,9 @@ export class GeminiLiveClient {
     return text.replace(/\s+/g, ' ').trim();
   }
 
-  /**
-   * Um checkpoint só fala depois que a confirmação inicial assentou. Eventos
-   * sucessivos se fundem no marco mais recente; resultado final sempre vence.
-   */
-  private scheduleDeferredCheckpoint() {
-    if (!this.deferredCheckpointText || !this.awaitingResult) return;
-    if (this.checkpointSpokenCount >= GeminiLiveClient.MAX_SPOKEN_CHECKPOINTS) return;
-    if (this.narrationQueue.some(item => item.kind === 'result') || this.narrationInFlight?.kind === 'result') return;
-    // A confirmação inicial ainda está tocando: guarda o marco e só calcula
-    // sua janela depois da fala terminar de fato.
-    if (this.narrationInFlight || this.turnCompletePending || this.pendingSources > 0) return;
-    if (this.checkpointTimer) clearTimeout(this.checkpointTimer);
-
-    const now = Date.now();
-    const firstEligibleAt = this.lastNarrationCompletedAt + GeminiLiveClient.FIRST_CHECKPOINT_DELAY_MS;
-    const nextEligibleAt = this.lastCheckpointSpokenAt
-      ? Math.max(firstEligibleAt, this.lastCheckpointSpokenAt + GeminiLiveClient.MIN_CHECKPOINT_GAP_MS)
-      : firstEligibleAt;
-    const delay = Math.max(0, nextEligibleAt - now);
-
-    this.checkpointTimer = setTimeout(() => {
-      this.checkpointTimer = null;
-      const text = this.deferredCheckpointText;
-      this.deferredCheckpointText = null;
-      if (!text || !this.awaitingResult) return;
-      if (this.checkpointSpokenCount >= GeminiLiveClient.MAX_SPOKEN_CHECKPOINTS) return;
-      if (this.narrationQueue.some(item => item.kind === 'result') || this.narrationInFlight?.kind === 'result') return;
-      const turnId = this.activeTurnId;
-      if (!turnId) return;
-      this.narrationQueue.push({ kind: 'checkpoint', text, turnId });
-      this.lastCheckpointSpokenAt = Date.now();
-      this.checkpointSpokenCount += 1;
-      this.pauseDeepWorkPulse();
-      this.flushNarrationQueue();
-    }, delay);
-  }
-
   /** Envia uma fala pendente somente quando a fala anterior já terminou. */
   private flushNarrationQueue() {
-    if (this.narrationInFlight || this.turnCompletePending || this.pendingSources > 0) return;
+    if (this.inputResponseInFlight || this.narrationInFlight || this.turnCompletePending || this.pendingSources > 0) return;
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const next = this.narrationQueue.shift();
     if (!next) return;
@@ -973,6 +1011,7 @@ export class GeminiLiveClient {
     }
 
     this.narrationInFlight = next;
+    this.receipt('narration_sent', { turnId: next.turnId, narrationKind: next.kind });
     const marker = next.kind === 'result'
       ? '[RESULTADO]'
       : next.kind === 'checkpoint'
@@ -992,6 +1031,7 @@ export class GeminiLiveClient {
   private flushPlayback() {
     // Barge-in real: cada AudioBufferSourceNode agendado é retido para poder
     // ser interrompido. Apenas zerar o relógio deixa áudio antigo tocando.
+    this.echoOutput?.interrupt();
     this.playbackGeneration += 1;
     for (const source of this.playbackSources) {
       try { source.stop(); } catch {}
@@ -1014,13 +1054,9 @@ export class GeminiLiveClient {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
     if (!turnId || turnId !== this.activeTurnId || !this.awaitingResult) return false;
     this.stopDeepWorkPulse();
-    this.deferredCheckpointText = null;
-    if (this.checkpointTimer) {
-      clearTimeout(this.checkpointTimer);
-      this.checkpointTimer = null;
-    }
     this.narrationQueue = [];
     this.narrationQueue.push({ kind: 'result', text: resultText, turnId });
+    this.receipt('narration_queued', { turnId, narrationKind: 'result' });
     this.flushNarrationQueue();
     return true;
   }
@@ -1034,37 +1070,31 @@ export class GeminiLiveClient {
     if (!turnId || turnId !== this.activeTurnId || !this.awaitingResult) return false;
     this.awaitingResult = false;
     this.stopDeepWorkPulse();
-    this.deferredCheckpointText = null;
     this.narrationQueue = [];
-    if (this.checkpointTimer) {
-      clearTimeout(this.checkpointTimer);
-      this.checkpointTimer = null;
-    }
     this.maybeReturnToListening();
     return true;
   }
 
-  /**
-   * Checkpoint intermediário durante um processo longo (ex: programar algo).
-   * Não fecha o ciclo de awaitingResult — usa role 'user' com um marcador
-   * diferente pra o Gemini narrar sem soltar o "aguardando resultado final".
-   * Chamar só um de cada vez (espera o anterior terminar de falar) — vários
-   * checkpoints em sequência rápida não são suportados ainda.
-   */
+  /** Queue real relay events immediately; final result supersedes pending progress. */
+  /** Adopt work already admitted by the canonical chat; never dispatch it again. */
+  public followCanonicalWork(turnId: string) {
+    if (this.activeTurnId || this.pendingUserTranscript || this.narrationInFlight) return false;
+    this.activeTurnId = turnId;
+    this.awaitingResult = true;
+    return true;
+  }
+
   public sendCheckpointText(checkpointText: string, turnId = this.activeTurnId) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
-    if (!turnId || turnId !== this.activeTurnId) return false;
+    if (!turnId || turnId !== this.activeTurnId || !this.awaitingResult) return false;
     const text = this.normalizeCheckpoint(checkpointText);
-    if (!text || !this.awaitingResult) return false;
-    if (this.checkpointSpokenCount >= GeminiLiveClient.MAX_SPOKEN_CHECKPOINTS) return false;
-
-    const queuedCheckpoint = this.narrationQueue.find(item => item.kind === 'checkpoint');
-    if (queuedCheckpoint) {
-      queuedCheckpoint.text = text;
-    } else {
-      this.deferredCheckpointText = text;
-    }
-    this.scheduleDeferredCheckpoint();
+    if (!text || text.length > 6000) return false;
+    if (this.narrationInFlight?.kind === 'result' || this.narrationQueue.some(item => item.kind === 'result')) return false;
+    if (this.narrationInFlight?.text === text || this.narrationQueue.some(item => item.text === text)) return true;
+    if (this.narrationQueue.length >= GeminiLiveClient.MAX_QUEUED_CHECKPOINTS) return false;
+    this.narrationQueue.push({ kind: 'checkpoint', text, turnId });
+    this.receipt('narration_queued', { turnId, narrationKind: 'checkpoint' });
+    this.flushNarrationQueue();
     return true;
   }
 
@@ -1073,17 +1103,17 @@ export class GeminiLiveClient {
   }
 
   public stop() {
+    this.conversationReady = false;
+    this.conversationLane?.stop();
     this.closedByUser = true;
+    this.inputResponseInFlight = false;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
-    if (this.checkpointTimer) clearTimeout(this.checkpointTimer);
-    this.checkpointTimer = null;
     if (this.inputTurnFinalizeTimer) clearTimeout(this.inputTurnFinalizeTimer);
     this.inputTurnFinalizeTimer = null;
     if (this.deepCueSuppressionTimer) clearTimeout(this.deepCueSuppressionTimer);
     this.deepCueSuppressionTimer = null;
     this.stopDeepWorkPulse();
-    this.deferredCheckpointText = null;
     for (const [requestId, pending] of this.pendingQuickReads) {
       clearTimeout(pending.timer);
       pending.resolve({ requestId, ok: false, errorCode: 'client_stopped' });
@@ -1096,6 +1126,8 @@ export class GeminiLiveClient {
     this.narrationInFlight = null;
     this.teardownMic();
     this.flushPlayback();
+    this.echoOutput?.stop();
+    this.echoOutput = null;
     if (this.playbackContext) {
       this.playbackContext.close().catch(() => {});
       this.playbackContext = null;

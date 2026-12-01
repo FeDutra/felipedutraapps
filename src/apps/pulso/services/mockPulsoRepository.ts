@@ -323,6 +323,8 @@ export class MockPulsoRepository implements IPulsoRepository {
     const newSession: Session = {
       id: session.id || `sess_${Date.now()}`,
       label: session.label || 'nova sessão',
+      originAmbiente: session.originAmbiente,
+      ambienteIds: session.ambienteIds || [],
       openclawSessionKey: session.openclawSessionKey || `agent:main:pulso:${session.id || Date.now()}`,
       areaId: session.areaId ?? null,
       subareaId: session.subareaId,

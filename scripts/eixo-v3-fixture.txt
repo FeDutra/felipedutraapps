@@ -1,0 +1,4 @@
+import React from 'react';import{createRoot}from'react-dom/client';import{EixoWorkspace}from'./src/apps/pulso/components/EixoWorkspace';import{ContextOrganization}from'./src/apps/pulso/components/ContextOrganization';import{ContextRelationsProvider}from'./src/apps/pulso/components/ContextRelationsProvider';
+window.rows=JSON.parse(localStorage.getItem('fixture-tasks')||'[]');window.fail=false;
+function App(){const[org,setOrg]=React.useState(true);return <ContextRelationsProvider><EixoWorkspace organization={<ContextOrganization areas={[{id:'mena',name:'MENA',tags:['cliente']},{id:'pulso',name:'PULSO'}]} sessions={[]} initialAreaId="pulso" onAreaConfig={()=>{}} onConversation={()=>{}}/>} showOrganization={org} onShowOrganization={setOrg} contextId="fixture" contextLabel="fixture" onClose={()=>{window.closedByEixo=true}} onPrepareRequest={()=>{}}/></ContextRelationsProvider>}
+createRoot(document.getElementById('root')).render(<App/>);

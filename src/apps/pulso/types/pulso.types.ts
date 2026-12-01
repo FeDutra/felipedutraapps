@@ -241,6 +241,8 @@ export interface UserApproval {
 }
 
 export interface PulsoContextNode {
+  originAmbiente?: import('../lib/ambientes').AmbienteId;
+  ambienteIds?: import('../lib/ambientes').AmbienteId[];
   areaId: string;
   subareaId: string;
   contextId: string;
@@ -281,6 +283,8 @@ export interface PulsoContextNode {
  * or be free/transversal (e.g. "general planning").
  */
 export interface Session {
+  originAmbiente?: import('../lib/ambientes').AmbienteId;
+  ambienteIds?: import('../lib/ambientes').AmbienteId[];
   /** Unique identifier — used as the contextId in chat and requests */
   id: string;
   /** Human-readable display name */
@@ -461,6 +465,8 @@ export type OutboxStatus = 'pending' | 'processing' | 'processed' | 'ignored' | 
 export type LateralityState = 'captured' | 'recurring' | 'clustered' | 'validated_signal' | 'promoted';
 
 export interface BaseEntity {
+  /** Shared entities (including people) keep one identity across Ambientes. */
+  ambienteIds?: import('../lib/ambientes').AmbienteId[];
   id: string;
   slug: string;
   name: string;
@@ -540,15 +546,15 @@ export interface InboxItem extends BaseEntity {
 export interface Task extends BaseEntity {
   title?: string;
   ownerRefs: string[];
-  dueAt?: Date;
-  dueDate?: Date;
+  dueAt?: Date | null;
+  dueDate?: Date | null;
   weekTarget?: boolean;
   dependsOnTaskRefs?: string[];
   dependsOnPeopleRefs?: string[];
   originInboxRef?: string;
   impactRefs?: string[];
   deliverable?: string;
-  completedAt?: Date;
+  completedAt?: Date | null;
 }
 
 export interface Decision extends BaseEntity {

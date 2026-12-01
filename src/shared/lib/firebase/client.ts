@@ -1,6 +1,6 @@
 import { getApps, initializeApp, getApp, FirebaseApp } from "firebase/app";
 import { getAuth, Auth } from "firebase/auth";
-import { getFirestore, Firestore } from "firebase/firestore";
+import { getFirestore, Firestore, disableNetwork } from "firebase/firestore";
 import { getStorage, FirebaseStorage } from "firebase/storage";
 
 const firebaseConfig = {
@@ -31,6 +31,9 @@ const firebaseApp: FirebaseApp = getApps().length === 0
  */
 const auth: Auth = getAuth(firebaseApp);
 const db: Firestore = getFirestore(firebaseApp);
+if (process.env.NEXT_PUBLIC_PULSO_PREVIEW === '1' && typeof window !== 'undefined') {
+  void disableNetwork(db);
+}
 const storage: FirebaseStorage = getStorage(firebaseApp);
 
 export { firebaseApp, auth, db, storage };

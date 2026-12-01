@@ -17,6 +17,7 @@ export interface LotusSendPayload {
   mode: "text" | "voice";
   input: string;
   rawInput?: string;
+  displayInput?: string;
   timestamp: string;
   clientCreatedAtMs?: number;
   conversationId: string;
@@ -151,6 +152,7 @@ export const lotusOpenClawClient = {
       mode: payload.mode,
       originMode: payload.originMode || "text",
       input: payload.input,
+      ...(typeof payload.displayInput === 'string' ? {displayInput: payload.displayInput} : {}),
       rawInput: payload.rawInput || payload.input,
       // enrichedInput: campo derivado que a Cloud Function preencherá após extração.
       // O bot Python deve preferir este campo a `input` quando disponível.

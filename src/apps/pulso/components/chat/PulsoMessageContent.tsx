@@ -1,29 +1,14 @@
 'use client';
 
 import React from 'react';
+import { ContextProjectLinks } from '../ContextProjectLinks';
 import { FileText } from 'lucide-react';
 import type { MesaArtifact } from '../MesaPanel';
+import { PulsoQuestionCard } from './PulsoQuestionCard';
 import { MessageRenderer } from './MessageRenderer';
 
-const PULSO_DOC_PATTERN = /<p(?:ulso|olso)-doc\s+id="([^"]+)"\s+title="([^"]+)">([\s\S]*?)<\/p(?:ulso|olso)-doc>/i;
-
-export function parsePulsoDocument(text: string, contextId?: string): {
-  displayText: string;
-  artifact: MesaArtifact | null;
-} {
-  const match = text.match(PULSO_DOC_PATTERN);
-  if (!match) return { displayText: text, artifact: null };
-
-  return {
-    displayText: text.replace(PULSO_DOC_PATTERN, '').trim(),
-    artifact: {
-      id: match[1],
-      title: match[2],
-      content: match[3].trim(),
-      contextId,
-    },
-  };
-}
+import {parsePulsoDocument,presenceDestinations,PRESENCE_NAV_PATTERN} from '../../lib/presenceResult';
+export {parsePulsoDocument} from '../../lib/presenceResult';
 
 interface PulsoMessageContentProps {
   text: string;
@@ -34,13 +19,20 @@ interface PulsoMessageContentProps {
 
 export function PulsoMessageContent({ text, sender, contextId, onOpenMesa }: PulsoMessageContentProps) {
   const { displayText, artifact } = React.useMemo(
-    () => parsePulsoDocument(text, contextId),
-    [contextId, text],
+    () => parsePulsoDocument(sender==='lotus'?text.replace(/<pulso-edit>[\s\S]*?<\/pulso-edit>/g,'').trim():text, contextId),
+    [contextId, text, sender],
   );
 
+  const question = React.useMemo(() => sender === 'lotus' ? displayText.match(/<pulso-question id="(question_[a-f0-9]{32})"(?:\s*\/>|>([\s\S]*?)<\/pulso-question>)/) : null, [displayText, sender]);
+  const projectIds = React.useMemo(() => sender === 'lotus' ? [...new Set([...text.matchAll(/<pulso-eixo project-id="([a-f0-9-]{36})"\s*\/>/g)].map(m=>m[1]))] : [], [text,sender]);
+  const destinations=React.useMemo(()=>sender==='lotus'?presenceDestinations(displayText).filter(t=>t.type==='bench'):[],[displayText,sender]);
+  const visibleText = question ? displayText.replace(question[0], '').trim() : displayText;
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3 select-text" data-message-content>
-      {displayText && <MessageRenderer text={displayText} sender={sender} />}
+      {visibleText && <MessageRenderer text={visibleText.replace(PRESENCE_NAV_PATTERN,'').replace(/<pulso-eixo project-id="[a-f0-9-]{36}"\s*\/>/g,'').trim()} sender={sender} />}
+      {question && contextId ? <PulsoQuestionCard key={`${contextId}:${question[1]}`} id={question[1]} contextId={contextId}/> : question && <MessageRenderer text={question[2]||'responda no chat'} sender={sender}/>}
+      {contextId && projectIds.length > 0 && <ContextProjectLinks contextId={contextId} projectIds={projectIds} onRequestEdit={text=>window.dispatchEvent(new CustomEvent('pulso:request-context-edit',{detail:{contextId,text}}))}/>}
+      {destinations.map((target,index)=><button key={index} type="button" className="text-left text-xs py-2" onClick={()=>window.dispatchEvent(new CustomEvent('pulso:presence-destination',{detail:target}))}>{target.label} ↗</button>)}
       {artifact && (
         <button
           type="button"

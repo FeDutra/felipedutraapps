@@ -1,4 +1,6 @@
 'use client';
+import {visibleConversationInput} from '../lib/visibleConversationInput';
+import {closedQuestionRequest,conversationDate,runtimeBoilerplate} from '../lib/chatRequestPresentation';
 import React from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../../shared/lib/firebase/client';
@@ -11,6 +13,7 @@ import { MessageActions, type Message as RenderMessage } from './chat/MessageRen
 import { MessageAttachments, type RenderableAttachment } from './chat/MessageAttachments';
 import { useConversationReadingAnchor } from '../hooks/useConversationReadingAnchor';
 import { getAssistantResponseText, resolveAssistantIdentity } from '../lib/assistantIdentity';
+import { buildProgressTimeline } from '../lib/progressTimeline';
 
 interface PaneMessage extends RenderMessage {
   sender: 'user' | 'lotus';
@@ -33,6 +36,8 @@ interface SecondaryChatPaneProps {
   onHearMessage: (message: RenderMessage) => void;
   onCopyMessage: (message: RenderMessage) => void;
   lastReadAt?: string | null;
+  entryKey?: string;
+  active?: boolean;
 }
 
 const TECHNICAL_HISTORY_OMISSION = /^\s*\[chat\.history omitted: message too large\]\s*$/i;
@@ -77,6 +82,8 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
   onHearMessage,
   onCopyMessage,
   lastReadAt,
+  entryKey,
+  active = true,
 }) => {
   const [messages, setMessages] = React.useState<PaneMessage[]>([]);
   const [isPending, setIsPending] = React.useState(false);
@@ -95,6 +102,8 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
     lastReadAt,
     messages,
     preferLatestOnEntry: true,
+    entryKey,
+    active,
   });
 
   React.useEffect(() => {
@@ -108,13 +117,13 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
       const items: PaneMessage[] = [];
       snapshot.forEach((docSnap) => {
         const data = docSnap.data();
-        if (data.archived === true) return;
-        const timestamp = data.requestedAt?.toDate ? data.requestedAt.toDate() : new Date();
+        if (data.archived === true || closedQuestionRequest(data) || runtimeBoilerplate(data)) return;
+        const timestamp = conversationDate(data.requestedAt) || conversationDate(data.createdAt) || new Date(0);
         if (data.requestType !== 'active_message' && data.requestType !== 'progress_update' && (data.input || data.rawInput)) {
           items.push({
             id: `user-${docSnap.id}`,
             sender: 'user',
-            text: data.input || data.rawInput,
+            text: visibleConversationInput(data),
             timestamp,
             attachments: normalizeAttachments(data.attachments),
           });
@@ -134,13 +143,13 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           });
         }
         const responseText = toRenderableConversationText(getAssistantResponseText(data));
-        const accepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification'].includes(data.status || '');
+        const accepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(data.status || '');
         const assistantIdentity = resolveAssistantIdentity(data, contextNode.openclawSessionKey);
         const responseAttachments = normalizeAttachments(
           data.openclawResult?.attachments || data.responseAttachments || (data.requestType === 'active_message' ? data.attachments : undefined)
         );
         if (accepted && (responseText?.trim() || responseAttachments.length > 0)) {
-          const responseTimestamp = data.updatedAt?.toDate ? data.updatedAt.toDate() : timestamp;
+          const responseTimestamp = conversationDate(data.updatedAt) || timestamp;
           items.push({
             id: `lotus-${docSnap.id}`,
             sender: 'lotus',
@@ -149,20 +158,9 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
             text: responseText,
             timestamp: responseTimestamp,
             requestId: docSnap.id,
+            originRequestId: data.originRequestId || data.meta?.originRequestId || data.openclawResult?.meta?.originRequestId || null,
             openclawResult: data.openclawResult,
             attachments: responseAttachments,
-          });
-        } else if (data.status === 'error' || data.status === 'timeout') {
-          items.push({
-            id: `progress-terminal-${docSnap.id}`,
-            sender: 'lotus',
-            assistantName: assistantIdentity.name,
-            agentId: assistantIdentity.agentId,
-            text: 'A execução foi interrompida antes de produzir uma resposta final. O último andamento acima permanece como o estado confiável deste trabalho.',
-            timestamp: data.updatedAt?.toDate ? data.updatedAt.toDate() : timestamp,
-            isProgressUpdate: true,
-            phase: 'interrupted',
-            originRequestId: docSnap.id,
           });
         }
       });
@@ -177,37 +175,15 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           const bTime = b.requestedAt?.toMillis?.() || b.clientCreatedAtMs || 0;
           return bTime - aTime;
         })[0];
-      setIsPending(Boolean(latestRequest && !['success', 'completed', 'proposal_ready', 'needs_approval', 'needs_clarification', 'error', 'timeout', 'failed'].includes(latestRequest.status || '')));
+      setIsPending(Boolean(latestRequest && !['success', 'completed', 'proposal_ready', 'needs_approval', 'needs_clarification', 'error', 'timeout', 'failed', 'blocked'].includes(latestRequest.status || '')));
     });
     return () => unsubscribe();
   }, [contextNode.contextId, contextNode.openclawSessionKey]);
 
-  const progressGroups = React.useMemo(() => {
-    const groups = new Map<string, { firstId: string; updates: PaneMessage[]; hasFinalResponse: boolean; hasInterruptedState: boolean }>();
-    const completedRequestIds = new Set(
-      messages
-        .filter(message => !message.isProgressUpdate && message.sender === 'lotus' && message.requestId)
-        .map(message => message.requestId as string)
-    );
-    messages.forEach(message => {
-      if (!message.isProgressUpdate) return;
-      const key = message.originRequestId || message.id;
-      const interrupted = ['error', 'timeout', 'interrupted'].includes(message.phase || '');
-      const group = groups.get(key);
-      if (group) {
-        group.updates.push(message);
-        group.hasInterruptedState = group.hasInterruptedState || interrupted;
-      } else {
-        groups.set(key, {
-          firstId: message.id,
-          updates: [message],
-          hasFinalResponse: Boolean(message.originRequestId && completedRequestIds.has(message.originRequestId)),
-          hasInterruptedState: interrupted,
-        });
-      }
-    });
-    return groups;
-  }, [messages]);
+  const { groups: progressGroups, timeline } = React.useMemo(
+    () => buildProgressTimeline(messages),
+    [messages],
+  );
 
   return (
     <div
@@ -220,7 +196,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
         // que estava focado antes.
         if (event.button !== 0) return;
         const target = event.target as HTMLElement;
-        onFocus(!target.closest('[data-message-content], [data-message-action]'));
+        onFocus(!window.getSelection()?.toString() && !target.closest('[data-message-id], [data-message-content], [data-message-action], button, a, pre'));
       }}
     >
       <div className="absolute top-0 left-0 right-0 h-10 z-20 flex items-center justify-between px-6 pointer-events-none animate-fade-in">
@@ -242,7 +218,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
       </div>
 
       <div ref={scrollRef} onScroll={handleScroll} className="absolute inset-0 min-w-0 max-w-full overflow-x-hidden overflow-y-auto no-scrollbar chat-fade-mask px-4 md:px-6 py-6 pt-12 space-y-8">
-        {messages.map((msg) => msg.isProgressUpdate ? (() => {
+        {timeline.map((msg) => msg.isProgressUpdate ? (() => {
           const progressGroupKey = msg.originRequestId || msg.id;
           const group = progressGroups.get(progressGroupKey);
           if (!group || msg.id !== group.firstId) return null;

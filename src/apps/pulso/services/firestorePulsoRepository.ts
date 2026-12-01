@@ -1,4 +1,5 @@
 import { 
+  runTransaction,
   collection, 
   getDocs, 
   getDoc, 
@@ -191,17 +192,22 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     return snap.docs.map((d) => this.toData<Task>(d));
   }
 
-  async saveTask(task: Partial<Task>) {
-    const id = task.id || `task_${Date.now()}`;
-    const data = { 
-      ...task, 
-      id, 
-      archived: false,
-      updatedAt: serverTimestamp(),
-      createdAt: task.createdAt || serverTimestamp()
-    };
-    await setDoc(doc(db!, firestorePaths.task(id)), data, { merge: true });
-    return { ...data, createdAt: new Date(), updatedAt: new Date() } as any;
+  async saveTask(task: Partial<Task>, expectedUpdatedAt?: number) {
+    const ref = task.id ? doc(db!, firestorePaths.task(task.id)) : doc(collection(db!, firestorePaths.tasks()));
+    await runTransaction(db!, async transaction => {
+      const previous = await transaction.get(ref);
+      const prior = previous.data();
+      if (expectedUpdatedAt !== undefined && (!previous.exists() || prior?.archived || Math.floor(prior?.updatedAt?.toMillis()) !== expectedUpdatedAt)) {
+        throw new Error('a tarefa mudou na fonte · copie sua edição, descarte e atualize antes de reaplicar');
+      }
+      transaction.set(ref, sanitizeForFirestore({
+        ...task, id: ref.id,
+        archived: task.archived ?? prior?.archived ?? false,
+        updatedAt: serverTimestamp(),
+        createdAt: prior?.createdAt || task.createdAt || serverTimestamp(),
+      }), { merge: true });
+    });
+    return this.toData<Task>(await getDocFromServer(ref));
   }
 
   async getDecisions() {

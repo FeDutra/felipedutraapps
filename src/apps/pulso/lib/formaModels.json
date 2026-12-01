@@ -1,0 +1,54 @@
+[
+  {
+    "id": "open-design-landing",
+    "label": "landing editorial",
+    "mode": "web",
+    "format": "landing page",
+    "version": "0.1.1",
+    "license": "MIT",
+    "source": "https://github.com/nexu-io/open-design/tree/main/plugins/_official/examples/open-design-landing",
+    "distribution": "0.27.2",
+    "poster": "/forma-models/open-design-landing.webp",
+    "manifestSha256": "53c88630cb0a814b4c89082fc58029abfbc7bf038624ab38957a553b33a1da44",
+    "skillRef": "opendesign-backstage"
+  },
+  {
+    "id": "dashboard",
+    "label": "dashboard",
+    "mode": "web",
+    "format": "área de membros",
+    "version": "0.1.0",
+    "license": "MIT",
+    "source": "https://github.com/nexu-io/open-design/tree/main/plugins/_official/examples/dashboard",
+    "distribution": "0.27.2",
+    "poster": "/forma-models/dashboard.webp",
+    "manifestSha256": "3fe02de3478184c648d851f46b9f8cc3daec8443ce528305dc5b172d2a6676db",
+    "skillRef": "opendesign-backstage"
+  },
+  {
+    "id": "wireframe-greybox",
+    "label": "estrutura de página",
+    "mode": "web",
+    "format": "landing page",
+    "version": "0.1.0",
+    "license": "MIT",
+    "source": "https://github.com/nexu-io/open-design/tree/main/plugins/_official/examples/wireframe-greybox",
+    "distribution": "0.27.2",
+    "poster": "/forma-models/wireframe-greybox.webp",
+    "manifestSha256": "514f3a533ebabd18d86f73b61e69954a45ac0ff23671dcc4f6102861db3dfb3b",
+    "skillRef": "opendesign-backstage"
+  },
+  {
+    "id": "social-carousel",
+    "label": "carrossel editorial",
+    "mode": "static",
+    "format": "carrossel",
+    "version": "0.1.0",
+    "license": "MIT",
+    "source": "https://github.com/nexu-io/open-design/tree/main/plugins/_official/examples/social-carousel",
+    "distribution": "0.27.2",
+    "poster": "/forma-models/social-carousel.jpg",
+    "manifestSha256": "9c23d3305699a0999e1eeaef5048e8bd850dc8a3869f144581737a4c1493e052",
+    "skillRef": "opendesign-backstage"
+  }
+]

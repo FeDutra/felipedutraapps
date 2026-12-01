@@ -23,14 +23,14 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: "try{if(localStorage.getItem('pulso-theme')==='black'){document.documentElement.classList.add('pulso-theme-black-preload')}}catch(e){}",
+            __html: "document.documentElement.classList.add('pulso-theme-ivory-preload');try{localStorage.setItem('pulso-theme','ivory')}catch(e){}",
           }}
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Outfit:wght@100..900&display=swap" rel="stylesheet" />
       </head>
-      <body className="font-sans antialiased h-full bg-[#020617] text-slate-50">
+      <body className="pulso-theme-ivory font-sans antialiased h-full bg-[#020617] text-slate-50">
         {children}
       </body>
     </html>

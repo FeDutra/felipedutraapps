@@ -10,7 +10,7 @@ import { User } from 'firebase/auth';
 
 const PULSO_BUILD_REVISION = process.env.NEXT_PUBLIC_PULSO_BUILD_REVISION || 'local';
 
-export const PULSO_NAV_GROUPS = [
+const PULSO_NAV_GROUPS = [
   {
     label: 'PULSO',
     items: [
@@ -34,45 +34,49 @@ export const PULSO_NAV_GROUPS = [
   },
 ];
 
-export const PULSO_NAV_ITEMS = PULSO_NAV_GROUPS.flatMap(group => group.items);
+const PULSO_NAV_ITEMS = PULSO_NAV_GROUPS.flatMap(group => group.items);
 
 export default function PulsoLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const cleanPathname = pathname ? (pathname.endsWith('/') && pathname !== '/' ? pathname.slice(0, -1) : pathname) : '';
   const [user, setUser] = React.useState<User | null>(null);
-  const [pulsoTheme, setPulsoTheme] = React.useState('orange');
+  const [pulsoTheme, setPulsoTheme] = React.useState('ivory');
 
   React.useEffect(() => {
-    let saved: string | null = null;
+    let saved: string | null = 'ivory';
     try {
-      saved = window.localStorage.getItem('pulso-theme');
+      saved = window.localStorage.getItem('pulso-theme') || 'ivory';
     } catch (error) {
       console.warn('[PULSO_THEME_STORAGE_UNAVAILABLE]', error);
     }
     if (saved) queueMicrotask(() => setPulsoTheme(saved));
     const handleThemeChange = (e: Event) => {
       const theme = (e as CustomEvent<string>).detail;
-      if (theme !== 'black' && theme !== 'orange') return;
+      if (theme !== 'black' && theme !== 'orange' && theme !== 'ivory') return;
       setPulsoTheme(theme);
       document.body.classList.toggle('pulso-theme-black', theme === 'black');
+      document.body.classList.toggle('pulso-theme-ivory', theme === 'ivory');
       document.documentElement.classList.toggle('pulso-theme-black-preload', theme === 'black');
+      document.documentElement.classList.toggle('pulso-theme-ivory-preload', theme === 'ivory');
       let metaTheme = document.querySelector('meta[name="theme-color"]');
       if (!metaTheme) {
         metaTheme = document.createElement('meta');
         metaTheme.setAttribute('name', 'theme-color');
         document.head.appendChild(metaTheme);
       }
-      metaTheme.setAttribute('content', theme === 'black' ? '#0f0f0f' : '#b8283e');
+      metaTheme.setAttribute('content', theme === 'ivory' ? '#fbf9f5' : theme === 'black' ? '#0f0f0f' : '#b8283e');
     };
     document.body.classList.toggle('pulso-theme-black', saved === 'black');
+    document.body.classList.toggle('pulso-theme-ivory', saved === 'ivory');
     document.documentElement.classList.toggle('pulso-theme-black-preload', saved === 'black');
+    document.documentElement.classList.toggle('pulso-theme-ivory-preload', saved === 'ivory');
     let metaTheme = document.querySelector('meta[name="theme-color"]');
     if (!metaTheme) {
       metaTheme = document.createElement('meta');
       metaTheme.setAttribute('name', 'theme-color');
       document.head.appendChild(metaTheme);
     }
-    metaTheme.setAttribute('content', saved === 'black' ? '#0f0f0f' : '#b8283e');
+    metaTheme.setAttribute('content', saved === 'ivory' ? '#fbf9f5' : saved === 'black' ? '#0f0f0f' : '#b8283e');
     window.addEventListener('pulso-theme-change', handleThemeChange);
 
     document.documentElement.setAttribute('data-theme', 'dark');
@@ -96,7 +100,7 @@ export default function PulsoLayout({ children }: { children: React.ReactNode })
     <div
       data-pulso-build-revision={PULSO_BUILD_REVISION}
       data-pulso-runtime="web-continuity"
-      className={`min-h-screen ${pulsoTheme === 'black' ? 'bg-[#0f0f0f]' : 'bg-[#b8283e]'} text-[#fbf9f5] w-full selection:bg-white/20 flex flex-col xl:flex-row overflow-x-hidden relative`}
+      className={`min-h-screen ${pulsoTheme === 'ivory' ? 'bg-[#fbf9f5]' : pulsoTheme === 'black' ? 'bg-[#0f0f0f]' : 'bg-[#b8283e]'} text-[#fbf9f5] w-full ${pulsoTheme === 'ivory' ? 'selection:bg-[#e6e1d9]' : 'selection:bg-white/20'} flex flex-col xl:flex-row overflow-x-hidden relative`}
     >
       {/* Watermark centralizado de fundo (Lótus) */}
       <div className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 md:w-[600px] md:h-[600px] rounded-full border border-white/5 bg-white/2 pointer-events-none watermark-layout-anim -z-10" />
@@ -108,7 +112,7 @@ export default function PulsoLayout({ children }: { children: React.ReactNode })
       ) : (
         <>
           {/* MOBILE / TABLET TOP NAV (Hidden on Desktop xl) */}
-          <nav className={`xl:hidden relative p-3 md:p-4 flex flex-col items-stretch justify-between gap-3 border-b border-white/10 ${pulsoTheme === 'black' ? 'bg-[#0f0f0f]/90' : 'bg-[#b8283e]/90'} backdrop-blur-xl sticky top-0 z-50 w-full max-w-full overflow-x-hidden`}>
+          <nav className={`xl:hidden relative p-3 md:p-4 flex flex-col items-stretch justify-between gap-3 border-b border-white/10 ${pulsoTheme === 'ivory' ? 'bg-[#fbf9f5]/90' : pulsoTheme === 'black' ? 'bg-[#0f0f0f]/90' : 'bg-[#b8283e]/90'} backdrop-blur-xl sticky top-0 z-50 w-full max-w-full overflow-x-hidden`}>
             {/* Top bar layer: Logo securely on the left, Profile & Logout securely on the right */}
             <div className="flex items-center justify-between gap-4 w-full">
               {/* Logo & v0.1 */}
@@ -174,7 +178,7 @@ export default function PulsoLayout({ children }: { children: React.ReactNode })
           </nav>
 
           {/* DESKTOP SIDEBAR (Hidden on Mobile/Tablet, visible on Desktop xl) */}
-          <aside className={`hidden xl:flex flex-col justify-between w-64 min-w-[16rem] h-screen static xl:sticky top-0 border-r border-white/10 ${pulsoTheme === 'black' ? 'bg-[#0f0f0f]/95' : 'bg-[#b8283e]/95'} backdrop-blur-2xl z-50 p-4 shrink-0`}>
+          <aside className={`hidden xl:flex flex-col justify-between w-64 min-w-[16rem] h-screen static xl:sticky top-0 border-r border-white/10 ${pulsoTheme === 'ivory' ? 'bg-[#fbf9f5]/95' : pulsoTheme === 'black' ? 'bg-[#0f0f0f]/95' : 'bg-[#b8283e]/95'} backdrop-blur-2xl z-50 p-4 shrink-0`}>
             {/* Top Section: Logo & Nav items */}
             <div className="flex flex-col gap-6">
               {/* Logo & Back button */}

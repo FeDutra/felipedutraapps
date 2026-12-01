@@ -1228,7 +1228,6 @@ export default function LivePage() {
   // TTS instantiation
   const [ttsAdapter] = React.useState(() => new TTSAdapter());
   const [ttsPrefs, setTtsPrefs] = React.useState<TTSPreferences>(() => ttsAdapter.getPreferences());
-  const [availableVoices, setAvailableVoices] = React.useState<SpeechSynthesisVoice[]>([]);
   const [isTtsSettingsOpen, setIsTtsSettingsOpen] = React.useState(false);
   const [kokoroEndpoint, setKokoroEndpoint] = React.useState(() => {
     if (typeof window !== 'undefined') {
@@ -1237,39 +1236,7 @@ export default function LivePage() {
     return 'http://127.0.0.1:8880/v1/audio/speech';
   });
 
-  React.useEffect(() => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-    const loadVoices = () => {
-      const voices = ttsAdapter.getPortugueseVoices();
-      setAvailableVoices(voices);
-      
-      // Auto-update prefs if standard voice selected is empty but we have voices loaded
-      const currentPrefs = ttsAdapter.getPreferences();
-      if (!currentPrefs.voiceURI && voices.length > 0) {
-        const defVoice = ttsAdapter.getDefaultPortugueseVoice();
-        if (defVoice) {
-          const updated = {
-            ...currentPrefs,
-            voiceURI: defVoice.voiceURI,
-            voiceName: defVoice.name,
-            voiceLang: defVoice.lang
-          };
-          setTtsPrefs(updated);
-          ttsAdapter.updatePreferences(updated);
-        }
-      }
-    };
-
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
-    
-    return () => {
-      if (window.speechSynthesis) {
-        window.speechSynthesis.onvoiceschanged = null;
-      }
-    };
-  }, [ttsAdapter]);
 
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -5921,41 +5888,13 @@ ${data.transcription}`, {
                   }}
                   className="pulso-select w-full"
                 >
-                  <option value="browser_native" className="bg-[#121212]">nativo do navegador</option>
                   <option value="local_kokoro_sidecar" className="bg-[#121212]">sidecar nativo (pf_dora)</option>
                   <option value="kokoro_http" className="bg-[#121212]">kokoro http (oficial)</option>
                   <option value="local_kokoro" className="bg-[#121212]">kokoro-fastapi (beta)</option>
-                  <option value="cloud_google" disabled className="bg-[#121212]">google cloud tts (indisponível)</option>
                 </select>
               </div>
 
-              {ttsPrefs.ttsProvider === 'browser_native' ? (
-                <div className="flex flex-col gap-0.5">
-                  <label className="text-[9px] font-bold tracking-widest text-[#fbf9f5]/45 uppercase">voz selecionada</label>
-                  <select
-                    value={ttsPrefs.voiceURI}
-                    onChange={(e) => {
-                      const selected = availableVoices.find(v => v.voiceURI === e.target.value);
-                      if (selected) {
-                        const newPrefs = { ...ttsPrefs, voiceURI: selected.voiceURI, voiceName: selected.name, voiceLang: selected.lang };
-                        setTtsPrefs(newPrefs);
-                        ttsAdapter.updatePreferences(newPrefs);
-                      }
-                    }}
-                    className="pulso-select w-full"
-                  >
-                    {availableVoices.length === 0 ? (
-                      <option className="bg-[#121212]">nenhuma voz pt-br encontrada</option>
-                    ) : (
-                      availableVoices.map((v, i) => (
-                        <option key={i} value={v.voiceURI} className="bg-[#121212]">
-                          {v.name} ({v.lang})
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-              ) : (
+              {(
                 <div className="flex flex-col gap-2.5">
                   <div className="flex flex-col gap-0.5">
                     <label className="text-[9px] font-bold tracking-widest text-[#fbf9f5]/45 uppercase">voz selecionada (kokoro)</label>
@@ -6035,28 +5974,7 @@ ${data.transcription}`, {
                 />
               </div>
 
-              {ttsPrefs.ttsProvider === 'browser_native' && (
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex justify-between text-[9px] font-bold tracking-widest text-[#fbf9f5]/45 uppercase">
-                    <span>tom (pitch)</span>
-                    <span>{ttsPrefs.pitch.toFixed(1)}x</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.5"
-                    max="1.5"
-                    step="0.1"
-                    value={ttsPrefs.pitch}
-                    onChange={(e) => {
-                      const pitch = parseFloat(e.target.value);
-                      const newPrefs = { ...ttsPrefs, pitch };
-                      setTtsPrefs(newPrefs);
-                      ttsAdapter.updatePreferences(newPrefs);
-                    }}
-                    className="pulso-slider"
-                  />
-                </div>
-              )}
+
 
               <div className="flex flex-col gap-0.5">
                 <div className="flex justify-between text-[9px] font-bold tracking-widest text-[#fbf9f5]/45 uppercase">

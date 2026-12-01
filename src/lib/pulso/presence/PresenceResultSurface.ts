@@ -1,18 +1,12 @@
 export interface PresenceMesaArtifact {
+  kind?: 'response';
   id: string;
   title: string;
   content: string;
   contextId?: string;
 }
 
-// `pulso-doc` is the only documented artifact tag. Accept the one-letter
-// transposition below solely to recover a malformed assistant response instead
-// of exposing its XML-like markup in a human conversation.
-const MESA_DOC_TAG = 'pul(?:s|so)-doc';
-const MESA_DOC_REGEX = new RegExp(
-  `<${MESA_DOC_TAG}\\s+id="([^"]+)"\\s+title="([^"]+)">([\\s\\S]*?)<\\/${MESA_DOC_TAG}>`,
-  'i',
-);
+import {parsePulsoDocument,presenceResult} from '../../../apps/pulso/lib/presenceResult';
 
 function normalize(value: string) {
   return value
@@ -37,22 +31,8 @@ export function isMesaDismissUtterance(input: string) {
   return (asksToClose && namesSurface) || asksToCenter;
 }
 
-export function shouldOpenPresenceMesa(resultText: string) {
-  const text = resultText.trim();
-  if (!text) return false;
-  if (new RegExp(`<${MESA_DOC_TAG}\\b`, 'i').test(text)) return true;
-  if (text.length >= 520) return true;
-
-  const structuralSignals = [
-    /^#{1,3}\s+/m,
-    /^\s*[-*]\s+/m,
-    /^\s*\d+[.)]\s+/m,
-    /^\|.+\|$/m,
-    /\*\*[^*]+\*\*/,
-  ].filter(pattern => pattern.test(text)).length;
-
-  return text.length >= 300 && structuralSignals >= 2;
-}
+export function shouldOpenPresenceMesa(resultText:string) { return presenceResult(resultText).kind==='document'; }
+export function shouldSurfacePresenceResult(resultText:string) { return presenceResult(resultText).kind!=='message'; }
 
 export function createPresenceMesaArtifact(args: {
   requestId: string;
@@ -61,19 +41,20 @@ export function createPresenceMesaArtifact(args: {
   areaName?: string;
   sessionLabel?: string;
 }): PresenceMesaArtifact {
-  const docMatch = args.resultText.match(MESA_DOC_REGEX);
-  if (docMatch) {
+  const document = parsePulsoDocument(args.resultText,args.contextId).artifact;
+  if (document) {
     return {
-      id: docMatch[1],
-      title: docMatch[2],
-      content: docMatch[3].trim(),
+      id: document.id,
+      title: document.title,
+      content: document.content,
       contextId: args.contextId,
     };
   }
 
   const subject = args.areaName || args.sessionLabel || 'Leitura da Lótus';
   return {
-    id: `presence-${args.requestId}`,
+    kind: 'response',
+    id: `result-${args.requestId}`,
     title: `${subject.toLocaleUpperCase('pt-BR')} · leitura`,
     content: args.resultText.trim(),
     contextId: args.contextId,

@@ -4,7 +4,7 @@ import { classifyPresenceWork, PresenceWorkKind } from '../presence/PresenceWork
 
 export interface LocalPresenceFastPathResult {
   handled: boolean;
-  action?: 'open_app' | 'play_music' | 'close_mesa' | 'local_read' | 'quick_read' | 'social_exchange';
+  action?: 'open_app' | 'play_music' | 'close_mesa' | 'open_mesa' | 'local_read' | 'quick_read' | 'social_exchange';
   target?: string;
   responseText?: string;
   durationMs?: number;

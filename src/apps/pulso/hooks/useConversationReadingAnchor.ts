@@ -15,6 +15,8 @@ interface UseConversationReadingAnchorOptions {
   messages: ReadingMessage[];
   bottomOffset?: number;
   preferLatestOnEntry?: boolean;
+  entryKey?: string;
+  active?: boolean;
 }
 
 const FOLLOW_THRESHOLD_PX = 120;
@@ -32,10 +34,13 @@ export function useConversationReadingAnchor({
   lastReadAt,
   messages,
   bottomOffset = 0,
-  preferLatestOnEntry = false,
+  preferLatestOnEntry = true,
+  entryKey = '',
+  active = true,
 }: UseConversationReadingAnchorOptions) {
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const entryRef = React.useRef({ contextId: '', boundaryMs: 0, anchored: false });
+  const userInterruptedRef = React.useRef(false);
   const nearLatestRef = React.useRef(true);
   const visibleAnchorRef = React.useRef<{ messageId: string; viewportOffset: number } | null>(null);
   const previousMessageCountRef = React.useRef(0);
@@ -48,12 +53,14 @@ export function useConversationReadingAnchor({
       boundaryMs: Number.isFinite(parsedBoundary) ? parsedBoundary : 0,
       anchored: false,
     };
+    userInterruptedRef.current = false;
+    visibleAnchorRef.current = null;
     previousMessageCountRef.current = 0;
     nearLatestRef.current = true;
     // `lastReadAt` is intentionally captured only when entering a context.
     // Later read-status writes must not move the reader away from this anchor.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contextId]);
+  }, [contextId, entryKey, active]);
 
   const scrollToLatest = React.useCallback((smooth = true) => {
     const container = scrollRef.current;
@@ -71,6 +78,7 @@ export function useConversationReadingAnchor({
     if (!container) return;
     const distance = container.scrollHeight - container.scrollTop - container.clientHeight;
     const isNearLatest = distance <= FOLLOW_THRESHOLD_PX;
+    if (!userInterruptedRef.current && nearLatestRef.current && !isNearLatest) return;
     nearLatestRef.current = isNearLatest;
     setShowReturnToLatest(!isNearLatest);
 
@@ -92,13 +100,10 @@ export function useConversationReadingAnchor({
 
   React.useLayoutEffect(() => {
     const container = scrollRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
+    if (!active || !container || typeof ResizeObserver === 'undefined') return;
 
-    let previousWidth = container.clientWidth;
     let frame = 0;
     const observer = new ResizeObserver(() => {
-      if (Math.abs(container.clientWidth - previousWidth) < 0.5) return;
-      previousWidth = container.clientWidth;
       window.cancelAnimationFrame(frame);
       frame = window.requestAnimationFrame(() => {
         if (nearLatestRef.current) {
@@ -116,15 +121,31 @@ export function useConversationReadingAnchor({
       });
     });
     observer.observe(container);
+    // The scrollbox can keep the same size while Markdown/images grow inside.
+    const observeChildren = () => Array.from(container.children).forEach(child => observer.observe(child));
+    observeChildren();
+    const mutation = new MutationObserver(observeChildren);
+    mutation.observe(container, {childList:true});
+    const interrupt = () => { userInterruptedRef.current = true; };
+    container.addEventListener('wheel', interrupt, {passive:true});
+    container.addEventListener('touchstart', interrupt, {passive:true});
+    container.addEventListener('pointerdown', interrupt, {passive:true});
+    container.addEventListener('keydown', interrupt);
+
     return () => {
       observer.disconnect();
+      mutation.disconnect();
+      container.removeEventListener('wheel', interrupt);
+      container.removeEventListener('touchstart', interrupt);
+      container.removeEventListener('pointerdown', interrupt);
+      container.removeEventListener('keydown', interrupt);
       window.cancelAnimationFrame(frame);
     };
-  }, [scrollToLatest]);
+  }, [scrollToLatest, contextId, entryKey, active]);
 
   React.useLayoutEffect(() => {
     const container = scrollRef.current;
-    if (!container || messages.length === 0 || entryRef.current.anchored) return;
+    if (!active || !container || messages.length === 0 || entryRef.current.anchored) return;
 
     const firstUnread = preferLatestOnEntry ? undefined : messages.find((message) => (
       message.sender === 'lotus'
@@ -133,6 +154,7 @@ export function useConversationReadingAnchor({
     ));
 
     const placeInitialAnchor = () => {
+      if (userInterruptedRef.current) return;
       if (firstUnread) {
         const target = Array.from(container.querySelectorAll<HTMLElement>('[data-message-id]'))
           .find((element) => element.dataset.messageId === firstUnread.id);
@@ -152,15 +174,15 @@ export function useConversationReadingAnchor({
     placeInitialAnchor();
     const timers = SETTLE_DELAYS_MS.slice(1).map((delay) => window.setTimeout(placeInitialAnchor, delay));
     return () => timers.forEach(window.clearTimeout);
-  }, [contextId, handleScroll, messages, preferLatestOnEntry, scrollToLatest]);
+  }, [contextId, entryKey, active, handleScroll, messages, preferLatestOnEntry, scrollToLatest]);
 
   React.useEffect(() => {
     const previousCount = previousMessageCountRef.current;
     previousMessageCountRef.current = messages.length;
-    if (!entryRef.current.anchored || messages.length <= previousCount || !nearLatestRef.current) return;
+    if (!active || !entryRef.current.anchored || messages.length <= previousCount || !nearLatestRef.current) return;
     const frame = window.requestAnimationFrame(() => scrollToLatest(false));
     return () => window.cancelAnimationFrame(frame);
-  }, [messages.length, scrollToLatest]);
+  }, [active, messages.length, scrollToLatest]);
 
   return {
     scrollRef,

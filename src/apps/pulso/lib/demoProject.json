@@ -1,0 +1,30 @@
+{
+  "id": "pulso-demo-perception-v1",
+  "name": "o olhar muda tudo",
+  "profile": {
+    "id": "demo-left",
+    "handle": "ladoesquerdodocerebro",
+    "network": "instagram",
+    "url": "https://instagram.com/ladoesquerdodocerebro/",
+    "connection": "demonstration"
+  },
+  "objective": "abrir conversas sobre percepção e criatividade",
+  "audience": "pessoas interessadas em imagem, linguagem e criação",
+  "contents": [
+    [
+      "um detalhe muda a história",
+      "O que acontece quando você muda o enquadramento? A mesma cena pode contar outra história. Este conteúdo faz parte do projeto demonstrativo da PULSO.",
+      "draft"
+    ],
+    [
+      "antes de olhar, repare",
+      "Uma pausa para perceber aquilo que passa despercebido. Qual detalhe do seu dia merecia um segundo olhar? Projeto demonstrativo, sem publicação.",
+      "review"
+    ],
+    [
+      "três jeitos de ver a mesma ideia",
+      "Escala, contraste e ponto de vista: três caminhos para transformar uma ideia em imagem. Explore as possibilidades neste projeto demonstrativo.",
+      "approved"
+    ]
+  ]
+}

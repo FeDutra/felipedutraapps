@@ -1,4 +1,7 @@
-export type PresenceWorkKind = 'social' | 'local_reflex' | 'quick_read' | 'deep_work';
+import { isPurelySocialTurn } from './PresenceSocialTurn';
+import { presenceDirectAnswer } from './PresenceDirectAnswer';
+
+export type PresenceWorkKind = 'conversation' | 'social' | 'local_reflex' | 'quick_read' | 'local_answer' | 'conversation' | 'deep_work';
 
 export type PresenceQuickReadCapability = 'calendar_range' | 'whatsapp_latest';
 
@@ -14,6 +17,7 @@ export interface PresenceWorkDecision {
   kind: PresenceWorkKind;
   normalizedUtterance: string;
   reason: string;
+  responseText?: string;
   localAction?: 'open_app' | 'play_music';
   target?: string;
   spokenTarget?: string;
@@ -43,12 +47,6 @@ const APP_ALIASES: Array<{ aliases: string[]; appName: string; spokenName: strin
   { aliases: ['photoshop'], appName: 'Adobe Photoshop 2026', spokenName: 'Photoshop' },
   { aliases: ['illustrator'], appName: 'Adobe Illustrator', spokenName: 'Illustrator' },
   { aliases: ['visual studio code', 'vs code', 'vscode'], appName: 'Visual Studio Code', spokenName: 'VS Code' },
-];
-
-const SOCIAL_ONLY_PATTERNS = [
-  /\b(?:bom dia|boa tarde|boa noite|tudo bem|como vai|como voce esta|e voce|e ai|salve salve|ate logo|ate mais)\b/g,
-  /\b(?:oi|ola|obrigado|obrigada|valeu|tchau|beleza|show|perfeito|yay|yey)\b/g,
-  /\blotus\b/g,
 ];
 
 const LEADING_WRAPPERS = [
@@ -111,12 +109,6 @@ function resolveMusicRequest(input: string) {
   return query;
 }
 
-function isSocialOnly(input: string) {
-  if (!input) return false;
-  let remainder = input;
-  for (const pattern of SOCIAL_ONLY_PATTERNS) remainder = remainder.replace(pattern, ' ');
-  return remainder.replace(/\s+/g, ' ').trim().length === 0;
-}
 
 function isCompoundOperationalRequest(input: string) {
   const actions = input.match(/\b(?:abre|abra|abrir|toca|toque|coloca|coloque|ve|veja|le|leia|mostra|consulta|analisa|organiza)\b/g) || [];
@@ -213,7 +205,10 @@ export function classifyPresenceWork(input: string, referenceDate = new Date()):
   const normalizedUtterance = normalizePresenceUtterance(input);
   const unwrapped = stripLeadingWrappers(normalizedUtterance);
 
-  if (isSocialOnly(normalizedUtterance)) {
+  const direct = presenceDirectAnswer(input);
+  if (direct) return {kind: 'local_answer', normalizedUtterance, reason: 'deterministic_arithmetic', responseText: direct};
+
+  if (isPurelySocialTurn(normalizedUtterance)) {
     return { kind: 'social', normalizedUtterance, reason: 'social_only' };
   }
 
@@ -275,7 +270,8 @@ export function classifyPresenceWork(input: string, referenceDate = new Date()):
     };
   }
 
-  return { kind: 'deep_work', normalizedUtterance, reason: 'canonical_lotus_required' };
+  const operational = /\b(?:cria|crie|marca|marque|envia|envie|pesquisa|pesquise|busca|busque|corrige|corrija|implementa|implemente|apaga|apague|publica|publique|agende|cancele|remove|remova)\b/.test(unwrapped);
+  return { kind: operational ? 'deep_work' : 'conversation', normalizedUtterance, reason: 'canonical_lotus_required' };
 }
 
 export function isPresenceOwnedRequest(request: PresenceRecordedRequest) {

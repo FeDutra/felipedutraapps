@@ -1,0 +1,11 @@
+import {finite,type WorkspaceOperation} from './workspaceEdits';
+export type DeskLayer={id:string;kind:'text'|'shape'|'image';name:string;x:number;y:number;width:number;height:number;rotation:number;opacity:number;color:string;text?:string;fontSize?:number;blob?:Blob;sha256?:string;nativeSource?:Blob;nativeSha256?:string};
+export type DeskDocument={id:string;revision:string;name:string;width:number;height:number;background:string;layers:DeskLayer[]};
+export const deskSnapshot=(d:DeskDocument)=>({...d,layers:d.layers.map(({blob,nativeSource,...layer})=>({...layer,...(blob?{bytes:blob.size,mime:blob.type,nativeBytes:nativeSource?.size}:{})})),operationHelp:{'canvas.resize':'width, height entre 64 e 4096; não remove camadas','layer.add':'kind text ou shape, text?, color?, x?, y?, width?, height?, fontSize?','layer.update':'id, x?, y?, width?, height?, rotation?, opacity?, color?, text?, fontSize?','image.add':'url HTTPS do Firebase Storage, sha256, name; importação preserva original'}});
+export function applyDeskOperation(d:DeskDocument,op:WorkspaceOperation):DeskDocument{
+ if(op.op==='canvas.resize')return {...d,width:finite(op.width,64,4096),height:finite(op.height,64,4096)};
+ const fields=(base:DeskLayer)=>{const layer={...base};for(const [k,min,max] of [['x',-8192,8192],['y',-8192,8192],['width',1,8192],['height',1,8192],['rotation',-360,360],['opacity',0,1],['fontSize',6,512]] as const)if(k in op)layer[k]=finite(op[k],min,max);for(const k of ['color','text'] as const)if(k in op){if(typeof op[k]!=='string'||(op[k] as string).length>(k==='text'?6000:9)||k==='color'&&!/^#[\da-f]{6}$/i.test(op[k] as string))throw Error('texto ou cor inválidos');layer[k]=op[k] as string;}return layer;};
+ if(op.op==='layer.add'){if(!['text','shape'].includes(String(op.kind))||d.layers.length>=64)throw Error('tipo ou quantidade de camadas não suportados');return {...d,layers:[...d.layers,fields({id:crypto.randomUUID(),kind:op.kind as 'text'|'shape',name:op.kind==='text'?'texto':'forma',x:80,y:80,width:400,height:160,rotation:0,opacity:1,color:'#222222',text:op.kind==='text'?'texto':undefined,fontSize:48})]};}
+ if(op.op==='layer.update'){if(!d.layers.some(l=>l.id===op.id))throw Error('camada não encontrada');return {...d,layers:d.layers.map(l=>l.id===op.id?fields(l):l)};}
+ throw Error('operação de composição indisponível');
+}

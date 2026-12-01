@@ -1,0 +1,39 @@
+/* EIXO uses the shared bench; only content rhythm and selected-state contrast differ. */
+[data-eixo-central] .production-library button[aria-pressed="true"],
+[data-eixo-central] .eixo-task-filters button[aria-pressed="true"] { color:inherit; font-weight:600; }
+[data-eixo-central] .production-library button[aria-pressed="true"]::before { content:"· "; }
+[data-eixo-central] .eixo-count { float:right; font-size:10px; opacity:.5; padding-left:8px; }
+[data-eixo-central] .eixo-task-entry { position:relative; padding-right:0; transition:opacity .25s; }
+[data-eixo-central] .eixo-task-entry[aria-pressed="true"] { color:inherit; font-weight:500; }
+[data-eixo-central] .eixo-task-entry[aria-pressed="true"] > span:first-child::before { content:"· "; }
+[data-eixo-central] .eixo-stage { position:absolute; right:0; top:18px; font-size:10px; opacity:.5; }
+[data-eixo-central] .eixo-advanced { margin:14px 0; font-size:10px; }
+[data-eixo-central] .eixo-advanced summary { cursor:pointer; padding:12px 0; opacity:.65; line-height:1.8; }
+[data-eixo-central] .eixo-save-actions { position:sticky; bottom:0; padding:12px 0; backdrop-filter:blur(20px); }
+[data-eixo-central] input:focus-visible,[data-eixo-central] textarea:focus-visible,[data-eixo-central] select:focus-visible { outline:1px solid currentColor; outline-offset:3px; }
+[data-eixo-central] .bench-top-menu { flex-wrap:nowrap; overflow-x:auto; flex-shrink:0; scrollbar-width:thin; gap:clamp(12px,2vw,24px); }
+[data-eixo-central] .bench-top-menu button { flex-shrink:0; min-height:36px; }
+[data-eixo-central] button { cursor:pointer; }
+[data-eixo-central] button:disabled { cursor:default; }
+[data-eixo-central] .production-library button { overflow-wrap:anywhere; }
+@media (max-width:640px) {
+ [data-eixo-central] .eixo-task-entry { padding-right:0; }
+ [data-eixo-central] .eixo-stage { position:static; display:block; margin-top:6px; }
+}
+[data-eixo-central] [aria-label="fluxo de tarefas EIXO"] .eixo-stage { display:none; }
+[data-eixo-central] [aria-label="fluxo de tarefas EIXO"] .eixo-task-entry { padding-right:0; }
+[data-eixo-central] .production-tools { padding-bottom:100px; }
+/* Grouping remains legible without enclosing tasks in cards. */
+[data-eixo-central] .eixo-task-row + .eixo-task-row {
+ background:linear-gradient(90deg,var(--bench-rule),transparent) left top / 58% 1px no-repeat;
+}
+[data-eixo-central] [aria-label="fluxo de tarefas EIXO"] > section {
+ padding-left:18px;
+ background:linear-gradient(transparent,var(--bench-rule),transparent) left center / 1px 60% no-repeat;
+}
+
+.eixo-task-lens { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 32px; }
+.eixo-task-lens > label:nth-child(-n+2),.eixo-task-lens > details,.eixo-task-lens > .eixo-save-actions { grid-column:1/-1; }
+.eixo-task-lens input,.eixo-task-lens textarea,.eixo-task-lens select { border-bottom:1px solid color-mix(in srgb,currentColor 16%,transparent); }
+.eixo-task-lens .eixo-save-actions { position:sticky; bottom:0; backdrop-filter:blur(20px); padding:12px 0; }
+@media(max-width:600px) { .eixo-task-lens { grid-template-columns:1fr; } }

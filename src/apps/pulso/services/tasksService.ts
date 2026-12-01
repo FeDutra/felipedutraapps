@@ -11,5 +11,5 @@ export const tasksService = {
     const all = await pulsoRepository.getTasks(true);
     return all.filter((t) => t.areaRef === areaId);
   },
-  create: (data: Partial<Task>) => pulsoRepository.saveTask(data),
+  create: (data: Partial<Task>, expectedUpdatedAt?: number) => pulsoRepository.saveTask(data, expectedUpdatedAt),
 };

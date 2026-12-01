@@ -13,6 +13,8 @@ import { motion, AnimatePresence } from 'framer-motion';
  */
 
 export const AuthGate = ({ children }: { children: React.ReactNode }) => {
+  const privatePreview = process.env.NEXT_PUBLIC_PULSO_BUSINESS_WEB === '1' && process.env.NODE_ENV === 'development';
+  const [previewError, setPreviewError] = React.useState(false);
   const [user, setUser] = React.useState<User | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [isFirestore, setIsFirestore] = React.useState(false);
@@ -30,7 +32,7 @@ export const AuthGate = ({ children }: { children: React.ReactNode }) => {
     
     // Check for temporary bypass via URL
     const searchParams = new URLSearchParams(window.location.search);
-    const bypass = searchParams.get('bypass') === 'true';
+    const bypass = searchParams.get('bypass') === 'true' && process.env.NEXT_PUBLIC_PULSO_BUSINESS_WEB !== '1';
     
     setIsFirestore(isFS && !bypass);
     setHasConfig(isFirebaseConfigured);
@@ -45,8 +47,23 @@ export const AuthGate = ({ children }: { children: React.ReactNode }) => {
       setLoading(false);
     });
 
+    if (privatePreview) {
+      void authService.ensurePrivatePreviewAuthReady().catch(() => setPreviewError(true));
+    }
     return () => unsubscribe();
   }, []);
+
+  if (privatePreview) {
+    if (user) return <>{children}</>;
+    return <BrowserAuthState
+      label={previewError ? 'Não foi possível abrir a prévia. Seu material foi preservado.' : 'Abrindo prévia privada…'}
+      action={previewError ? 'tentar novamente' : undefined}
+      onAction={previewError ? () => {
+        setPreviewError(false);
+        void authService.ensurePrivatePreviewAuthReady().catch(() => setPreviewError(true));
+      } : undefined}
+    />;
+  }
 
   // If in mock mode or loading is still happening, we might just bypass or show loader
   if (!isFirestore) {
@@ -105,7 +122,7 @@ const BrowserAuthState = ({ label, action, onAction, disabled = false }: { label
   );
 };
 
-const LoginScreen = ({ compact = false }: { compact?: boolean }) => {
+export const LoginScreen = ({ compact = false, onSuccess }: { compact?: boolean; onSuccess?: () => void }) => {
   const [signingIn, setSigningIn] = React.useState(false);
   const [isTauri, setIsTauri] = React.useState(false);
   const [email, setEmail] = React.useState("");
@@ -126,7 +143,8 @@ const LoginScreen = ({ compact = false }: { compact?: boolean }) => {
     setSigningIn(true);
     setErrorMsg("");
     try {
-      await authService.signInWithGoogle();
+      const signedIn = await authService.signInWithGoogle();
+      if (signedIn && !signedIn.isAnonymous) onSuccess?.();
     } catch (error: any) {
       console.error("Login failed:", error);
       setErrorMsg(error.message || "Erro ao fazer login com Google.");
@@ -141,7 +159,8 @@ const LoginScreen = ({ compact = false }: { compact?: boolean }) => {
     setSigningIn(true);
     setErrorMsg("");
     try {
-      await authService.signInWithEmail(email, password);
+      const signedIn = await authService.signInWithEmail(email, password);
+      if (signedIn && !signedIn.isAnonymous) onSuccess?.();
     } catch (error: any) {
       console.error("Email login failed:", error);
       setErrorMsg("Credenciais inválidas ou erro de autenticação.");
@@ -181,7 +200,7 @@ const LoginScreen = ({ compact = false }: { compact?: boolean }) => {
             </p>
           </div>
 
-          <button 
+          <button
             onClick={handleLogin}
             disabled={signingIn}
             className="w-full group relative flex items-center justify-center gap-3 bg-white text-[#020617] py-4 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-blue-50 transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"

@@ -46,7 +46,25 @@ const wrapDevUser = (firebaseUser: User | null): User | null => {
   }) as any as User;
 };
 
+let privatePreviewAuth: Promise<User> | null = null;
+
 export const authService = {
+  // Only the private development candidate uses automatic technical sessions.
+  // Personal authentication and production policy remain unchanged.
+  ensurePrivatePreviewAuthReady: async (): Promise<User> => {
+    if (process.env.NEXT_PUBLIC_PULSO_BUSINESS_WEB !== '1' || process.env.NODE_ENV !== 'development') {
+      throw new Error('private_preview_only');
+    }
+    // Hydrate the persisted identity before considering the anonymous preview fallback.
+    // Otherwise a reload can replace the personal session and hide its social profiles.
+    await auth.authStateReady();
+    if (auth.currentUser) return auth.currentUser;
+    if (!privatePreviewAuth) {
+      privatePreviewAuth = signInAnonymously(auth).then(result => result.user)
+        .finally(() => { privatePreviewAuth = null; });
+    }
+    return privatePreviewAuth;
+  },
   /**
    * Triggers a Google Sign-In popup
    */

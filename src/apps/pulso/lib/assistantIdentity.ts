@@ -1,18 +1,22 @@
 type AssistantIdentity = {
   agentId: string;
   name: string;
+  glyph?: string;
+  description?: string;
 };
 
-const AGENT_IDENTITIES: Record<string, AssistantIdentity> = {
-  main: { agentId: 'main', name: 'Lótus' },
-  designer: { agentId: 'designer', name: 'FORMA' },
-  audiovisual: { agentId: 'audiovisual', name: 'RITMO' },
-  'engenharia-produto': { agentId: 'engenharia-produto', name: 'ESTRUTURA' },
-  comunicacao: { agentId: 'comunicacao', name: 'VERBO' },
-  'experiencia-cliente': { agentId: 'experiencia-cliente', name: 'VÍNCULO' },
-  trafego: { agentId: 'trafego', name: 'VETOR' },
-  financeiro: { agentId: 'financeiro', name: 'LASTRO' },
-  'social-media': { agentId: 'social-media', name: 'TRAMA' },
+export const AGENT_IDENTITIES: Record<string, AssistantIdentity> = {
+  forja: {agentId:'forja',name:'FORJA',glyph:'⚒', description: 'código' },
+  ressonancia: { agentId: 'ressonancia', name: 'ECO', glyph: '≈', description: 'música' },
+  main: { agentId: 'main', name: 'Lótus', description: 'coordenação' },
+  designer: { agentId: 'designer', name: 'FORMA', glyph: '◇', description: 'design' },
+  audiovisual: { agentId: 'audiovisual', name: 'RITMO', glyph: '≋', description: 'vídeo' },
+  'engenharia-produto': { agentId: 'engenharia-produto', name: 'EIXO', glyph: '▦', description: 'organização' },
+  comunicacao: { agentId: 'comunicacao', name: 'VERBO', glyph: '¶', description: 'escrita' },
+  'experiencia-cliente': { agentId: 'experiencia-cliente', name: 'VÍNCULO', glyph: '∞', description: 'relações' },
+  trafego: { agentId: 'trafego', name: 'VETOR', glyph: '↗', description: 'tráfego pago' },
+  financeiro: { agentId: 'financeiro', name: 'LASTRO', glyph: '▪', description: 'finanças' },
+  'social-media': { agentId: 'social-media', name: 'TRAMA', glyph: '⧉', description: 'social media' },
 };
 
 const parseAgentIdFromSessionKey = (value: unknown): string | null => {

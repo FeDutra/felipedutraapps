@@ -20,6 +20,7 @@ export type PresenceTurnStatus =
 export interface PresenceTurnRecord {
   turnId: string;
   requestId?: string;
+  continuedRequestIds?: string[];
   status: PresenceTurnStatus;
   narrationAllowed: boolean;
   resultNarrationClaimed: boolean;
@@ -44,6 +45,7 @@ export type PresenceTurnEvent =
   | { type: 'transcription_ready'; turnId: string }
   | { type: 'routing_started'; turnId: string }
   | { type: 'request_bound'; turnId: string; requestId: string }
+  | { type: 'request_continued'; requestId: string; parentRequestId: string }
   | { type: 'listening_resumed'; turnId?: string }
   | { type: 'checkpoint_received'; turnId?: string; requestId?: string }
   | { type: 'result_received'; turnId?: string; requestId?: string }
@@ -107,6 +109,8 @@ function resolveTurnId(
 ) {
   if (event.turnId) return event.turnId;
   if (event.requestId) {
+    const active = state.activeTurnId ? state.turns[state.activeTurnId] : undefined;
+    if (active && requestMatches(active, event.requestId)) return active.turnId;
     return Object.values(state.turns).find((turn) => turn.requestId === event.requestId)?.turnId;
   }
   return state.activeTurnId ?? undefined;
@@ -114,7 +118,7 @@ function resolveTurnId(
 
 function requestMatches(turn: PresenceTurnRecord, requestId?: string) {
   if (!requestId) return true;
-  return turn.requestId === requestId;
+  return turn.requestId === requestId || (turn.continuedRequestIds?.includes(requestId) ?? false);
 }
 
 function pruneTurns(turns: Record<string, PresenceTurnRecord>) {
@@ -237,6 +241,16 @@ export function reducePresenceTurn(
     return transition({ ...next, phase: 'working' }, 'accepted', { turnId: event.turnId });
   }
 
+  if (event.type === 'request_continued') {
+    const turn = state.activeTurnId ? state.turns[state.activeTurnId] : undefined;
+    if (!turn || turn.requestId !== event.requestId || !turn.narrationAllowed
+      || turn.resultNarrationClaimed || !event.parentRequestId || event.parentRequestId === event.requestId) {
+      return ignored(state, 'continuation_not_owned');
+    }
+    const continuedRequestIds = [...new Set([...(turn.continuedRequestIds || []), event.parentRequestId])].slice(-16);
+    return transition(updateTurn(state, turn.turnId, {continuedRequestIds}), 'accepted', {turnId: turn.turnId});
+  }
+
   if (event.type === 'listening_resumed') {
     if (event.turnId && event.turnId !== state.activeTurnId) {
       return ignored(state, 'stale_listening_resume', event.turnId);
@@ -262,7 +276,7 @@ export function reducePresenceTurn(
 
     const canNarrate = turn.narrationAllowed
       && state.activeTurnId === turnId
-      && (event.type !== 'result_received' || !turn.resultNarrationClaimed);
+      && !turn.resultNarrationClaimed;
     return transition(next, canNarrate ? 'narrate' : 'chat_only', { turnId });
   }
 
@@ -330,6 +344,6 @@ export class PresenceTurnMachine {
   }
 
   public findTurnIdByRequestId(requestId: string) {
-    return Object.values(this.state.turns).find((turn) => turn.requestId === requestId)?.turnId;
+    return resolveTurnId(this.state, {requestId});
   }
 }

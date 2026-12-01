@@ -2,7 +2,6 @@
 
 import React from 'react';
 import {
-  ChevronDown,
   ChevronRight,
   CircleDot,
   Folder,
@@ -13,9 +12,12 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  PanelLeft,
+  RotateCw,
   X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import './BrowserMesaPanel.css';
 
 type SpaceId = 'pulso' | 'trabalho' | 'referencias';
 type RemotePage = { id: string; title: string; url: string };
@@ -25,8 +27,7 @@ type HistoryItem = SavedItem & { visitedAt: number };
 
 const STATE_KEY = 'pulso-browser-arc-state-v1';
 const HISTORY_KEY = 'pulso-browser-history-v1';
-const BROWSER_RELEASE_MARK = 'arc-r2-pending';
-const PULSO_CARMINE = '#b41643';
+const BROWSER_RELEASE_MARK = 'web-ux-v1';
 
 const SPACES: Array<{ id: SpaceId; label: string }> = [
   { id: 'pulso', label: 'PULSO' },
@@ -86,6 +87,7 @@ const restoreCollections = (value: unknown): Record<SpaceId, Collection[]> => {
 
 interface BrowserMesaPanelProps {
   isOpen: boolean;
+  isVisible?: boolean;
   onClose: () => void;
   onToggleCollapse?: () => void;
   onExpandChange?: (expanded: boolean) => void;
@@ -93,7 +95,14 @@ interface BrowserMesaPanelProps {
   onRequestedUrlConsumed?: () => void;
 }
 
-export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandChange, requestedUrl, onRequestedUrlConsumed }: BrowserMesaPanelProps) {
+export function BrowserMesaPanel({ isOpen, isVisible = true, onClose, onToggleCollapse, onExpandChange, requestedUrl, onRequestedUrlConsumed }: BrowserMesaPanelProps) {
+  const reducedMotion = useReducedMotion();
+  const [sidebarOpen, setSidebarOpen] = React.useState(true);
+  const [frameRevision, setFrameRevision] = React.useState(0);
+  const [busy, setBusy] = React.useState(false);
+  const pendingRefresh = React.useRef<Promise<void> | null>(null);
+  const stateAbort = React.useRef<AbortController | null>(null);
+  const activeVisit = React.useRef('');
   const [activeSpace, setActiveSpace] = React.useState<SpaceId>('pulso');
   const [collections, setCollections] = React.useState(INITIAL_COLLECTIONS);
   const [expanded, setExpanded] = React.useState(false);
@@ -117,7 +126,7 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
         const savedCollections = localStorage.getItem(STATE_KEY);
         const savedHistory = localStorage.getItem(HISTORY_KEY);
         if (savedCollections) setCollections(restoreCollections(JSON.parse(savedCollections)));
-        if (savedHistory) setHistory(JSON.parse(savedHistory));
+        if (savedHistory) { const parsed = JSON.parse(savedHistory); if (Array.isArray(parsed)) setHistory(parsed.filter((item) => item && typeof item.url === 'string').slice(0, 60)); }
       } catch {
         // Persistência local é uma conveniência; a sessão nunca depende dela.
       }
@@ -127,11 +136,11 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
   }, []);
 
   React.useEffect(() => {
-    if (hydrated) localStorage.setItem(STATE_KEY, JSON.stringify(collections));
+    if (hydrated) { try { localStorage.setItem(STATE_KEY, JSON.stringify(collections)); } catch { /* Storage may be unavailable; keep the workspace usable. */ } }
   }, [collections, hydrated]);
 
   React.useEffect(() => {
-    if (hydrated) localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 60)));
+    if (hydrated) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 60))); } catch { /* Keep in-memory history. */ } }
   }, [history, hydrated]);
 
   const rememberPage = React.useCallback((page: RemotePage) => {
@@ -142,46 +151,67 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
 
   const request = React.useCallback(async (path: string, options?: RequestInit) => {
     if (!BROWSER_API_URL) throw new Error('sessão não configurada');
+    const signal = options?.signal
+      ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)])
+      : AbortSignal.timeout(8000);
     const response = await fetch(`${BROWSER_API_URL}${path}`, {
-      ...options,
-      headers: { 'content-type': 'application/json', ...(options?.headers || {}) },
+      ...options, signal,
+      headers: { ...(options?.body ? { 'content-type': 'application/json' } : {}), ...(options?.headers || {}) },
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || 'sessão indisponível');
     return body;
   }, []);
 
-  const refreshPages = React.useCallback(async () => {
-    if (!BROWSER_API_URL) return;
-    try {
-      const state = await request('/v1/state');
-      const nextPages = state.pages || [];
-      setPages(nextPages);
-      setActiveTargetId(state.activeTargetId || null);
-      nextPages.forEach(rememberPage);
-      setBridgeError(null);
-    } catch (error) {
-      setBridgeError(error instanceof Error ? error.message : 'sessão indisponível');
-    }
+  // One request at a time, including manual refresh after commands.
+  const refreshPages = React.useCallback((): Promise<void> => {
+    if (pendingRefresh.current) return pendingRefresh.current;
+    const controller = new AbortController();
+    stateAbort.current = controller;
+    const pending = (async () => {
+      try {
+        const state = await request('/v1/state', { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const nextPages: RemotePage[] = Array.isArray(state.pages) ? state.pages : [];
+        setPages((current) => JSON.stringify(current) === JSON.stringify(nextPages) ? current : nextPages);
+        setActiveTargetId(state.activeTargetId || null);
+        const active = nextPages.find((page) => page.id === state.activeTargetId);
+        const visit = active ? `${active.id}|${active.url}` : '';
+        if (active && visit !== activeVisit.current) rememberPage(active);
+        activeVisit.current = visit;
+        setBridgeError(null);
+      } catch {
+        if (!controller.signal.aborted) setBridgeError('não foi possível conectar à sessão. verifique a conexão ou tente novamente.');
+      } finally {
+        pendingRefresh.current = null;
+      }
+    })();
+    pendingRefresh.current = pending;
+    return pending;
   }, [rememberPage, request]);
 
   React.useEffect(() => {
-    if (!isOpen || !BROWSER_API_URL) return undefined;
-    const initialRefresh = window.setTimeout(() => void refreshPages(), 0);
-    const timer = window.setInterval(() => void refreshPages(), 2200);
-    return () => {
-      window.clearTimeout(initialRefresh);
-      window.clearInterval(timer);
+    if (!isOpen || !isVisible || !hydrated || !BROWSER_API_URL) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      if (!document.hidden) await refreshPages();
+      if (!disposed) timer = setTimeout(tick, 4000);
     };
-  }, [isOpen, refreshPages]);
+    timer = setTimeout(tick, 0);
+    return () => { disposed = true; clearTimeout(timer); stateAbort.current?.abort(); };
+  }, [isOpen, isVisible, hydrated, refreshPages]);
 
   const navigate = React.useCallback(async (rawUrl: string) => {
     const url = navigableUrl(rawUrl);
-    rememberPage({ id: `typed-${url}`, title: rawUrl, url });
+    setBusy(true);
+    try {
     await request('/v1/navigate', { method: 'POST', body: JSON.stringify({ url, targetId: activeTargetId }) });
     setOmnibox('');
+    await pendingRefresh.current;
     await refreshPages();
-  }, [activeTargetId, refreshPages, rememberPage, request]);
+    } finally { setBusy(false); }
+  }, [activeTargetId, refreshPages, request]);
 
   React.useEffect(() => {
     if (!requestedUrl || !isOpen) return;
@@ -231,6 +261,7 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
     focusSearch();
     try {
       await request('/v1/pages', { method: 'POST', body: JSON.stringify({}) });
+      await pendingRefresh.current;
       await refreshPages();
       focusSearch();
     } catch (error) { setBridgeError(error instanceof Error ? error.message : 'não foi possível criar página'); }
@@ -239,6 +270,7 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
   const activatePage = async (targetId: string) => {
     try {
       await request(`/v1/pages/${targetId}/activate`, { method: 'POST', body: '{}' });
+      await pendingRefresh.current;
       await refreshPages();
     } catch (error) { setBridgeError(error instanceof Error ? error.message : 'não foi possível abrir página'); }
   };
@@ -247,6 +279,7 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
     event.stopPropagation();
     try {
       await request(`/v1/pages/${targetId}`, { method: 'DELETE' });
+      await pendingRefresh.current;
       await refreshPages();
     } catch (error) { setBridgeError(error instanceof Error ? error.message : 'não foi possível fechar página'); }
   };
@@ -284,50 +317,59 @@ export function BrowserMesaPanel({ isOpen, onClose, onToggleCollapse, onExpandCh
     onExpandChange?.(next);
   };
 
+  const safeNavigate = (value: string) => void navigate(value).catch(() => setBridgeError('não foi possível abrir a página. tente novamente.'));
+  const activePage = pages.find((page) => page.id === activeTargetId);
+  const reconnect = () => { setFrameLoaded(false); setFrameRevision((value) => value + 1); void refreshPages(); };
+
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 24 }}
-        transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-        data-browser-release={BROWSER_RELEASE_MARK}
-        className="relative flex h-full w-full overflow-visible bg-[#0a0a0b] text-[#f3f1eb]"
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        transition={{ duration: reducedMotion ? 0 : 0.28 }}
+        data-browser-release={BROWSER_RELEASE_MARK} data-sidebar-open={sidebarOpen}
+        className="pulso-web pulso-surface-glass pulso-glass-screen"
       >
-        <aside className="flex w-[228px] shrink-0 flex-col border-r border-white/[0.08] bg-[#0d0d0e]">
-          <div className="flex items-center justify-between px-4 pt-4 pb-3">
-            <div className="flex items-center gap-2"><span className="text-[15px] leading-none" aria-hidden="true">○</span><span className="text-[9px] tracking-[0.2em] text-[#f3f1eb]/72 lowercase">navegador</span></div>
-            <button type="button" onPointerDown={(event) => event.stopPropagation()} onClick={createPage} className="text-[#f3f1eb]/46 transition-colors hover:text-white" title="Nova página" aria-label="Nova página"><Plus size={15} strokeWidth={1.25} /></button>
-          </div>
-
-          <form onSubmit={openAddress} className="px-3 pb-3">
-            <div className="flex items-center gap-2 border border-white/[0.1] bg-white/[0.025] px-2.5 py-2 focus-within:border-white/[0.26]">
-              <Search size={12} strokeWidth={1.2} className="shrink-0 text-[#f3f1eb]/36" />
-              <input ref={omniboxRef} value={omnibox} onChange={(event) => { setOmnibox(event.target.value); setSuggestionIndex(0); }} onKeyDown={(event) => { if (event.key === 'ArrowDown' && suggestions.length) { event.preventDefault(); setSuggestionIndex((current) => (current + 1) % suggestions.length); } if (event.key === 'ArrowUp' && suggestions.length) { event.preventDefault(); setSuggestionIndex((current) => (current - 1 + suggestions.length) % suggestions.length); } if (event.key === 'Escape') setOmnibox(''); }} placeholder="pesquisar ou abrir" className="min-w-0 flex-1 bg-transparent text-[10px] text-[#f3f1eb]/80 outline-none placeholder:text-[#f3f1eb]/32" aria-label="Pesquisar ou abrir endereço" />
-            </div>
-            {suggestions.length > 0 && <div className="relative z-40"><div className="absolute left-0 right-0 top-1 bg-[#111113] py-1 shadow-2xl">{suggestions.map((suggestion, index) => <button type="button" key={`${suggestion.value}-${index}`} onMouseDown={(event) => event.preventDefault()} onClick={() => void navigate(suggestion.value)} className={`flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-[10px] ${index === suggestionIndex ? 'bg-white/[0.08] text-white' : 'text-[#f3f1eb]/62 hover:bg-white/[0.05]'}`}><span className="min-w-0 truncate">{suggestion.label}</span><span className="shrink-0 text-[8px] tracking-[0.12em]" style={{ color: PULSO_CARMINE }}>{suggestion.hint}</span></button>)}</div></div>}
+        <header className="web-toolbar">
+          <button type="button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="alternar biblioteca web" aria-expanded={sidebarOpen}><PanelLeft size={15} strokeWidth={1.25}/></button>
+          <span className="web-identity"><span aria-hidden="true">○</span> web</span>
+          <span className="web-current" title={activePage?.url}>{activePage ? pageLabel(activePage) : 'sua pesquisa'}</span>
+          <button type="button" onClick={reconnect} aria-label="reconectar sessão web" title="reconectar sessão"><RotateCw size={14} strokeWidth={1.25}/></button>
+          <button type="button" onClick={toggleExpanded} aria-label={expanded ? 'reduzir web' : 'expandir web'} title={expanded ? 'reduzir' : 'expandir'}>{expanded ? <Minimize2 size={14}/> : <Maximize2 size={14}/>}</button>
+          {onToggleCollapse && <button type="button" onClick={onToggleCollapse} aria-label="recolher web"><ChevronRight size={15}/></button>}
+          <button type="button" onClick={onClose} aria-label="fechar web"><X size={15}/></button>
+        </header>
+        <aside className="web-library" aria-label="biblioteca web">
+          <form onSubmit={openAddress} className="web-search">
+            <label><Search size={13} strokeWidth={1.25}/><input ref={omniboxRef} value={omnibox} onChange={(event) => { setOmnibox(event.target.value); setSuggestionIndex(0); }} onKeyDown={(event) => {
+              if (event.key === 'ArrowDown' && suggestions.length) { event.preventDefault(); setSuggestionIndex((current) => (current + 1) % suggestions.length); }
+              if (event.key === 'ArrowUp' && suggestions.length) { event.preventDefault(); setSuggestionIndex((current) => (current - 1 + suggestions.length) % suggestions.length); }
+              if (event.key === 'Escape') setOmnibox('');
+            }} placeholder="pesquisar ou abrir" aria-label="pesquisar ou abrir endereço"/></label>
+            {suggestions.length > 0 && <div className="web-suggestions pulso-surface-glass pulso-glass-screen">{suggestions.map((suggestion, index) => <button type="button" key={`${suggestion.value}-${index}`} onMouseDown={(event) => event.preventDefault()} onClick={() => safeNavigate(suggestion.value)} data-selected={index === suggestionIndex}><span>{suggestion.label}</span><small>{suggestion.hint}</small></button>)}</div>}
           </form>
-
-          <div className="border-y border-white/[0.07] py-2">
-            <p className="px-4 pb-1.5 text-[8px] tracking-[0.18em] text-[#f3f1eb]/28 lowercase">espaços</p>
-            {SPACES.map((space) => <button type="button" key={space.id} onClick={() => setActiveSpace(space.id)} className={`flex w-full items-center gap-2 px-4 py-1.5 text-left text-[10px] transition-colors ${activeSpace === space.id ? 'text-[#f3f1eb]' : 'text-[#f3f1eb]/48 hover:text-[#f3f1eb]/82'}`}><CircleDot size={9} strokeWidth={1.25} style={activeSpace === space.id ? { color: PULSO_CARMINE } : undefined} className={activeSpace === space.id ? '' : 'text-[#f3f1eb]/28'} /><span className="truncate">{space.label}</span></button>)}
+          <div className="web-spaces"><p className="web-label">espaços salvos</p>{SPACES.map((space) => <button type="button" key={space.id} onClick={() => setActiveSpace(space.id)} aria-pressed={activeSpace === space.id} className="web-row"><CircleDot size={10}/><span>{space.label}</span></button>)}</div>
+          <div className="web-scroll">
+            <div className="web-section-title"><p className="web-label">coleções</p><button type="button" onClick={() => setIsCreatingFolder(true)} aria-label="criar coleção"><FolderPlus size={14}/></button></div>
+            {isCreatingFolder && <form onSubmit={createFolder} className="web-folder-form"><input autoFocus value={folderName} onChange={(event) => setFolderName(event.target.value)} onBlur={() => !folderName.trim() && setIsCreatingFolder(false)} placeholder="nome da coleção" aria-label="nome da coleção"/><button type="submit" aria-label="salvar coleção"><Plus size={13}/></button></form>}
+            {collections[activeSpace].map((collection) => <div key={collection.id} onDragOver={(event) => { event.preventDefault(); setDropCollectionId(collection.id); }} onDragLeave={() => setDropCollectionId(null)} onDrop={(event) => { event.preventDefault(); placeInCollection(collection.id); }} className="web-collection" data-drop={dropCollectionId === collection.id}>
+              <div className="web-collection-title"><Folder size={12}/><span>{collection.label}</span><small>{collection.items.length || ''}</small></div>
+              {collection.items.map((item) => <button type="button" draggable key={item.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedItem(item); }} onDragEnd={() => { setDraggedItem(null); setDropCollectionId(null); }} onClick={() => item.url && safeNavigate(item.url)} className="web-row web-saved"><span className="web-dot"/><span>{item.title}</span></button>)}
+            </div>)}
+            <div className="web-section-title"><p className="web-label">em curso</p><button type="button" onClick={createPage} aria-label="nova página"><Plus size={14}/></button></div>
+            {pages.map((page) => <div draggable key={page.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedItem(asSavedItem(page)); }} onDragEnd={() => { setDraggedItem(null); setDropCollectionId(null); }} className="web-tab" data-active={page.id === activeTargetId}>
+              <button type="button" onClick={() => void activatePage(page.id)} title={`${page.url} · arraste para uma coleção`}><Globe2 size={12}/><span>{pageLabel(page)}</span></button>
+              <button type="button" onClick={(event) => void closePage(event, page.id)} aria-label={`fechar ${pageLabel(page)}`}><X size={12}/></button>
+            </div>)}
           </div>
-
-          <div className="min-h-0 flex-1 overflow-y-auto py-3">
-            <div className="flex items-center justify-between px-4 pb-2"><p className="text-[8px] tracking-[0.18em] text-[#f3f1eb]/28 lowercase">coleções</p><button type="button" onClick={() => setIsCreatingFolder(true)} className="text-[#f3f1eb]/38 transition-colors hover:text-white" aria-label="Criar coleção" title="Criar coleção"><FolderPlus size={13} strokeWidth={1.25} /></button></div>
-            {isCreatingFolder && <form onSubmit={createFolder} className="mx-3 mb-2 flex border-b border-white/[0.18] px-1 py-1"><input autoFocus value={folderName} onChange={(event) => setFolderName(event.target.value)} onBlur={() => !folderName.trim() && setIsCreatingFolder(false)} placeholder="nome da coleção" className="min-w-0 flex-1 bg-transparent text-[10px] text-[#f3f1eb] outline-none placeholder:text-[#f3f1eb]/28" /></form>}
-            {collections[activeSpace].map((collection) => <div key={collection.id} onDragOver={(event) => { event.preventDefault(); setDropCollectionId(collection.id); }} onDragLeave={() => setDropCollectionId(null)} onDrop={(event) => { event.preventDefault(); placeInCollection(collection.id); }} className={`mb-2 py-1 transition-colors ${dropCollectionId === collection.id ? 'bg-white/[0.06]' : ''}`}><div className="flex items-center gap-1.5 px-4 py-1 text-[10px] text-[#f3f1eb]/52"><ChevronDown size={11} strokeWidth={1.25} className="text-[#f3f1eb]/28" /><Folder size={11} strokeWidth={1.15} className="text-[#f3f1eb]/40" /><span className="truncate">{collection.label}</span><span className="ml-auto text-[7px] tracking-[0.12em] text-[#f3f1eb]/18">{dropCollectionId === collection.id ? 'soltar' : collection.items.length || ''}</span></div>{collection.items.map((item) => <button type="button" draggable key={item.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedItem(item); }} onDragEnd={() => { setDraggedItem(null); setDropCollectionId(null); }} onClick={() => item.url && void navigate(item.url)} className="flex w-full items-center gap-2 px-8 py-1 text-left text-[10px] text-[#f3f1eb]/43 hover:text-[#f3f1eb]/78"><span className="h-1 w-1 shrink-0 rounded-full" style={{ backgroundColor: PULSO_CARMINE }} /><span className="truncate">{item.title}</span></button>)}</div>)}
-            <div className="mt-4"><p className="px-4 pb-1.5 text-[8px] tracking-[0.18em] text-[#f3f1eb]/28 lowercase">em curso</p>{pages.map((page) => <button draggable key={page.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; setDraggedItem(asSavedItem(page)); }} onDragEnd={() => { setDraggedItem(null); setDropCollectionId(null); }} onClick={() => void activatePage(page.id)} className={`group flex w-full items-center gap-2 px-4 py-1.5 text-left text-[10px] transition-colors ${page.id === activeTargetId ? 'text-[#f3f1eb]' : 'text-[#f3f1eb]/46 hover:text-[#f3f1eb]/82'}`} title={`${page.url} · arraste para uma coleção`}><Globe2 size={10} strokeWidth={1.15} style={page.id === activeTargetId ? { color: PULSO_CARMINE } : undefined} className={page.id === activeTargetId ? '' : 'text-[#f3f1eb]/28'} /><span className="min-w-0 flex-1 truncate">{pageLabel(page)}</span><span role="button" onClick={(event) => void closePage(event, page.id)} className="hidden text-[#f3f1eb]/34 group-hover:inline hover:text-[#f3f1eb]" aria-label={`Fechar ${pageLabel(page)}`}><X size={10} strokeWidth={1.25} /></span></button>)}</div>
-          </div>
-
-          <div className="px-4 py-3"><span className="flex items-center gap-2 text-[9px] text-[#f3f1eb]/34"><ShieldCheck size={11} strokeWidth={1.15} />perfil isolado</span>{bridgeError && <p className="mt-1 text-[8px]" style={{ color: PULSO_CARMINE }}>{bridgeError}</p>}</div>
+          <footer className="web-library-footer"><span><ShieldCheck size={12}/>perfil isolado</span><small>coleções neste dispositivo</small></footer>
         </aside>
-
-        <section className="relative min-w-0 flex-1 bg-[#09090a]">
-          <div className="absolute -right-[37px] top-0 z-30 flex flex-col overflow-hidden border border-white/[0.12] bg-[#0b0b0c] shadow-xl">
-            <button onClick={toggleExpanded} className="p-2 text-[#f3f1eb]/48 transition-colors hover:bg-white/[0.07] hover:text-[#f3f1eb]" title={expanded ? 'Voltar ao painel lateral' : 'Expandir navegador'} aria-label={expanded ? 'Voltar ao painel lateral' : 'Expandir navegador'}>{expanded ? <Minimize2 size={14} strokeWidth={1.25} /> : <Maximize2 size={14} strokeWidth={1.25} />}</button>
-            {onToggleCollapse && <button onClick={onToggleCollapse} className="border-t border-white/[0.08] p-2 text-[#f3f1eb]/48 transition-colors hover:bg-white/[0.07] hover:text-[#f3f1eb]" title="Recolher painel" aria-label="Recolher painel"><ChevronRight size={14} strokeWidth={1.25} /></button>}
-            <button onClick={onClose} className="border-t border-white/[0.08] p-2 text-[#f3f1eb]/48 transition-colors hover:bg-white/[0.07] hover:text-[#f3f1eb]" title="Fechar navegador" aria-label="Fechar navegador"><X size={14} strokeWidth={1.25} /></button>
-          </div>
-          {BROWSER_REMOTE_URL ? <>{!frameLoaded && <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#09090a] text-center"><div><span className="text-base text-[#f3f1eb]">○</span><p className="mt-3 text-[9px] tracking-[0.18em] text-[#f3f1eb]/35 lowercase">abrindo sessão isolada</p></div></div>}<iframe title="Navegador PULSO" src={BROWSER_REMOTE_URL} onLoad={() => setFrameLoaded(true)} className="h-full w-full border-0 bg-[#09090a]" allow="clipboard-read; clipboard-write; fullscreen" /></> : <div className="flex h-full items-center justify-center p-8 text-center"><div className="max-w-sm"><Globe2 size={19} strokeWidth={1.15} className="mx-auto text-[#f3f1eb]/60" /><p className="mt-4 text-[9px] tracking-[0.2em] text-[#f3f1eb]/38 lowercase">sessão ainda não conectada</p><p className="mt-3 text-sm font-light leading-6 text-[#f3f1eb]/58">A PULSO organiza espaços, coleções e contexto. O Chromium permanece uma sessão isolada.</p></div></div>}
+        <section className="web-page" aria-label="página web" aria-busy={busy}>
+          {busy && <div className="web-navigation-status" role="status">abrindo página…</div>}
+          {bridgeError && <div className="web-connection-error pulso-surface-glass pulso-glass-screen" role="status"><p>{bridgeError}</p><button type="button" onClick={reconnect}>tentar novamente</button></div>}
+          {BROWSER_REMOTE_URL ? <>
+            {!frameLoaded && !bridgeError && <div className="web-loading"><span>○</span><p>conectando à sessão</p></div>}
+            <iframe key={frameRevision} title="WEB PULSO" src={BROWSER_REMOTE_URL} onLoad={() => setFrameLoaded(true)} allow="clipboard-read; clipboard-write; fullscreen"/>
+          </> : <div className="web-loading"><Globe2 size={20}/><p>sessão ainda não conectada</p></div>}
         </section>
       </motion.div>
     </AnimatePresence>

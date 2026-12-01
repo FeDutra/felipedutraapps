@@ -1,4 +1,4 @@
-export type TTSProvider = 'browser_native' | 'local_kokoro_sidecar' | 'local_kokoro' | 'kokoro_http' | 'cloud_google';
+export type TTSProvider = 'local_kokoro_sidecar' | 'local_kokoro' | 'kokoro_http';
 
 const isTauriApp = (): boolean => {
   if (typeof window === 'undefined') return false;
@@ -21,10 +21,6 @@ export interface TTSPreferences {
 }
 
 const STORAGE_KEY = 'pulso_tts_preferences';
-const MIGRATION_KEY = 'pulso_tts_migration_v1_kokoro_default';
-const DESKTOP_SIDECAR_MIGRATION_KEY = 'pulso_tts_migration_v2_desktop_sidecar';
-const DESKTOP_LEGACY_NATIVE_MIGRATION_KEY = 'pulso_tts_migration_v3_desktop_no_legacy_native';
-const EXPLICIT_NATIVE_CHOICE_KEY = 'pulso_tts_browser_native_explicit';
 const DEFAULT_KOKORO_VOICE = 'pf_dora(0.70)+af_bella(0.30)';
 const KOKORO_REMOTE_ENDPOINT = 'https://72-62-105-195.nip.io/tts/v1/audio/speech';
 
@@ -76,7 +72,7 @@ export class TTSAdapter {
   private preferences: TTSPreferences;
 
   constructor() {
-    this.preferences = { ...DEFAULT_PREFERENCES };
+    this.preferences = { ...DEFAULT_PREFERENCES, ttsProvider: isTauriApp() ? 'local_kokoro_sidecar' : 'kokoro_http' };
     this.loadPreferences();
     // Silent warmup on startup
     this.warmup();
@@ -90,40 +86,8 @@ export class TTSAdapter {
         this.preferences = { ...DEFAULT_PREFERENCES, ...JSON.parse(stored) };
       }
 
-      // Migração única: navegadores que ficaram travados em browser_native (valor
-      // antigo do default) voltam a usar Kokoro sem precisar reconfigurar na mão.
-      // Se a pessoa escolher nativo de propósito depois, essa escolha é respeitada.
-      if (!localStorage.getItem(MIGRATION_KEY)) {
-        if (this.preferences.ttsProvider === 'browser_native') {
-          this.preferences.ttsProvider = 'kokoro_http';
-        }
-        localStorage.setItem(MIGRATION_KEY, '1');
-      }
-
-      // No desktop empacotado, o sidecar é a primeira rota. Se ele falhar, a
-      // geração cai para o Kokoro VPS antes de considerar voz nativa.
-      if (isTauriApp() && !localStorage.getItem(DESKTOP_SIDECAR_MIGRATION_KEY)) {
-        if (this.preferences.ttsProvider === 'kokoro_http') {
-          this.preferences.ttsProvider = 'local_kokoro_sidecar';
-        }
-        localStorage.setItem(DESKTOP_SIDECAR_MIGRATION_KEY, '1');
-      }
-
-      // Builds antigos podiam persistir browser_native antes de existir o
-      // sidecar empacotado. No desktop, essa herança não deve derrotar a voz
-      // Kokoro. Respeitamos somente uma escolha nativa feita conscientemente
-      // a partir desta versão; o resto migra para o sidecar (com VPS como
-      // fallback no caminho de síntese).
-      if (isTauriApp() && !localStorage.getItem(DESKTOP_LEGACY_NATIVE_MIGRATION_KEY)) {
-        if (
-          this.preferences.ttsProvider === 'browser_native'
-          && !localStorage.getItem(EXPLICIT_NATIVE_CHOICE_KEY)
-        ) {
-          this.preferences.ttsProvider = 'local_kokoro_sidecar';
-        }
-        localStorage.setItem(DESKTOP_LEGACY_NATIVE_MIGRATION_KEY, '1');
-      }
-
+      // Policy applies on every load, including old explicit native choices.
+      this.preferences = this.approvedPreferences(this.preferences);
       if (isKokoroProvider(this.preferences.ttsProvider)) {
         this.preferences.voiceName = resolveKokoroVoice(this.preferences.voiceName);
       }
@@ -133,37 +97,32 @@ export class TTSAdapter {
     }
   }
 
+  private approvedPreferences(preferences: TTSPreferences): TTSPreferences {
+    const provider = isKokoroProvider(preferences.ttsProvider)
+      ? preferences.ttsProvider : (isTauriApp() ? 'local_kokoro_sidecar' : 'kokoro_http');
+    return { ...preferences, ttsProvider: provider,
+      voiceName: resolveKokoroVoice(preferences.voiceName), voiceURI: '', voiceLang: 'pt-BR' };
+  }
+
   public getPreferences(): TTSPreferences {
-    return this.preferences;
+    return { ...this.preferences };
   }
 
   public updatePreferences(newPrefs: Partial<TTSPreferences>, persist = true) {
-    const oldProvider = this.preferences.ttsProvider;
-    const oldVoice = this.preferences.voiceName;
-    this.preferences = { ...this.preferences, ...newPrefs };
-    if (isKokoroProvider(this.preferences.ttsProvider)) {
-      this.preferences.voiceName = resolveKokoroVoice(this.preferences.voiceName);
-    }
-    
+    const old = this.preferences;
+    this.preferences = this.approvedPreferences({ ...old, ...newPrefs });
     if (persist && typeof window !== 'undefined') {
-      try {
-        if (newPrefs.ttsProvider === 'browser_native') {
-          localStorage.setItem(EXPLICIT_NATIVE_CHOICE_KEY, '1');
-        } else if (newPrefs.ttsProvider && oldProvider === 'browser_native') {
-          localStorage.removeItem(EXPLICIT_NATIVE_CHOICE_KEY);
-        }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.preferences));
-      } catch (e) {
-        console.warn('Failed to save TTS preferences to localStorage:', e);
-      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(this.preferences)); }
+      catch (error) { console.warn('Failed to save TTS preferences:', error); }
     }
+    if (old.ttsProvider !== this.preferences.ttsProvider || old.voiceName !== this.preferences.voiceName) void this.warmup();
+  }
 
-    const isKokoro = isKokoroProvider(this.preferences.ttsProvider);
-    const wasKokoro = isKokoroProvider(oldProvider);
-    
-    if (isKokoro && (!wasKokoro || oldVoice !== this.preferences.voiceName)) {
-      this.warmup();
-    }
+  private reportUnavailable() {
+    console.warn('[PULSO_TTS_APPROVED_VOICE_UNAVAILABLE]');
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pulso:tts-error', {
+      detail: { message: 'A voz está indisponível neste momento. A resposta continua no texto.' },
+    }));
   }
 
   public async warmup() {
@@ -202,61 +161,10 @@ export class TTSAdapter {
     }
   }
 
-  /**
-   * Returns standard speech voices available in the browser.
-   */
-  public getVoices(): SpeechSynthesisVoice[] {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      return [];
-    }
-    return window.speechSynthesis.getVoices();
-  }
-
-  /**
-   * Sorts and gets the best available Portuguese voices.
-   */
-  public getPortugueseVoices(): SpeechSynthesisVoice[] {
-    const all = this.getVoices();
-    // Filter and sort: pt-BR first, then pt-PT, then other Portuguese variants
-    return all.filter(v => {
-      const lang = v.lang.toLowerCase();
-      return lang.startsWith('pt');
-    }).sort((a, b) => {
-      const aLang = a.lang.toLowerCase();
-      const bLang = b.lang.toLowerCase();
-      const aIsBR = aLang === 'pt-br' || aLang.includes('br');
-      const bIsBR = bLang === 'pt-br' || bLang.includes('br');
-
-      if (aIsBR && !bIsBR) return -1;
-      if (!aIsBR && bIsBR) return 1;
-      return a.name.localeCompare(b.name);
-    });
-  }
-
-  public getDefaultPortugueseVoice(): SpeechSynthesisVoice | null {
-    const ptVoices = this.getPortugueseVoices();
-    if (ptVoices.length === 0) return null;
-    
-    // Priority 1: Known high-quality female voices (Google, Luciana, Maria, Francisca)
-    const knownFemale = ptVoices.find(v => {
-      const name = v.name.toLowerCase();
-      return name.includes('google') || 
-             name.includes('luciana') || 
-             name.includes('maria') || 
-             name.includes('francisca');
-    });
-    if (knownFemale) return knownFemale;
-
-    // Priority 2: Exclude known male voices (Antonio, Daniel, Thiago)
-    const anyFemaleOrNeutral = ptVoices.find(v => {
-      const name = v.name.toLowerCase();
-      return !name.includes('antonio') && !name.includes('daniel') && !name.includes('thiago');
-    });
-    if (anyFemaleOrNeutral) return anyFemaleOrNeutral;
-
-    // Default to the first Portuguese voice
-    return ptVoices[0];
-  }
+  // Compatibility methods: native voices are never offered or selected.
+  public getVoices(): SpeechSynthesisVoice[] { return []; }
+  public getPortugueseVoices(): SpeechSynthesisVoice[] { return []; }
+  public getDefaultPortugueseVoice(): SpeechSynthesisVoice | null { return null; }
 
   private audioCache = new Map<string, Blob>();
   private globalPlaySessionId = 0;
@@ -641,13 +549,14 @@ export class TTSAdapter {
     onStart?: () => void,
     onEnd?: () => void,
     onPreparing?: () => void,
-    options?: { fallbackToNative?: boolean }
+    _options?: { fallbackToNative?: boolean } // Legacy callers cannot enable native speech.
   ) {
     const startTime = performance.now();
     console.log('[PULSO_TTS_CLICK]');
 
     // Cancel current speech to prevent queue overlapping
     this.cancel();
+    this.preferences = this.approvedPreferences(this.preferences);
 
     if (!text.trim()) {
       if (onEnd) onEnd();
@@ -696,7 +605,6 @@ export class TTSAdapter {
 
     const isKokoro = isKokoroProvider(this.preferences.ttsProvider);
     
-    let skipKokoro = false;
     if (this.preferences.ttsProvider === 'local_kokoro_sidecar') {
       if (isRemoteWeb) {
         console.log('[PULSO_WEB_TTS_KOKORO_FALLBACK_TO_VPS]');
@@ -706,13 +614,6 @@ export class TTSAdapter {
     } else if (isKokoro && isRemoteWeb && isEndpointLocalhost) {
       console.log('[PULSO_WEB_TTS_KOKORO_FALLBACK_TO_VPS]', { endpoint });
       // Endpoint is handled automatically by getKokoroEndpoint returning the VPS IP
-    }
-
-    if (!isKokoro || skipKokoro) {
-      const normalized = this.normalizeTextForSpeech(text);
-      console.log('[PULSO_TTS_TEXT_NORMALIZED]', normalized, { durationMs: Math.round(performance.now() - startTime) });
-      this.speakNative(normalized, onStart, onEnd);
-      return;
     }
 
     // Process using Kokoro
@@ -851,15 +752,10 @@ export class TTSAdapter {
           if (this.currentAudio === audio) this.currentAudio = null;
           if (!isSessionActive()) return;
 
-          if (options?.fallbackToNative === false) {
-            console.warn('[PULSO_TTS_KOKORO_REQUIRED_PLAYBACK_FAILED]', e);
-            clearTimeout(slowTimer);
-            onEnd?.();
-          } else {
-            console.warn('[PULSO_TTS_KOKORO_UNAVAILABLE_FALLBACK_NATIVE] Error playing audio element. Falling back to native for remaining chunks.', e);
-            const remainingText = chunks.slice(currentIdx).join(' ');
-            this.speakNative(remainingText, !isFirstPlayingTriggered ? onStart : undefined, onEnd);
-          }
+          clearTimeout(slowTimer);
+          this.reportUnavailable();
+          this.cancel();
+          onEnd?.();
         };
 
         await audio.play();
@@ -868,70 +764,14 @@ export class TTSAdapter {
         if (!isSessionActive()) {
           return;
         }
-        if (options?.fallbackToNative === false) {
-          console.warn('[PULSO_TTS_KOKORO_REQUIRED_GENERATION_FAILED]', err);
-          clearTimeout(slowTimer);
-          onEnd?.();
-        } else {
-          console.warn('[PULSO_TTS_KOKORO_UNAVAILABLE_FALLBACK_NATIVE] Failed to generate chunk. Falling back to native for remaining chunks.', err);
-          const remainingText = chunks.slice(currentIdx).join(' ');
-          this.speakNative(remainingText, !isFirstPlayingTriggered ? onStart : undefined, onEnd);
-        }
+        clearTimeout(slowTimer);
+        this.reportUnavailable();
+        this.cancel();
+        onEnd?.();
       }
     };
 
     playNext();
   }
 
-  /**
-   * Speaks the text using browser native synthesis.
-   */
-  private speakNative(text: string, onStart?: () => void, onEnd?: () => void) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      console.warn('Speech synthesis not supported in this environment.');
-      return;
-    }
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    
-    // Apply preferences
-    utterance.rate = this.preferences.rate;
-    utterance.pitch = this.preferences.pitch;
-    utterance.volume = this.preferences.volume;
-
-    const voices = this.getVoices();
-    let selectedVoice: SpeechSynthesisVoice | null = null;
-
-    if (this.preferences.voiceURI) {
-      selectedVoice = voices.find(v => v.voiceURI === this.preferences.voiceURI) || null;
-    }
-    if (!selectedVoice && this.preferences.voiceName) {
-      selectedVoice = voices.find(v => v.name === this.preferences.voiceName) || null;
-    }
-
-    // Fallback to default Portuguese voice if none set/found
-    if (!selectedVoice) {
-      selectedVoice = this.getDefaultPortugueseVoice();
-    }
-
-    if (selectedVoice) {
-      utterance.voice = selectedVoice;
-      utterance.lang = selectedVoice.lang;
-    } else {
-      utterance.lang = 'pt-BR'; // ultimate fallback
-    }
-
-    utterance.onstart = () => {
-      console.log('[PULSO_WEB_TTS_FIRST_AUDIO_PLAYING]');
-      if (onStart) onStart();
-    };
-    utterance.onend = () => {
-      if (onEnd) onEnd();
-    };
-    utterance.onerror = () => {
-      if (onEnd) onEnd();
-    };
-
-    window.speechSynthesis.speak(utterance);
-  }
 }

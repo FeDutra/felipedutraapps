@@ -41,7 +41,7 @@ export interface Message {
   assistantName?: string;
   agentId?: string;
   timestamp: Date | any;
-  originMode?: 'text' | 'voice' | 'presence' | 'recording_once' | 'recording_meeting' | 'local_fast_path' | 'quick_read';
+  originMode?: 'text' | 'voice' | 'presence' | 'recording_once' | 'recording_meeting' | 'local_fast_path' | 'quick_read' | 'presence_conversation';
   interpretation?: any;
   openclawResult?: OpenClawResult;
   handoffStatus?: string;
@@ -170,9 +170,9 @@ const formatTextLine = (text: string) => {
 const TextBlockRenderer = ({ content }: { content: string }) => {
   const lines = content.split('\n');
   return (
-    <div className="space-y-1">
+    <div className="space-y-1 whitespace-pre-wrap">
       {lines.map((line, idx) => {
-        if (line.trim() === '') return <div key={idx} className="h-2" />;
+        if (line.trim() === '') return <div key={idx} className="h-2">{'\n'}</div>;
         return (
           <div key={idx} className="leading-relaxed">
             {formatTextLine(line)}
