@@ -11,7 +11,7 @@ import type {MesaArtifact} from './MesaPanel';
 
 type Activity=NonNullable<ReturnType<typeof projectPresenceActivity>>;
 export const PresenceActivityView=React.memo(function PresenceActivityView({activity,onOpen}:{activity:Activity;onOpen:(item:MesaArtifact)=>void}){
- const [collapsed,setCollapsed]=React.useState(!activity.pending);
+ const [collapsed,setCollapsed]=React.useState(()=>!activity.pending||(typeof window!=='undefined'&&window.matchMedia('(max-width:760px)').matches));
  const [history,setHistory]=React.useState(false);
  const scroll=React.useRef<HTMLDivElement>(null);
  const follow=React.useRef(true);

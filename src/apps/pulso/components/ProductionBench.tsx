@@ -1,25 +1,27 @@
 'use client';
-import React,{createContext,useContext,useState,useEffect,useRef} from 'react';
+import React,{createContext,useContext,useState,useEffect,useRef,useId} from 'react';
 import {createPortal} from 'react-dom';
-import {PanelLeft,PanelRight} from 'lucide-react';
+import {PanelLeft,PanelRight,Square} from 'lucide-react';
 const LibraryHost=createContext<HTMLElement|null>(null);
 export function ProductionLibrary({children}:{children:React.ReactNode}){const host=useContext(LibraryHost);return host?createPortal(children,host):null;}
 const ToolsHost=createContext<HTMLElement|null>(null);
 const button='production-control';
 export function ProductionTools({children}:{children:React.ReactNode}){const host=useContext(ToolsHost);return host?createPortal(children,host):null;}
 export function ProductionBench({name,library,tools,navigation,applications,children,toolsLabel="elementos",toolsRevealKey}:{name:string;toolsLabel?:string;toolsRevealKey?:number;library:React.ReactNode;tools?:React.ReactNode;navigation?:React.ReactNode;applications?:React.ReactNode;children:React.ReactNode}){
- const[compact,setCompact]=useState(false),[mobileLeft,setMobileLeft]=useState(false),[mobileRight,setMobileRight]=useState(false);
- useEffect(()=>{const media=window.matchMedia('(max-width: 640px)'),sync=()=>setCompact(media.matches);sync();media.addEventListener('change',sync);return()=>media.removeEventListener('change',sync);},[]);
+ const[compact,setCompact]=useState(false),[mobilePane,setMobilePane]=useState<'work'|'library'|'tools'>('work');
+ const benchRef=useRef<HTMLDivElement|null>(null),paneId=useId();
+ useEffect(()=>{const el=benchRef.current;if(!el)return;const sync=()=>setCompact(el.clientWidth<=760);sync();const observer=new ResizeObserver(sync);observer.observe(el);return()=>observer.disconnect();},[]);
  const[left,setLeft]=useState(true),[right,setRight]=useState(true),[host,setHost]=useState<HTMLDivElement|null>(null),[libraryHost,setLibraryHost]=useState<HTMLDivElement|null>(null);
- useEffect(()=>{if(!toolsRevealKey)return;queueMicrotask(()=>{setRight(true);setMobileRight(true);});},[toolsRevealKey]);
+ useEffect(()=>{if(!toolsRevealKey)return;queueMicrotask(()=>{setRight(true);setMobilePane('tools');});},[toolsRevealKey]);
  const toolsPane=useRef<HTMLElement|null>(null);
- const shownLeft=compact?mobileLeft:left,shownRight=compact?mobileRight:right;
- useEffect(()=>{if(toolsRevealKey&&compact&&shownRight)toolsPane.current?.scrollIntoView({block:"nearest",behavior:"auto"});},[toolsRevealKey,compact,shownRight]);
- return <div className="production-host"><div className="production-bench" data-left={shownLeft} data-right={shownRight}>
- <div className="production-viewbar"><button className={button} aria-label={'biblioteca '+name} aria-expanded={shownLeft} onClick={()=>compact?setMobileLeft(v=>!v):setLeft(v=>!v)}><PanelLeft size={15}/><span className="sr-only">{shownLeft?'recolher biblioteca':'abrir biblioteca'}</span></button><span className="production-work-label">mesa · {name}</span><button className={button} aria-label={'elementos '+name} aria-expanded={shownRight} onClick={()=>compact?setMobileRight(v=>!v):setRight(v=>!v)}><PanelRight size={15}/>{toolsLabel}</button></div>
- <aside aria-label={'acervo '+name} className="production-library" hidden={!shownLeft}>{applications}{library}<div ref={setLibraryHost}/></aside>
- <LibraryHost.Provider value={libraryHost}><ToolsHost.Provider value={host}><main aria-label={'trabalho '+name} className="production-work">{navigation}{children}</main></ToolsHost.Provider></LibraryHost.Provider>
- <aside ref={toolsPane} aria-label={'ferramentas '+name} className="production-tools" hidden={!shownRight}>{tools}<div ref={setHost} className="production-tool-content"/></aside>
+ const shownLeft=compact?mobilePane==='library':left,shownRight=compact?mobilePane==='tools':right;
+ return <div className="production-host" ref={benchRef}><div className="production-bench" data-compact={compact} data-pane={mobilePane} data-left={shownLeft} data-right={shownRight}>
+ {compact?<nav className="production-viewbar production-mobile-nav" aria-label={'painéis '+name}>
+ {([{id:'library',label:'acervo',Icon:PanelLeft},{id:'work',label:'mesa',Icon:Square},{id:'tools',label:toolsLabel,Icon:PanelRight}] as const).map(({id,label,Icon})=><button type="button" key={id} className={button} aria-label={label+' '+name} aria-pressed={mobilePane===id} aria-controls={paneId+'-'+id} onClick={()=>setMobilePane(id)}><Icon size={16}/><span>{label}</span></button>)}
+ </nav>:<div className="production-viewbar"><button className={button} aria-label={'biblioteca '+name} aria-expanded={shownLeft} onClick={()=>setLeft(v=>!v)}><PanelLeft size={15}/><span className="sr-only">{shownLeft?'recolher biblioteca':'abrir biblioteca'}</span></button><span className="production-work-label">mesa · {name}</span><button className={button} aria-label={'elementos '+name} aria-expanded={shownRight} onClick={()=>setRight(v=>!v)}><PanelRight size={15}/>{toolsLabel}</button></div>}
+ <aside id={paneId+'-library'} aria-label={'acervo '+name} className="production-library" hidden={!shownLeft}>{applications}{library}<div ref={setLibraryHost}/></aside>
+ <LibraryHost.Provider value={libraryHost}><ToolsHost.Provider value={host}><main id={paneId+'-work'} hidden={compact&&mobilePane!=='work'} aria-label={'trabalho '+name} className="production-work">{navigation}{children}</main></ToolsHost.Provider></LibraryHost.Provider>
+ <aside id={paneId+'-tools'} ref={toolsPane} aria-label={'ferramentas '+name} className="production-tools" hidden={!shownRight}>{tools}<div ref={setHost} className="production-tool-content"/></aside>
  </div></div>;
 }
 
