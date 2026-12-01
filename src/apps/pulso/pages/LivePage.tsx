@@ -1835,9 +1835,11 @@ function LivePageContent() {
   const receivePresenceArtifact=React.useCallback((item:MesaArtifact)=>setPresenceItems(items=>[...items.filter(i=>i.id!==item.id),item]),[]);
   React.useEffect(()=>{const update=(e:Event)=>{const d=(e as CustomEvent).detail;if(typeof d?.id!=='string')return;setContextualMesaIds(ids=>d.open?[...new Set([...ids,d.id])]:ids.filter(id=>id!==d.id));};window.addEventListener('pulso:contextual-mesa',update);return()=>window.removeEventListener('pulso:contextual-mesa',update);},[]);
   const [isMesaOpen, setIsMesaOpen] = useNavigationState(false);
-  const [isBrowserOpen, setIsBrowserOpen] = useNavigationState(false);
-  const [isBrowserCollapsed, setIsBrowserCollapsed] = useNavigationState(false);
-  const [isBrowserExpanded, setIsBrowserExpanded] = useNavigationState(false);
+  // The side browser changes the existing LIVE composition in place. Keep its
+  // original slide rather than hiding the shell through an Ambiente handoff.
+  const [isBrowserOpen, setIsBrowserOpen] = React.useState(false);
+  const [isBrowserCollapsed, setIsBrowserCollapsed] = React.useState(false);
+  const [isBrowserExpanded, setIsBrowserExpanded] = React.useState(false);
   const [browserRequestedUrl, setBrowserRequestedUrl] = React.useState<string | null>(null);
   // Split desktop: o chat principal mais até três painéis adicionais.
   // O contexto focado é sempre o destino do compositor único.
@@ -2311,7 +2313,7 @@ function LivePageContent() {
     };
     frame = window.requestAnimationFrame(trackAnchor);
     return () => window.cancelAnimationFrame(frame);
-  }, [liveExpanded, measureOrbHomeCenter, orbEntryPhase, windowWidth, windowHeight, presenceMode, hasSplitChats, isMesaOpen, isMesaCollapsed, contextualMesaIds, isAtelieActive, isEstudioActive]);
+  }, [liveExpanded, measureOrbHomeCenter, orbEntryPhase, windowWidth, windowHeight, presenceMode, hasSplitChats, isMesaOpen, isMesaCollapsed, contextualMesaIds, isBrowserOpen, isBrowserCollapsed, isBrowserExpanded, isAtelieActive, isEstudioActive]);
 
   // Rascunho não enviado por sessão — trocar de chat, ou até fechar e
   // reabrir a aba, não pode perder o que já foi digitado em outro chat.
@@ -8190,7 +8192,6 @@ ${data.transcription}`, {
             !orbInWorkspace && isMobileOrbObscured ? 'max-md:opacity-0 max-md:!pointer-events-none' : ''
           }`}
           style={{
-            transition:"opacity 520ms ease",
             width:mobileLiveOrb||mobileBenchCollapsed?44:orbInWorkspace?workspaceOrb.hitSize:undefined,height:mobileLiveOrb||mobileBenchCollapsed?44:orbInWorkspace?workspaceOrb.hitSize:undefined,
             borderRadius:orbInWorkspace?'50%':undefined,
             transform: mobileLiveOrb&&orbHasEntered?`translate3d(${orbHomeCenter.x-22}px, ${orbHomeCenter.y-22}px, 0)`:mobileBenchCollapsed?`translate3d(${windowWidth-64}px, ${windowHeight-60}px, 0)`:compactWorkspaceOrb?`translate3d(${windowWidth-48-workspaceOrb.hitSize/2}px, ${Math.max(120,windowHeight-composerDockHeight-48)-workspaceOrb.hitSize/2}px, 0)` : orbInWorkspace ? `translate3d(${cornerOrb.x-workspaceOrb.hitSize/2}px, ${cornerOrb.y-workspaceOrb.hitSize/2}px, 0) scale(1)` : `translate3d(${orbTarget.x - 128}px, ${orbTarget.y - 128}px, 0) scale(${orbOuterScale})`,
