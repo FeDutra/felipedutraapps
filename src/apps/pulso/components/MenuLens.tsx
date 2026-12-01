@@ -16,6 +16,8 @@ export function MenuLens({ label, onClose, children, align = 'start', className 
   }, []);
   if (typeof document === 'undefined') return null;
   return createPortal(<div ref={root} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1}
+    // Keep both properties through CSS optimization (which drops the standard alias).
+    style={{ backdropFilter: 'blur(24px)', WebkitBackdropFilter: 'blur(24px)' }}
     data-menu-lens="v1"
     className={`pulso-menu-lens fixed inset-0 z-[150] overflow-y-auto overscroll-contain px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col text-left outline-none ${align === 'end' ? 'items-end' : 'items-start'} ${className}`}
     onClick={e => { if (e.target === e.currentTarget) onClose(); }}

@@ -1604,7 +1604,6 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 /* Menus read the page directly, outside animated/filtered app ancestors.
    A pseudo-element inside an opacity animation cannot sample that backdrop. */
 .pulso-menu-lens {
-  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
   background:rgb(var(--pulso-surface-rgb,12 12 12) / .12);
   animation:pulso-menu-lens-in 340ms ease-out;
 }

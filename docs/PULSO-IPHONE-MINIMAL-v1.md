@@ -22,3 +22,5 @@ Reversão: baseline 4d07b639, Hosting 98c7837398df8fa7; ver ROLLBACK.md. A publi
 Feedback físico de Fe: sanduíche fora do LIVE, leitura ruim nos dois menus, placeholder grande e compositor baixo. O sanduíche agora pertence somente ao LIVE expandido. Ambos os menus usam MenuLens: portal no body, backdrop-filter diretamente na superfície, pigmento do tema a 12%, sem pseudo-lente dentro de animação/filtro ancestral. Escape, foco contido, retorno ao acionador e controles de fechar nomeados. Ações secundárias usam click, incluindo teclado e toque.
 
 No móvel, placeholder13px com campo16px para evitar zoom automático; respiro inferior24px + safe-area. Painéis/agentes e contexto preservados. Provas em /root/proofs/pulso-iphone-lens-20261201; emulação autenticada não é homologação de Safari/iPhone físico. Somente web, sem mudança nos aplicativos dos Macs.
+
+O artefato otimizado também removia a propriedade padrão backdrop-filter quando pareada com o prefixo WebKit. MenuLens preserva ambas no estilo do elemento; prova no artefato final, não apenas no servidor de desenvolvimento.
