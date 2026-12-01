@@ -980,3 +980,7 @@ Baseline: 3fee342551bbd7d74a4c2a78b7ded07eb675f00d, publicada e preservada. Reve
 Baseline 698d5728. Reverter somente MessageRenderer.tsx e regras pulso-chat-markdown de globals.css; publicar Hosting anterior se necessário. Não alterar conversas. Apps nativos permanecem no artefato 698d5728 nesta revisão móvel.
 
 Core convergência v1 é decisão/documentação: não troca runtime. Reverter a documentação não reativa serviços; nenhum corte de execução realizado nesta rodada.
+
+
+## Candidata 0.1.5 · 01/12/2026
+Baseline web 58efeaef e desktop 698d5728. Antes de instalação, preservar o bundle atual fora de /Applications com assinatura e hash. Voltar por troca atômica do bundle, sem remover Application Support, preferências, keychains ou bancos. Nenhuma migração de dados neste corte. Preparação da fonte é reversível por git revert do commit desta candidata.

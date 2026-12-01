@@ -8010,7 +8010,7 @@ ${data.transcription}`, {
             const runtimeStatus = activeSession?.runtimeStatus || 'ready';
             const errorMessage = activeSession?.errorMessage || '';
             
-            let placeholderText = "mensagem";
+            let placeholderText = "";
             let isBlocked = false;
 
             if (runtimeStatus === 'bootstrapping') {
@@ -8083,6 +8083,7 @@ ${data.transcription}`, {
                   }
                 }}
                 placeholder={placeholderText}
+                aria-label="mensagem"
                 disabled={isBlocked || voiceState === 'transcribing'}
                 rows={1}
                 lang="pt-BR"
