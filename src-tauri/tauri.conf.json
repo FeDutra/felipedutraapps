@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "PULSO",
-  "version": "0.1.1",
+  "version": "0.1.4",
   "identifier": "com.felipedutraapps.pulso",
   "build": {
     "frontendDist": "../out",
@@ -26,8 +26,12 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "externalBin": ["bin/kokoro_runner"],
-    "resources": ["resources/*"],
+    "externalBin": [
+      "bin/kokoro_runner"
+    ],
+    "resources": [
+      "resources/*"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

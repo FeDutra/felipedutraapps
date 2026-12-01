@@ -1,2 +1,3 @@
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {authService} from '../../../shared/services/authService';
 export async function tramaApi(contextId:string,mode:'demo'|'work',input:Record<string,unknown>){const user=await authService.ensurePulsoAuthReady();const token=await user.getIdToken();const r=await fetch('/api/pulso/trama',{method:'POST',headers:{'content-type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({...input,contextId,mode})});const v=await r.json();if(!r.ok)throw Object.assign(Error(v.error||'TRAMA indisponível'),{status:r.status});return v;}

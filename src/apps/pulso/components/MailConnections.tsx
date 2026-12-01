@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import React,{useEffect,useRef,useState} from 'react';
 import {authService} from '@/shared/services/authService';
 type Account={email:string;label:string;provider:'google'|'imap';context:'pessoal'|'institucional'|'suporte'|'financeiro';purpose:string};

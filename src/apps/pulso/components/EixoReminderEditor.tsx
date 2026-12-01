@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import React,{useState,useEffect} from 'react';
 import {doc,onSnapshot,setDoc,arrayUnion,arrayRemove} from 'firebase/firestore';
 import {db} from '@/shared/lib/firebase/client';

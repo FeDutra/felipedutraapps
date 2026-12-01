@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {authService} from '@/shared/services/authService';
 import {ProductionBench} from '../ProductionBench';

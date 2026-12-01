@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import './EixoControlBench.css';
 import {DragElements,DragElement,DropElements} from './DragElements';
 import {ContextGlass} from './ContextGlass';

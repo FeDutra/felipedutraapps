@@ -1,3 +1,4 @@
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {doc,getDocFromServer,runTransaction,serverTimestamp} from 'firebase/firestore';
 import {db} from '@/shared/lib/firebase/client';
 import {authService} from '@/shared/services/authService';

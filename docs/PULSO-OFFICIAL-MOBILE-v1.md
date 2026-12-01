@@ -21,3 +21,13 @@ Preparação local. Nada publicado ou instalado nesta rodada até os recibos exp
 14 verificações autenticadas no laboratório: EIXO, TRAMA, VETOR, VÍNCULO, FORMA, RITMO, ECO e VERBO;320/430/740px sem vazamento horizontal; desktop com três painéis; zero exceções de página. Acompanhamento inicia recolhido no celular; pode expandir sem sair da bancada. Componentes passam no lint; TypeScript mantém49diagnósticos preexistentes, nenhum nos componentes alterados. Preservação do DOM foi provada; teste físico do teclado, Safari, gesto acústico e áudio no iPhone não foram feitos.
 
 Esse recibo não fecha promoção: runtime público, credencial e artefato nativo continuam pendentes.
+
+## Retomada autorizada
+Fe autorizou a correção de credenciais e a continuidade integral da promoção, incluindo operação visual se necessária.16funções migradas paraSecretManager com arquivos de fonte idênticos porMD5 das gerações deGCS, todasACTIVE. Não houve troca de provider ou rotação indiscriminada de chave compartilhada; foi alterado o armazenamento/vínculo protegido.
+
+Runtime estável em serviço próprio, autenticaçãoFirebase por titular, CORS restrito aweboficial/Tauri; mesmo estado dos motores da candidata, sem cópias. Prévia deHTML é lida com sessão e renderizada isolada; mídiaStudio mantémgrant de leitura escopado.11provas locais e11no endpointHTTPS passaram;28fontesStudio, isolamento,revOpenDesign eEIXO reais.
+
+Release nativa0.1.4:Intel paraiMac,ARM64paraAir;sidecarKokoroIntel permanece noAir viaRosetta comprovado. Não exportar identidade privada: assinar os artefatos no iMac e transportar apenas bundles assinados.
+
+### Credencial cliente legada
+A variável NEXT_PUBLIC_GROQ_API_KEY foi removida do cliente. A credencial pública antiga respondeu 401 invalid_api_key; a credencial operacional existente no arquivo protegido do transcritor respondeu 200 e passou a abastecer apenas o Secret Manager/servidor. Não houve emissão de chave nova. Clientes sem chave continuam pelo encaminhamento canônico à Lótus.

@@ -1,3 +1,4 @@
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {authService} from '../../../shared/services/authService';
 export type WebProject={id:string;name:string;type:string};
 export type WebDocument=WebProject&{version:string;previewBase?:string;files:Record<string,string>};

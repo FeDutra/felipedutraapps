@@ -1,4 +1,5 @@
 'use client';
+import {useManagedPreview} from './useManagedPreview';
 import React,{useEffect,useRef,useState} from 'react';
 import {MiniappFolderGrid} from './MiniappFolderGrid';
 import {sandboxedPage} from '../lib/miniappReview';
@@ -12,10 +13,11 @@ export const FORMA_FOLDERS:FormaFolder[]=[
 ];
 export const formaAction='bg-transparent border-none p-0 text-xs font-light tracking-wider text-white/70 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/60 focus-visible:outline-offset-4';
 export function FormaThumbnail({url,html,title}:{url?:string;html?:string;title:string}){
+ const preview=useManagedPreview(html?undefined:url);
  const frame=useRef<HTMLDivElement>(null);const [scale,setScale]=useState(0.15);
  useEffect(()=>{const el=frame.current;if(!el)return;const observer=new ResizeObserver(([entry])=>setScale(entry.contentRect.width/1280));observer.observe(el);return ()=>observer.disconnect();},[]);
  return <div ref={frame} className="relative aspect-video overflow-hidden bg-white/[0.025] border border-white/[0.07]" aria-hidden="true">
-  <iframe title={title+' · miniatura'} tabIndex={-1} loading="lazy" sandbox="" referrerPolicy="no-referrer" src={url} srcDoc={html?sandboxedPage(html):undefined} style={{width:1280,height:720,transform:`scale(${scale})`,transformOrigin:'top left',pointerEvents:'none',border:0}} />
+  <iframe title={title+' · miniatura'} tabIndex={-1} loading="lazy" sandbox="" referrerPolicy="no-referrer" src={preview?.url||undefined} srcDoc={html?sandboxedPage(html):undefined} style={{width:1280,height:720,transform:`scale(${scale})`,transformOrigin:'top left',pointerEvents:'none',border:0}} />
  </div>;
 }
 export function FormaTabs({mode,onChange}:{mode:FormaMode;onChange:(mode:FormaMode)=>void}){

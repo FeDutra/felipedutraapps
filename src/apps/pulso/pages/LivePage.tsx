@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import LastroWorkspace from '../components/finance/LastroWorkspace';
 import {presenceResult, type PresenceDestination} from '../lib/presenceResult';
 import {PresenceCanvas} from '../components/PresenceCanvas';
@@ -5324,11 +5326,9 @@ function LivePageContent() {
       // pulsoTranscribe/Gemini, inclusive no Tauri. O STT local pertence
       // somente à Presença e não pode ser exigido para enviar um áudio comum.
       const endpointUrl = tauri
-        ? 'https://felipedutraapps.web.app/api/pulso/transcribe'
+        ? '/api/pulso/transcribe'
         : '/api/pulso/transcribe';
-      const requestFetch: typeof fetch = tauri
-        ? (await import('@tauri-apps/plugin-http')).fetch
-        : fetch;
+      const requestFetch: typeof fetch = fetch;
 
       const transcriptionAbort = new AbortController();
       const transcriptionTimeout = window.setTimeout(() => transcriptionAbort.abort(), 3 * 60 * 1000);

@@ -1,0 +1,42 @@
+// Official runtime: same handlers/data as the private candidate, no dev server or static-file escape.
+const http=require('node:http');
+const {initializeApp,getApps}=require('firebase-admin/app');
+const {getAuth}=require('firebase-admin/auth');
+const OWNER='felipemachadodutra@gmail.com';
+const ALLOWED=new Set(['https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','tauri://localhost','https://tauri.localhost','http://tauri.localhost']);
+const revision=process.env.PULSO_BUILD_REVISION||require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'.preview-private');
+const handlers=[
+ require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
+ require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),
+ require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi(),require('./crm-api.cjs').createCrmApi(),
+ require('./mail-connections-api.cjs').createMailConnectionsApi(),require('./vinculo-mail-api.cjs').createVinculoMailApi(),
+ require('./autoresponder-api.cjs').createAutoresponderApi(),require('./correspondencias-api.cjs').createCorrespondenciasApi(),
+ require('./trama-api.cjs').createTramaApi({stateDir:require('node:path').join(state,'trama-v2')}),
+ require('./ritmo-test-source.cjs').handle,require('./forma-test-source.cjs').handle,
+ require('./studio-native-api.cjs').createStudioNativeApi({stateDir:require('node:path').join(state,'native')}),
+ require('./forma-web-api.cjs').createFormaWebApi({stateDir:require('node:path').join(state,'web')}),
+ require('./forma-api.cjs').createFormaApi(),require('./opendesign-preview.cjs').createOpenDesignPreview(),
+];
+const app=getApps().find(a=>a.name==='official-runtime')||initializeApp({projectId:'felipedutraapps'},'official-runtime');
+const server=http.createServer(async(req,res)=>{
+ const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));};
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Vary','Origin');
+ const origin=req.headers.origin;
+ if(origin&&!ALLOWED.has(origin))return send(403,{error:'origin_not_allowed'});
+ if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Range');res.setHeader('Access-Control-Allow-Methods','GET,HEAD,POST,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Content-Length,X-Pulso-Version');}
+ if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
+ let path;try{path=decodeURIComponent(new URL(req.url,'http://runtime').pathname).replace(/\/+/g,'/');}catch{return send(400,{error:'invalid_path'});}
+ if(path==='/health')return send(200,{ok:true,revision,mode:'production',authenticatedData:true});
+ if(!path.startsWith('/api/'))return send(404,{error:'not_found'});
+ // Studio file grants are narrow, short-lived, and checked by that handler itself.
+ const studioFile=path.startsWith('/api/miniapps/studio-library/files/');
+ if(!studioFile){
+  const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)return send(401,{error:'session_required'});
+  try{const user=await getAuth(app).verifyIdToken(token,true);if(user.email!==OWNER||!user.email_verified)return send(403,{error:'owner_required'});}catch{return send(401,{error:'invalid_session'});}
+ }
+ try{for(const handle of handlers)if(await handle(req,res,path))return;send(404,{error:'route_not_found'});}catch{if(!res.headersSent)send(503,{error:'runtime_unavailable'});else res.destroy();}
+});
+server.requestTimeout=300000;server.headersTimeout=30000;
+server.listen(Number(process.env.PORT||3162),'127.0.0.1',()=>console.log('PULSO official runtime ready '+revision));
+process.on('SIGTERM',()=>server.close(()=>process.exit(0)));

@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import React,{useEffect,useRef,useState} from 'react';
 import {Inbox,Send,FileText,Star,Tag,Search,RefreshCw,PenLine,Paperclip,Mail as MailIcon} from 'lucide-react';
 import {authService} from '@/shared/services/authService';

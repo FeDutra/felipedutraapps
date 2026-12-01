@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import {createPortal} from 'react-dom';
 import React,{useEffect,useState} from 'react';
 import {authService} from '@/shared/services/authService';

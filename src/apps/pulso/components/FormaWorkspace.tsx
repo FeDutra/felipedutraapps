@@ -1,4 +1,6 @@
 'use client';
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+
 import {StudioSourceLibrary} from './StudioSourceLibrary';
 import {type StudioSource} from '../services/studioLibrary';
 import React,{useEffect,useRef,useState} from 'react';

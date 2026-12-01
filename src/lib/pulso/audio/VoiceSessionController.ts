@@ -1,3 +1,4 @@
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import type { ConversationSnapshot } from '../presence/PresenceConversationLane';
 import { TTSAdapter } from '../TTSAdapter';
 import {

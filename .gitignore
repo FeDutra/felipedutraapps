@@ -58,3 +58,7 @@ src-tauri/sidecar/build/
 src-tauri/sidecar/dist/
 
 src-tauri/whatsapp-service/wwebjs_auth/
+
+# Generated release identity; never a different source branch.
+/public/pulso-release.json
+/src-tauri/resources/pulso-release.json

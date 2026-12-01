@@ -1,4 +1,5 @@
 "use client";
+import {useManagedPreview} from './useManagedPreview';
 import React, { useState, useEffect } from 'react';
 import { previewUrl, sandboxedPage, requestRevision, type Preview, type Scope, type RevisionRequest, type MiniappEngine } from '../lib/miniappReview';
 export interface MiniappReviewProps {
@@ -25,12 +26,14 @@ export function MiniappReview({ scope, pages, onRequestRevision, engine, onRefre
   useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(drafts));}catch{queueMicrotask(()=>setStatus('Rascunho disponível apenas enquanto esta revisão estiver aberta.'));}},[drafts,storageKey]);
   const visible = pages.filter(p => p.workspaceId === scope.workspaceId && p.projectId === scope.projectId);
   const page = visible.find(p => p.pageId === selected) ?? visible[0];
+  let managedUrl:string|undefined;try{managedUrl=page?.html===undefined&&page?previewUrl(page.url):undefined;}catch{}
+  const managed=useManagedPreview(managedUrl);
   if (!page) return <p>Nenhuma prévia disponível neste projeto.</p>;
   const draftKey = `${page.workspaceId}:${page.projectId}:${page.artifactId}:${page.version}:${page.pageId}`;
   const instruction = drafts[draftKey]?.text ?? '';
   const setInstruction = (value: string) => setDrafts(previous => ({...previous, [draftKey]: {text:value,id:crypto.randomUUID()}}));
   let url: string;
-  try { url = page.html !== undefined ? '' : previewUrl(page.url); } catch { return <p role="alert">Prévia ainda não integrada. Nenhum link externo foi aberto.</p>; }
+  try { if(page.html===undefined)previewUrl(page.url);url=managed?.url||''; } catch { return <p role="alert">Prévia ainda não integrada. Nenhum link externo foi aberto.</p>; }
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!page || !onRequestRevision || pending) return;
@@ -50,6 +53,7 @@ export function MiniappReview({ scope, pages, onRequestRevision, engine, onRefre
     {engine && <small>Open Design · VPS</small>}
     {onRefresh && <button onClick={onRefresh} disabled={pending || Object.values(drafts).some(value=>value.text.trim())} title="Envie seu pedido antes de atualizar a versão">Atualizar versão</button>}
     <small title={page.version}>Versão {page.version.length > 16 ? page.version.slice(0,12) : page.version}</small>
+    {managed?.error?<p role="alert">não foi possível abrir esta prévia · tente atualizar</p>:null}
     {page.kind === 'video' ? <video key={url} controls src={url} className="min-h-0 flex-1" /> : page.kind === 'image' ? <img src={url} alt={page.pageId} className="min-h-0 flex-1 object-contain" /> : <iframe key={`${page.pageId}:${page.version}`} title={page.pageId} src={page.html !== undefined ? undefined : url} srcDoc={page.html !== undefined ? sandboxedPage(page.html) : undefined} sandbox="" referrerPolicy="no-referrer" className="w-full flex-1 min-h-64 border-0" />}
     {readOnly ? <p className="text-xs text-white/50">{notice||'somente consulta · a folha de estilos pode ser a atual.'}</p> : sharedComposer ? <button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('pulso:compose-piece',{detail:{app:'forma',projectId:page.projectId,name:page.projectId,revision:page.version,pageId:page.pageId}}))} className="text-left text-xs text-white/65 py-3">[ ajustar {page.pageId} no composer · texto, áudio e anexos ↗ ]</button> : <form onSubmit={submit} className="flex flex-col gap-3 rounded-xl border border-white/[0.09] bg-white/[0.025] backdrop-blur-xl p-4">
       <label htmlFor="miniapp-instruction">Ajuste nesta peça: {page.pageId} · revisão {page.version.slice(0,8)}</label>

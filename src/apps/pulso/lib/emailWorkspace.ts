@@ -1,3 +1,4 @@
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {authService} from '@/shared/services/authService';
 import type {PartialBlock} from '@blocknote/core';
 export type EmailNode={id:string;kind:'email'|'wait'|'condition';name:string;emailId?:number;minutes?:number;field?:string;operator?:string;value?:string;next?:string|null;yes?:string|null;no?:string|null};

@@ -1,3 +1,4 @@
+import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {RITMO_ENGINE,MAX_MEDIA_BYTES,MAX_PROJECT_BYTES,blobHash,type RitmoScope} from '../lib/ritmo';
 import {listRitmoProjects,ensureRitmoPilotProject,checkRitmoCapacity} from './ritmoStore';
 const SEED='ace00002-0000-4000-8000-000000000001';

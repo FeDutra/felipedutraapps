@@ -1,3 +1,4 @@
+import {workbenchFetch as fetch} from '../services/workbenchTransport';
 import {navigationIsCommitting} from '../lib/navigationMotion';
 import { parseRitmoPreview } from '../lib/ritmo';
 import { RitmoPreview } from './RitmoPreview';
