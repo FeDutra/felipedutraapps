@@ -110,3 +110,7 @@ Navegador Chromium isolado autenticado no Live real: instância demo criada pela
 Demo única: 268704e6-3fb8-4504-bdba-39f4f0bcb981, contexto pulso_business, referência demo-campanhas. Reutilizada nas tentativas; ao final, textos técnicos do ensaio normalizados pela rota campaign-client na mesma fonte. Sem apagar registros. UI usa revisão otimista para recusar eventual edição antiga.
 
 CLI de operação: `node scripts/campaign-client.cjs`, JSON em stdin, mesmas ações e contexto da API; resolve a identidade Fe pela credencial de serviço já existente, sem imprimir segredo. Canária leu a mesma demo criada na UI e salvou apenas sua apresentação fictícia. A sessão de voz recebe metadados da campanha selecionada e deixa de herdar a seleção de tarefa quando CAMPANHAS está ativa.
+
+### Transporte da candidata privada
+
+A primeira conferência pela origem srv encontrou HTML de autenticação no lugar de JSON: workbenchTransport usava credentials:omit até nas chamadas de mesma origem. Correção compartilhada: credentials:same-origin preserva o cookie do portal somente na mesma origem; token Firebase continua obrigatório; cookies não acompanham chamadas cross-origin. Duas provas de contrato adicionais passaram (total 16). O site oficial não recebeu essa alteração. A conferência visual da rota srv é registrada separadamente em srv-result.json quando concluída.
