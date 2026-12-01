@@ -4,12 +4,13 @@ export const DOCK_BENCHES = {
  forma:{agent:'designer',status:'ready'}, verbo:{agent:'comunicacao',status:'ready'},
  ritmo:{agent:'audiovisual',status:'ready'}, eco:{agent:'ressonancia',status:'ready'},
  forja:{agent:'forja',status:'planned'}, lastro:{agent:'financeiro',status:'planned'},
+ prumo:{agent:'administrativo',status:'planned'},
  vinculo:{agent:'experiencia-cliente',status:'ready'}, vetor:{agent:'trafego',status:'ready'},
 } as const;
 export type DockBenchId=keyof typeof DOCK_BENCHES;
 // Views, never ownership partitions. Future environments inherit EIXO and the common shell.
 const memberships:Partial<Record<AmbienteView,readonly DockBenchId[]>>={
- business:['eixo','trama','vetor','vinculo','lastro'],
+ business:['eixo','trama','vetor','vinculo','lastro','prumo'],
  studio:['ritmo','eco','verbo','forma','forja','eixo'],
  self:['eixo','vinculo','lastro','verbo'], home:['eixo','vinculo','lastro'],
  out:['eixo','vinculo','verbo'], principal:['eixo','trama','verbo','forma','lastro'],

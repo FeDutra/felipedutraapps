@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "bindings": [
+    {
+      "id": "self-pilot",
+      "ownerId": "synthetic-owner",
+      "entityId": "synthetic-person",
+      "scope": "self",
+      "provider": "sure",
+      "allowedUids": ["replace-with-authorized-uid"],
+      "baseUrl": "http://127.0.0.1:18911",
+      "credentialFile": "/private/sure-read-only.json"
+    },
+    {
+      "id": "business-pilot",
+      "ownerId": "synthetic-owner",
+      "entityId": "synthetic-company",
+      "scope": "business",
+      "provider": "erpnext",
+      "company": "REPLACE WITH EXACT AUTHORIZED COMPANY",
+      "allowedUids": ["replace-with-authorized-uid"],
+      "baseUrl": "http://127.0.0.1:18910",
+      "credentialFile": "/private/erpnext-read-only.json"
+    }
+  ]
+}
