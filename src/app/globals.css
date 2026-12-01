@@ -1516,3 +1516,71 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 .verbo-bench[data-compact="true"] :is(input,textarea,select) { font-size:16px; }
 .verbo-bench[data-compact="true"] .verbo-writing-column { padding-inline:16px; }
 @media(prefers-reduced-motion:reduce) { .verbo-bench[data-compact="true"] > :is(.verbo-library,.verbo-paper,.verbo-tools) { animation:none; } }
+
+/* iPhone: one navigation row, progressive disclosure, no floating hitbox over menus. */
+.bench-mobile-select,.pulso-mobile-conversation-toggle {display:none;}
+.eixo-summary>button {display:none;}
+.eixo-summary[data-expanded="false"]>div {display:grid;}
+.production-mobile-current {flex:1;min-width:0;display:flex;justify-content:center;}
+.production-mobile-current .bench-top-menu {display:none;}
+.production-mobile-current .bench-mobile-select {display:block;max-width:100%;min-height:44px;background:transparent;color:inherit;border:0;font-size:12px!important;text-align:center;text-align-last:center;}
+.production-mobile-nav>button {flex:0 0 44px;min-width:44px;}
+.production-mobile-nav>button[aria-label^="mesa"] {flex:1;}
+@media(max-width:767px){
+ [data-pulso-navigation-root] {padding-top:max(8px,env(safe-area-inset-top));}
+ .pulso-main-header {flex-wrap:nowrap;gap:0;height:48px;}
+ .pulso-main-header>div {gap:0;min-width:0;}
+ .pulso-main-header button {min-height:44px;min-width:44px;}
+ .pulso-main-header [data-mobile-secondary] {display:none;}
+ .pulso-main-header button[aria-label^="ver agentes"] {font-size:11px;padding:0 8px;letter-spacing:.08em;}
+ .pulso-mobile-orb-anchor {width:44px;height:44px;flex:none;}
+ .pulso-main-header button[aria-label="conversas e áreas"] {margin:0;transform:none;}
+ .pulso-more-menu button,.pulso-more-menu summary {min-height:44px;display:flex;align-items:center;}
+ .pulso-more-menu {font-size:13px;}
+ .pulso-live-layer {padding-top:calc(64px + env(safe-area-inset-top));padding-inline:12px;}
+ .pulso-live-layer main {padding-bottom:100px!important;}
+ .pulso-live-chat-size {width:100%!important;margin:0!important;min-height:0;}
+ .pulso-studio-surface {top:calc(60px + env(safe-area-inset-top))!important;}
+ .miniapp-header {padding:0 16px;align-items:center;min-height:52px;}
+ .miniapp-header h2 {font-size:17px;letter-spacing:.1em;}
+ .miniapp-header p:first-child {display:none;}
+ .miniapp-header [aria-label^="ampliar"],.miniapp-header [aria-label^="recolher"] {display:none;}
+ .miniapp-header>div:last-child {gap:8px;}
+ .production-mobile-nav {border:0;padding:0 16px;min-height:44px;}
+ .production-bench[data-compact="true"] .production-work>div {padding:16px;}
+ .bench-top-menu {display:none;}
+ .bench-mobile-select {display:block;min-height:44px;max-width:100%;background:transparent;border:0;color:inherit;}
+ .production-bench[data-compact="true"] .bench-top-menu {display:none;}
+ .pulso-mobile-conversation-toggle {display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-size:12px;border:0;background:none;color:inherit;opacity:.7;}
+ .pulso-composer-shell {gap:4px;padding-bottom:max(12px,env(safe-area-inset-bottom));}
+ .pulso-composer-shell[data-mobile-collapsed="true"] {padding-right:80px;}
+ .pulso-composer-shell[data-mobile-collapsed="true"]>:not(.pulso-mobile-conversation-toggle):not(.pulso-activity):not([role="status"]) {display:none;}
+ .pulso-composer-shell[data-mobile-collapsed="true"]::before {inset:-12px -16px;}
+ .eixo-summary>button {display:block;font-size:12px;opacity:.65;padding:12px 0;cursor:pointer;}
+ .eixo-summary[data-expanded="false"]>div {display:none;}
+ .eixo-work-heading {margin-bottom:12px;}
+ .eixo-work-heading h2 {font-size:16px;}
+ .eixo-work-heading p {margin-top:6px;}
+ .eixo-summary>div {gap:16px;margin:12px 0 20px;}
+ .eixo-summary>div p {font-size:12px;}
+}
+
+@media(max-width:767px){
+ .pulso-main-header {pointer-events:none;}
+ .pulso-main-header button {pointer-events:auto;}
+ .pulso-mobile-orb-anchor {pointer-events:none;}
+ .pulso-composer-shell textarea {font-size:16px;}
+ .pulso-composer-shell button[title="Anexar arquivos"],.pulso-composer-shell button[title="Gravar Reunião"] {min-height:44px;min-width:36px;}
+}
+
+.pulso-composer-tools,.pulso-composer-tools-body {display:contents;}
+.pulso-composer-tools>button {display:none;}
+.pulso-composer-tools[data-open="false"]>.pulso-composer-tools-body {display:contents;}
+@media(max-width:767px){
+ .pulso-composer-tools {display:block;position:relative;}
+ .pulso-composer-tools>button {display:flex;align-items:center;justify-content:center;width:36px;min-height:44px;cursor:pointer;list-style:none;font-size:16px;}
+ .pulso-composer-tools>button::-webkit-details-marker {display:none;}
+ .pulso-composer-tools[data-open="false"]>.pulso-composer-tools-body {display:none;}
+ .pulso-composer-tools[data-open="true"]>.pulso-composer-tools-body {display:flex;position:absolute;bottom:52px;left:-40px;flex-wrap:wrap;align-items:center;gap:16px;padding:16px;width:260px;background:rgb(var(--pulso-ink-rgb) / .04);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);}
+ .pulso-composer-tools-body button {min-height:44px;min-width:44px;}
+}

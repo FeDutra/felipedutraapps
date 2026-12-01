@@ -966,3 +966,6 @@ Baseline: `c46012ea` (`origin/main`).
 - Rollback procedure: use `firebase hosting:rollback` for site
   `felipedutraapps`, or rebuild/deploy the commit above if a source rollback is
   required. This release does not modify Firestore documents or Functions.
+
+## iPhone minimal · 01/12/2026
+Baseline source 4d07b639; Hosting 98c7837398df8fa7. Work is isolated in fix/iphone-minimal-20261201. Revert this cut’s commits and rebuild web, or clone that Hosting version back to live using the official Firebase CLI. No native bundle, data, credential or runtime changes.
