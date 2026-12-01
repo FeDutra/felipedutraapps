@@ -7949,7 +7949,7 @@ ${data.transcription}`, {
                     <span className="text-[9px] font-light tracking-[0.24em] text-[#fbf9f5]/35 uppercase">anexar</span>
                     <button
                       onClick={() => setIsAttachmentMenuOpen(false)} aria-label="fechar anexos"
-                      className="text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none flex items-center justify-center"
+                      className="text-[#fbf9f5]/65 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none flex items-center justify-center"
                     >
                       <X size={14} strokeWidth={1.5} />
                     </button>
@@ -7957,21 +7957,21 @@ ${data.transcription}`, {
                   <div className="flex flex-col gap-6">
                     <button
                       onClick={() => { fileInputRef.current?.setAttribute('accept', '*'); fileInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
-                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
+                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[12px] tracking-[0.12em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/80 hover:text-white"
                     >
                       <FileText size={12} strokeWidth={1.5} />
                       <span>arquivos</span>
                     </button>
                     <button
                       onClick={() => { cameraInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
-                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
+                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[12px] tracking-[0.12em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/80 hover:text-white"
                     >
                       <Camera size={12} strokeWidth={1.5} />
                       <span>câmera</span>
                     </button>
                     <button
                       onClick={() => { fileInputRef.current?.setAttribute('accept', 'audio/*'); fileInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
-                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
+                      className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[12px] tracking-[0.12em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/80 hover:text-white"
                     >
                       <Volume2 size={12} strokeWidth={1.5} />
                       <span>áudio</span>

@@ -37,3 +37,9 @@ Acervo Studio já publicado:28fontes, sendo FORMA20(8estáticas/12WEB), VERBO4, 
 - Editor indisponível ou edição pendente não bloqueia instrução nova: ela segue no chat canônico com contexto da bancada. O pedido de edição anterior continua preservado e não é reenviado.
 - Pedidos com confirmação de envio interrompida são consultados pelo mesmo ID; conclusão sem operação é recuperada mesmo com editor carregando. Aplicações mantêm verificação de alvo/revisão/hash e proteção contra repetição.
 - Avisos transitórios têm fechamento explícito, expiração e limpeza ao mudar o contexto; erro não usa ícone de sucesso.
+
+### Provas da revisão
+- 21 entradas de bancada nos cinco Ambientes, sem vazamento horizontal nem erro de página; FORJA/LASTRO continuam identificadas como preparação, não como integração nova.
+- Seis atalhos do VÍNCULO: 232 px em duas colunas a 320 px; 136 px em três colunas a 390/430 px. Cartões individuais de 64–72 px, alvos de toque preservados.
+- Oito testes de recuperação/concorrência do assistente: fallback sem admissão duplicada, consulta de pedido preparado, resposta com editor indisponível, resultado único, conflito por revisão/hash e aplicação interrompida preservada.
+- TypeScript conserva os 49 erros preexistentes (sem nova categoria; apenas ordem de união no diagnóstico). Build webpack limpo concluído. Não equivale a teste físico de iPhone.
