@@ -1,5 +1,7 @@
+const engineHandler=require('./finance-engines/http.cjs').createEngineHandler();
 // Read-only adapter. The existing function verifies identity/revocation and owns the projection.
 async function handle(req,res,pathname){
+ if(await engineHandler(req,res,pathname))return true;
  if(pathname!=='/api/pulso/lastro/snapshot')return false;
  const send=(status,data)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));};
  if(req.method!=='POST'){send(405,{error:'method_not_allowed'});return true;}
