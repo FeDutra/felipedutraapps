@@ -1597,3 +1597,6 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .verbo-writing-column [role="toolbar"]>button {flex:0 0 44px;min-height:44px;}
  .verbo-bench .production-mobile-nav>button:not([aria-label^="mesa"]) span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
 }
+@media(max-width:767px){
+ [data-mobile-composer-collapsed="true"] [data-presence-exit="compact"] {left:auto!important;right:16px;top:auto!important;bottom:70px;width:44px;height:44px;}
+}
