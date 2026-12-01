@@ -4,7 +4,7 @@
 
 ## Identidade
 
-ID técnico `administrativo`, nome de trabalho **PRUMO**, glifo **⊥**, descrição curta **administração**. Nome e glifo são provisórios; a escolha final continua com Fe. O glifo coincide com `IDENTITY.md` e `agent-manifest.json` do workspace administrativo. O dock não recebe rótulo verboso sobre essa decisão provisória.
+ID técnico `administrativo`, nome de trabalho **PRUMO**, glifo **⋈**, descrição curta **administração**. Nome e glifo são provisórios; a escolha final continua com Fe. O glifo coincide com `IDENTITY.md` e `agent-manifest.json` do workspace administrativo. O dock não recebe rótulo verboso sobre essa decisão provisória.
 
 O registro central em `src/apps/pulso/lib/assistantIdentity.ts` resolve a identidade por `agentId`, metadados de resultado e sessão `agent:administrativo:…`. LASTRO, EIXO e o fallback Lótus permanecem iguais.
 
@@ -32,3 +32,6 @@ Limites: não houve clique em navegador autenticado, captura de imagem, teste f�
 Remover somente a entrada `administrativo` do registro central, a especificação `prumo` em `DOCK_BENCHES` e o item `prumo` da lista BUSINESS. Comparar com o baseline `be3a3106`, preservando alterações posteriores e qualquer trabalho financeiro do mesmo checkout. Não restaurar arquivos inteiros sem reconciliar mudanças concorrentes.
 
 O workspace administrativo, o runtime e a documentação de mandato têm reversão própria; retirar a entrada do dock não apaga agente, sessão, memória ou fonte de dados.
+
+## Correção de identidade · 01/12/2026
+Fe aprovou PRUMO e rejeitou o glifo perpendicular pela conotação sexual percebida. Retirado do registro ativo. Nova proposta ⋈, provisória; nome aprovado. Candidata srv volta a ser o local de trabalho antes de novos builds.

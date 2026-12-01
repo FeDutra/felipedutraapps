@@ -16,7 +16,7 @@ export const AGENT_IDENTITIES: Record<string, AssistantIdentity> = {
   'experiencia-cliente': { agentId: 'experiencia-cliente', name: 'VÍNCULO', glyph: '∞', description: 'relações' },
   trafego: { agentId: 'trafego', name: 'VETOR', glyph: '↗', description: 'tráfego pago' },
   financeiro: { agentId: 'financeiro', name: 'LASTRO', glyph: '▪', description: 'finanças' },
-  administrativo: { agentId: 'administrativo', name: 'PRUMO', glyph: '⊥', description: 'administração' },
+  administrativo: { agentId: 'administrativo', name: 'PRUMO', glyph: '⋈', description: 'administração' },
   'social-media': { agentId: 'social-media', name: 'TRAMA', glyph: '⧉', description: 'social media' },
 };
 
