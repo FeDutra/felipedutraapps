@@ -67,7 +67,7 @@ export function ExecutionTargetSelector({ devices, value, localOrigin, onChange 
       </button>
 
       {open && (
-        <div className="absolute bottom-[calc(100%+.58rem)] left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/[.06] bg-[#0c0c0c]/32 px-1.5 py-1 shadow-[0_10px_28px_rgba(0,0,0,.24)] backdrop-blur-xl">
+        <div style={{backdropFilter:"blur(24px)",WebkitBackdropFilter:"blur(24px)"}} className="absolute bottom-[calc(100%+.58rem)] left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/[.06] bg-[#0c0c0c]/32 px-1.5 py-1 shadow-[0_10px_28px_rgba(0,0,0,.24)] backdrop-blur-xl">
           <button
             type="button"
             onClick={() => { onChange('auto'); setOpen(false); }}

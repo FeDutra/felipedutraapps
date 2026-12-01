@@ -972,3 +972,6 @@ Baseline source 4d07b639; Hosting 98c7837398df8fa7. Work is isolated in fix/ipho
 
 ## iPhone · lentes de menu · 01/12/2026
 Baseline web: 6baec3a865e522990463b7b613ffc1fe7b3b853b, preservada em origin/main antes deste corte. Para reverter somente este reparo, reverter o commit de menus/compositor e recompilar/publicar Hosting com manifesto da fonte, sem tocar Functions, dados ou apps nativos. Provas: /root/proofs/pulso-iphone-lens-20261201. Nunca sobrescrever trabalho concorrente.
+
+## Densidade móvel das bancadas · 01/12/2026
+Baseline: 3fee342551bbd7d74a4c2a78b7ded07eb675f00d, publicada e preservada. Reverter o commit desta revisão e publicar somente Hosting após compilação limpa e confirmação do manifesto. Não alterar dados, modelos, provedores, rotas de execução ou apps instalados. Provas em /root/proofs/pulso-mobile-benches-20261201.

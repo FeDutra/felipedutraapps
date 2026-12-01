@@ -1,4 +1,5 @@
 'use client';
+import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
 import LastroWorkspace from '../components/finance/LastroWorkspace';
@@ -26,7 +27,7 @@ import { relationMessage,observeWork,applyAgentRelation,stripAgentRelation } fro
 import { freshChatContextId } from '../lib/chatCreation';
 import {nextPulsoTheme,THEME_BACKGROUND,cornerOrbGeometry,type PulsoTheme} from '../lib/pulsoAppearance';
 import {benchViewLabel} from '../lib/benchView';
-import {workspaceAssistantFor,workspacePrompt,type WorkspaceEditRequest} from '../lib/workspaceEdits';
+import {WorkspaceChatOnlyError,workspaceAssistantFor,workspacePrompt,type WorkspaceEditRequest} from '../lib/workspaceEdits';
 import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/miniappAgentContext';
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
@@ -411,11 +412,11 @@ function SessionModelSelector({ session, models, providers, onApply }: SessionMo
       {isOpen && typeof document !== 'undefined' && createPortal(
         <>
           <button
-            className="fixed inset-0 z-[68] bg-transparent border-none cursor-default"
+            className="pulso-model-backdrop fixed inset-0 z-[68] bg-transparent border-none cursor-default"
             onClick={() => setIsOpen(false)}
             aria-label="Fechar seletor de modelo"
           />
-          <div className="fixed z-[69] bottom-20 left-1/2 -translate-x-1/2 w-[min(380px,calc(100vw-32px))] max-h-[72vh] overflow-y-auto no-scrollbar rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.055] via-black/[0.08] to-black/[0.18] backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.34)] p-4 text-left">
+          <div className="pulso-model-panel fixed z-[69] bottom-20 left-1/2 -translate-x-1/2 w-[min(380px,calc(100vw-32px))] max-h-[72vh] overflow-y-auto no-scrollbar rounded-3xl border border-white/[0.09] bg-gradient-to-br from-white/[0.055] via-black/[0.08] to-black/[0.18] backdrop-blur-2xl shadow-[0_24px_80px_rgba(0,0,0,0.34)] p-4 text-left">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <p className="text-[8px] tracking-[0.22em] uppercase text-white/35">modelo da conversa</p>
@@ -2085,7 +2086,7 @@ function LivePageContent() {
    */
   const allContextNodes = sessions;
   // LIVE lists areas of the selected Ambiente. Open chats and drafts remain mounted.
-  const visibleContextNodes = sessions.filter(n=>areaInAmbiente(safeArray(state?.allAreas).find(a=>a.id===n.areaId)||{id:n.areaId},ambienteView));
+  const visibleContextNodes = sessions.filter(n=>areaInAmbiente(safeArray(state?.allAreas).find(a=>a.id===n.areaId)||{id:n.areaId},liveNavigationAmbiente(ambienteView)));
 
 
   const pageLoadTimeRef = React.useRef(new Date());
@@ -2622,7 +2623,7 @@ function LivePageContent() {
 
     // Sort by order
     list.sort((a, b) => a.order - b.order);
-    return list.filter(area=>areaInAmbiente(area,ambienteView));
+    return list.filter(area=>areaInAmbiente(area,liveNavigationAmbiente(ambienteView)));
   }, [state?.allAreas,ambienteView]);
   const [isContextSheetOpen, setIsContextSheetOpen] = useNavigationState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useNavigationState(false);
@@ -2965,6 +2966,8 @@ function LivePageContent() {
   const [reminderPopup,setReminderPopup]=React.useState<ReminderNotice|null>(null);
   React.useEffect(()=>{const receive=(event:Event)=>{const n=(event as CustomEvent<ReminderNotice>).detail;if(n&&typeof n.id==='string'&&typeof n.taskId==='string'&&typeof n.contextId==='string'&&typeof n.text==='string')setReminderPopup(n);};window.addEventListener('pulso:reminder-notice',receive);return()=>window.removeEventListener('pulso:reminder-notice',receive);},[]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  React.useEffect(()=>{if(!toastMessage)return;const timer=setTimeout(()=>setToastMessage(null),6500);return()=>clearTimeout(timer);},[toastMessage]);
+  React.useEffect(()=>{queueMicrotask(()=>setToastMessage(null));},[sendTargetContextNode.contextId,composerApp,ambienteView]);
   React.useEffect(()=>{relationReceiverRef.current=(contextId,requestId,text)=>{
     const node=allContextNodes.find(n=>n.contextId===contextId);if(!contextGraphReady||!node)return;
     if(applyAgentRelation(contextGraph,node,requestId,text)===contextGraph)return;
@@ -4729,7 +4732,7 @@ function LivePageContent() {
       : rawMsg.trim();
     const sendingNode = options?.targetContextNode || sendTargetContextNode;
     const editor=benchComposer&&composerApp?workspaceAssistantFor(composerApp,sendingNode.contextId):undefined;
-    if(editor&&!hasPending){try{const requestId=await editor(cleanMsg);if(currentTextRef.current===rawMsg){setInputMessage('');currentTextRef.current='';persistDraft(sendingNode.contextId,'');}return requestId?{requestId}:undefined;}catch(e){setToastMessage(e instanceof Error?e.message:'pedido não enviado; texto preservado');return;}}
+    if(editor&&!hasPending){try{const requestId=await editor(cleanMsg);if(currentTextRef.current===rawMsg){setInputMessage('');currentTextRef.current='';persistDraft(sendingNode.contextId,'');}return requestId?{requestId}:undefined;}catch(e){if(!(e instanceof WorkspaceChatOnlyError)){setToastMessage(e instanceof Error?e.message:'pedido não enviado; texto preservado');return;} /* Preserve the existing edit; this new instruction follows canonical chat, with its work context. */}}
 
     const sendingContextId = sendingNode.contextId;
     setContextTyping(sendingContextId, true);
@@ -7940,16 +7943,12 @@ ${data.transcription}`, {
               <Paperclip size={14} strokeWidth={1.5} />
             </button>
             
-            {isAttachmentMenuOpen && typeof document !== 'undefined' && createPortal(
-              <div
-                className="fixed inset-0 z-[125] pulso-surface-glass pulso-glass-screen px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col justify-end text-left animate-fade-in"
-                onClick={() => setIsAttachmentMenuOpen(false)}
-              >
+            {isAttachmentMenuOpen && <MenuLens label="anexos" className="pulso-attachment-lens justify-end" onClose={() => setIsAttachmentMenuOpen(false)}>
                 <div className="flex flex-col gap-7 w-full max-w-[200px]" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-between select-none">
                     <span className="text-[9px] font-light tracking-[0.24em] text-[#fbf9f5]/35 uppercase">anexar</span>
                     <button
-                      onClick={() => setIsAttachmentMenuOpen(false)}
+                      onClick={() => setIsAttachmentMenuOpen(false)} aria-label="fechar anexos"
                       className="text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none flex items-center justify-center"
                     >
                       <X size={14} strokeWidth={1.5} />
@@ -7979,9 +7978,7 @@ ${data.transcription}`, {
                     </button>
                   </div>
                 </div>
-              </div>,
-              document.body
-            )}
+            </MenuLens>}
           </div>
 
           <div className="pulso-composer-tools" data-open={mobileOptionsOpen}><button type="button" aria-label="opções da conversa" aria-expanded={mobileOptionsOpen} onClick={()=>setMobileOptionsOpen(v=>!v)}>···</button><div className="pulso-composer-tools-body">
@@ -9106,9 +9103,9 @@ ${data.transcription}`, {
 
       <ReminderBanner notice={reminderPopup} onClose={()=>setReminderPopup(null)} onOpen={async n=>{await openEixoTarget({contextId:n.contextId,taskId:n.taskId});}}/>
       {toastMessage && (
-        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] bg-black/60 backdrop-blur-md border border-white/10 text-[#fbf9f5] px-6 py-2.5 rounded-full shadow-2xl flex items-center gap-2 animate-fade-in text-[10px] tracking-widest lowercase select-none">
-          <Check size={12} className="text-[#fbf9f5]" />
+        <div role="status" data-transient-notice className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] bg-black/60 backdrop-blur-md border border-white/10 text-[#fbf9f5] px-6 py-2.5 rounded-full shadow-2xl flex items-center gap-2 animate-fade-in text-[10px] tracking-widest lowercase select-none">
           <span>{toastMessage}</span>
+          <button aria-label="fechar aviso" onClick={()=>setToastMessage(null)} className="min-w-8 min-h-8 bg-transparent border-0">×</button>
         </div>
       )}
 

@@ -24,3 +24,16 @@ Feedback físico de Fe: sanduíche fora do LIVE, leitura ruim nos dois menus, pl
 No móvel, placeholder13px com campo16px para evitar zoom automático; respiro inferior24px + safe-area. Painéis/agentes e contexto preservados. Provas em /root/proofs/pulso-iphone-lens-20261201; emulação autenticada não é homologação de Safari/iPhone físico. Somente web, sem mudança nos aplicativos dos Macs.
 
 O artefato otimizado também removia a propriedade padrão backdrop-filter quando pareada com o prefixo WebKit. MenuLens preserva ambas no estilo do elemento; prova no artefato final, não apenas no servidor de desenvolvimento.
+
+## Revisão v1.2 · densidade nas bancadas e lentes móveis
+Fe rejeitou os atalhos gigantes nos prints do VÍNCULO. A revisão anterior compactou a navegação, mas reteve mínimo170px e coluna única nos atalhos. Base corrigida para duas colunas de objetos e duas/três de atalhos curtos (três a partir390px), com mínimo64/72px. Redução aplicada a acervos, conexões, indicadores, estados vazios e cabeçalhos auxiliares; editores, timelines e texto autoral conservam sua estrutura. TRAMA recebe cabeçalho/estado vazio mais concisos. Não converter toda matéria em grade.
+
+Anexos usam MenuLens. Superfícies móveis de contexto, ambientes e prévias usam desfoque direto, preservando propriedade padrão e WebKit em blocos distintos para impedir perda por minificação. Seletor de modelo mantém semântica, fonte e configurações; só muda a lente e a pilha móvel. Popover de máquina preserva opções e mandato; só recebe o material de leitura.
+
+Acervo Studio já publicado:28fontes, sendo FORMA20(8estáticas/12WEB), VERBO4, RITMO1, ECO3; prévias200 no runtime oficial autenticado e catálogos visíveis nas bancadas. Sem reimportar ou copiar dados. Auditoria21entradas nos cinco Ambientes; FORJA e LASTRO que exibem estado em preparação não são declaradas implementadas. Provas privadas: /root/proofs/pulso-mobile-benches-20261201. Teste autenticado emulado não é Safari/iPhone físico.
+
+### Recuperação do fluxo de conversa · 01/12/2026
+- LIVE no Studio oferece consulta ao histórico de áreas/conversas existentes, sem criar taxonomia ou migrar titularidade para o Studio. Demais Ambientes mantêm seus vínculos.
+- Editor indisponível ou edição pendente não bloqueia instrução nova: ela segue no chat canônico com contexto da bancada. O pedido de edição anterior continua preservado e não é reenviado.
+- Pedidos com confirmação de envio interrompida são consultados pelo mesmo ID; conclusão sem operação é recuperada mesmo com editor carregando. Aplicações mantêm verificação de alvo/revisão/hash e proteção contra repetição.
+- Avisos transitórios têm fechamento explícito, expiração e limpeza ao mudar o contexto; erro não usa ícone de sucesso.

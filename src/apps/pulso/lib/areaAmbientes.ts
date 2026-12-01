@@ -9,3 +9,6 @@ export function areaAmbientes(area:{id:string;ambienteIds?:unknown}):AmbienteId[
  return explicit.length?explicit:AREA_AMBIENTES[area.id]||['self'];
 }
 export function areaInAmbiente(area:{id:string;ambienteIds?:unknown},view:AmbienteView){return view==='principal'||(view!=='studio'&&areaAmbientes(area).includes(view));}
+
+// Studio has no area taxonomy of its own; LIVE must still expose existing conversations.
+export function liveNavigationAmbiente(view:AmbienteView):AmbienteView{return view==='studio'?'principal':view;}

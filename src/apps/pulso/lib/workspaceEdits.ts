@@ -22,3 +22,8 @@ const assistants=new Map<string,(text:string)=>Promise<string|void>>();
 const assistantKey=(app:string,contextId:string)=>JSON.stringify([app,contextId]);
 export function registerWorkspaceAssistant(app:string,contextId:string,send:(text:string)=>Promise<string|void>){const key=assistantKey(app,contextId);assistants.set(key,send);return()=>{if(assistants.get(key)===send)assistants.delete(key);};}
 export function workspaceAssistantFor(app:string,contextId:string){return assistants.get(assistantKey(app,contextId));}
+
+/** A busy editor is not a busy conversation. Only thrown before admission. */
+export class WorkspaceChatOnlyError extends Error {
+ constructor(){super('editor ocupado; conversa disponível');this.name='WorkspaceChatOnlyError';}
+}

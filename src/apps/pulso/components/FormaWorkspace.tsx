@@ -156,7 +156,7 @@ export function FormaWorkspace({ambiente="business",contextId,startCreation=true
 
    {(view==='folder'||view==='project')&&folder.demo&&FORMA_FOLDERS.some(f=>f.id===folder.id)&&<>
     <div><p className="text-[10px] tracking-widest text-white/35 mb-3">TESTE DE NAVEGAÇÃO · ESTÁTICO</p><h3 className="text-2xl font-light">{folder.name}</h3><p className="text-xs text-white/45 mt-3">exemplos · clique para abrir · sem execução</p></div>
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">{[0,1,2].map(i=><button key={i} className="text-left group" onClick={()=>openStudy(i)}><FormaThumbnail title={'estudo '+(i+1)} html={formaStudyHtml(mode,i)}/><span className="flex justify-between mt-3 text-xs text-white/65"><span>{['capa editorial','composição','página de encerramento'][i]}</span><span>↗</span></span></button>)}</div>
+    <div className="grid grid-cols-2 gap-3 sm:gap-5">{[0,1,2].map(i=><button key={i} className="text-left group" onClick={()=>openStudy(i)}><FormaThumbnail title={'estudo '+(i+1)} html={formaStudyHtml(mode,i)}/><span className="flex justify-between mt-3 text-xs text-white/65"><span>{['capa editorial','composição','página de encerramento'][i]}</span><span>↗</span></span></button>)}</div>
    </>}
    {view==='folder'&&folder.demo&&!FORMA_FOLDERS.some(f=>f.id===folder.id)&&<section className={panel}><h3 className="text-xl font-light">{folder.name}</h3><p className="text-sm text-white/45 mt-3">pasta vazia · teste de organização nesta aba</p></section>}
    {view==='folder'&&!folder.demo&&<>

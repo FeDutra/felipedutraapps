@@ -1615,3 +1615,71 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 @media(max-width:767px){
  .pulso-composer-shell textarea::placeholder {font-size:13px;}
 }
+
+/* Mobile density belongs to the common bench, not to one Ambiente.
+   Two columns for objects; three only for short, actionable shortcuts. */
+@media(max-width:767px){
+ .production-host .eixo-area-grid,.production-host .app-object-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;}
+ .production-host .eixo-area-card {min-height:72px;padding:12px 8px;font-size:12px;line-height:1.45;overflow-wrap:anywhere;}
+ .production-host .app-object-card {min-height:96px;padding:12px 8px;gap:8px;min-width:0;overflow-wrap:anywhere;}
+ .production-host .app-object-card h3 {font-size:14px;line-height:1.4;}
+ .production-host .app-object-card p {font-size:11px;}
+ .production-host .bench-overview-title {font-size:17px;line-height:1.4;}
+ .production-host .app-metrics {gap:12px;padding:12px 0;grid-template-columns:repeat(3,minmax(0,1fr));}
+ .production-host .app-metrics>div {gap:6px;min-width:0;}
+ .production-host .app-metrics strong {font-size:21px;}
+ .production-host .app-empty {min-height:150px;padding:16px;gap:12px;}
+ .production-host .app-empty h2 {font-size:18px;}
+ .production-host .app-toolbar {padding:10px 12px;gap:10px;}
+ .production-host .bench-app-menu {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;padding-bottom:12px;}
+ .production-host .bench-app-menu>p {grid-column:1/-1;}
+ .production-host .bench-app-menu button {min-width:0;min-height:44px;white-space:normal;line-height:1.4;}
+ .production-host .connection-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;}
+ .production-host .connection-tile {min-width:0;gap:8px;padding:12px 4px;overflow-wrap:anywhere;}
+ .production-host .connection-tile strong {font-size:13px;}
+ .production-host .connection-state {font-size:10px;line-height:1.4;}
+ .production-host .mail-row {padding:12px 8px;gap:6px;}
+ .production-host .email-message-row {padding:12px 4px;gap:12px;}
+ .production-host .sequence-viewport {padding:16px 4px 24px;min-height:180px;}
+ .production-host .sequence-node,.production-host .sequence-entry {padding:14px 12px;gap:10px;}
+ .studio-source-library {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;}
+ .studio-source-library>p {grid-column:1/-1;}
+ .studio-source-library>div {min-width:0;padding:4px 0;}
+ .studio-source-library .production-project {margin-left:0;}
+ .studio-source-library .production-project span {white-space:normal;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;}
+ .studio-source-library>div>div {padding-left:0;gap:12px;}
+ .studio-source-library button {min-height:44px;}
+ .pulso-menu-lens button[aria-label^="fechar"] {min-width:44px;}
+ /* Direct lenses cannot be isolated behind their own animated pseudo layer. */
+ .pulso-surface-glass.pulso-glass-screen {
+  -webkit-backdrop-filter:blur(24px);
+  background:rgb(var(--pulso-surface-rgb) / .10);
+  color:rgb(var(--pulso-ink-rgb));
+ }
+ .pulso-surface-glass.pulso-glass-screen::before {content:none;}
+}
+@media(min-width:390px) and (max-width:767px){
+ .production-host .bench-shortcut-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
+ .production-host .bench-shortcut-grid .eixo-area-card {min-height:64px;font-size:11px;}
+}
+/* Keep standard/prefixed declarations in separate feature blocks: the CSS
+   optimizer otherwise treats them as aliases and removes one browser path. */
+@supports(backdrop-filter:blur(1px)){
+ @media(max-width:767px){
+  .pulso-surface-glass.pulso-glass-screen {backdrop-filter:blur(24px);}
+ }
+}
+
+@media(max-width:767px){
+ .trama-performance {padding:10px 0;}
+ .trama-performance h3.text-3xl {font-size:20px;margin-top:6px;}
+ .trama-performance>p.py-10 {padding:16px 0;font-size:12px;}
+ .trama-performance>.pt-8 {padding-top:12px;}
+ .pulso-model-backdrop {z-index:170;-webkit-backdrop-filter:blur(24px);background:rgb(var(--pulso-surface-rgb)/.1);}
+ .pulso-model-panel {z-index:171;border:0;border-radius:0;box-shadow:none;background:transparent;}
+}
+@supports(backdrop-filter:blur(1px)){
+ @media(max-width:767px){
+  .pulso-model-backdrop,.pulso-composer-tools[data-open="true"]>.pulso-composer-tools-body {backdrop-filter:blur(24px);}
+ }
+}
