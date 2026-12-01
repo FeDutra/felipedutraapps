@@ -1584,3 +1584,7 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .pulso-composer-tools[data-open="true"]>.pulso-composer-tools-body {display:flex;position:absolute;bottom:52px;left:-40px;flex-wrap:wrap;align-items:center;gap:16px;padding:16px;width:260px;background:rgb(var(--pulso-ink-rgb) / .04);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);}
  .pulso-composer-tools-body button {min-height:44px;min-width:44px;}
 }
+
+@media(max-width:767px){
+ [data-assistant-idle="true"],.mobile-optional-help {display:none;}
+}

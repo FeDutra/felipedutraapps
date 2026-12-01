@@ -21,9 +21,9 @@ export function FormaThumbnail({url,html,title}:{url?:string;html?:string;title:
  </div>;
 }
 export function FormaTabs({mode,onChange}:{mode:FormaMode;onChange:(mode:FormaMode)=>void}){
- return <div role="tablist" aria-label="tipo de trabalho" className="bench-top-menu uppercase shrink-0">
+ return <><select className="bench-mobile-select" aria-label="tipo de trabalho" value={mode} onChange={e=>onChange(e.target.value as FormaMode)}><option value="static">ESTÁTICO</option><option value="web">WEB</option></select><div role="tablist" aria-label="tipo de trabalho" className="bench-top-menu uppercase shrink-0">
   {(['static','web'] as const).map(m=><button key={m} id={'forma-tab-'+m} role="tab" aria-controls="forma-browser-content" aria-selected={mode===m} tabIndex={mode===m?0:-1} onKeyDown={e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?'static':e.key==='End'?'web':m==='static'?'web':'static';onChange(next);document.getElementById('forma-tab-'+next)?.focus();}}} onClick={()=>onChange(m)} className={'pb-4 text-xs tracking-[0.18em] border-b transition-colors '+(mode===m?'text-white border-white/70':'text-white/40 border-transparent hover:text-white/80')}>{m==='static'?'ESTÁTICO':'WEB'}</button>)}
- </div>;
+ </div></>;
 }
 export function FormaFolderGrid({folders,onOpen,onNew}:{folders:FormaFolder[];onOpen:(folder:FormaFolder)=>void;onNew:()=>void}){
  return <MiniappFolderGrid folders={folders.map(f=>({...f,description:f.demo?'teste de navegação':'projeto conectado'}))} onOpen={onOpen} onNew={onNew}/>;
