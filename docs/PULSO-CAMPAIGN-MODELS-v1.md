@@ -85,3 +85,28 @@ A próxima integração precisa provar criar → editar → recarregar → alter
 
 Mudanças aditivas: módulo e teste novos, sem imports no runtime, migrations, serviços ou alteração do experimento legado. Para não adotar o corte, basta não integrar esses arquivos. Nenhum rollback de dados é necessário. Modificações financeiras preexistentes foram preservadas. Documentação e Notion são adendos com histórico; registrar supersessão em vez de apagar antecedentes.
 
+
+## Corte de bancada e inteligência de preparação · 01/12/2026
+
+Mandato: seguir para ganhar a inteligência dos exemplos estudados. EIXO passa a montar CAMPANHAS na candidata privada, usando a mesma ProductionBench (acervo à esquerda, plano ao centro, leitura/atividade à direita), sem alterar LIVE ou substituir o motor de tarefas.
+
+- campaignPlanning.ts: definições de ingresso/principal separadas (produto, condição, fonte de receita, critério de custos e acesso); diagnóstico determinístico das lacunas; contagem de atividades preparadas exige responsável, data e evidência. Não é apuração financeira, validação de copy ou prova de execução.
+- campaign-engine.cjs: fonte PULSO de planejamento em SQLite privado independente, acessível pela API EIXO autenticada. Não copia OpenTodo nem campanhas de fornecedores. Titular vem do token verificado; contexto é obrigatório. Negócio é referência explícita informada, ainda não resolve catálogo econômico externo. Caminho padrão privado: /root/.openclaw/private/pulso-campaigns/planning.sqlite. Backup da fonte deve incluir WAL ou usar SQLite backup.
+- campaignCreate / campaignRead / campaignSave: mesma fonte para agente e interface, chave de pedido persistida antes da confirmação, idempotência transacional e revisão otimista. Salvar novamente após resposta perdida devolve o mesmo recibo; outra edição com revisão antiga é recusada. Nenhum provider é chamado.
+- Edição não salva: cache por titular/contexto/aba; hidrata antes de escrever; troca de vista preserva o componente e a seleção. Erro de armazenamento impede sair. Conflito preserva rascunho e permite consultar biblioteca atual sem sobrescrevê-lo; retomar versão consultada é ação explícita. Conta alterada recusa o envio.
+- Os exemplos são instâncias com demo=true, não seed refeito em cada visita. Biblioteca de modelos não contém dados de clientes. Os dois modelos usam a mesma persistência e editor.
+- Ponte à conversa leva ID/contexto/negócio/revisão e aviso de edição local. Ainda não materializa atividades no OpenTodo, nem abre objetos de TRAMA/VÍNCULO/VETOR/LASTRO; isso exige vínculo explícito e recibo nativo posterior.
+
+Limites: campos econômicos são briefing, sem totais ou classificação financeira; planos de acesso não matriculam; marcar preparada não dispara; datas não agendam. Referências de negócio/oferta ainda não estão verificadas em fontes externas. O estado do plano continua draft/not-dispatched.
+
+Provas desta rodada e identificação de demo ficam em /root/proofs/pulso-campaigns-20261201. Rollback de arquivos alterados e backups em /root/.openclaw/workspace/artifacts/campaign-workbench-20261201/ROLLBACK.md. Arquivos financeiros preexistentes não pertencem a este corte. Apps instalados e site oficial não são promovidos.
+
+### Validação do corte
+
+14 testes passaram (8 modelos + 6 persistência/diagnóstico/autenticação). ESLint dos três módulos TypeScript alterados sem erro/aviso; check:agent-glyphs passou. TypeScript global mantém os 49 diagnósticos de base, nenhum nos arquivos da campanha. Não houve build completo nem pacote nativo.
+
+Navegador Chromium isolado autenticado no Live real: instância demo criada pela UI; oferta e atividade salvas; leitura 1/15 preparada; troca CAMPANHAS→TAREFAS→CAMPANHAS e reload preservam edição não salva/seleção; painel de ferramentas móvel 390px acessível sem overflow do documento; zero pageerrors. Capturas desktop/móvel inspecionadas. Persistência privada efetiva, não API simulada. Conflitos entre revisões e recusa de outros titulares/contextos provados nos testes de backend, não em duas abas reais. Prova técnica não é aceite de Fe nem Safari físico.
+
+Demo única: 268704e6-3fb8-4504-bdba-39f4f0bcb981, contexto pulso_business, referência demo-campanhas. Reutilizada nas tentativas; ao final, textos técnicos do ensaio normalizados pela rota campaign-client na mesma fonte. Sem apagar registros. UI usa revisão otimista para recusar eventual edição antiga.
+
+CLI de operação: `node scripts/campaign-client.cjs`, JSON em stdin, mesmas ações e contexto da API; resolve a identidade Fe pela credencial de serviço já existente, sem imprimir segredo. Canária leu a mesma demo criada na UI e salvou apenas sua apresentação fictícia. A sessão de voz recebe metadados da campanha selecionada e deixa de herdar a seleção de tarefa quando CAMPANHAS está ativa.
