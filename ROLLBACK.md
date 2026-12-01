@@ -984,3 +984,6 @@ Core convergência v1 é decisão/documentação: não troca runtime. Reverter a
 
 ## Candidata 0.1.5 · 01/12/2026
 Baseline web 58efeaef e desktop 698d5728. Antes de instalação, preservar o bundle atual fora de /Applications com assinatura e hash. Voltar por troca atômica do bundle, sem remover Application Support, preferências, keychains ou bancos. Nenhuma migração de dados neste corte. Preparação da fonte é reversível por git revert do commit desta candidata.
+
+## Alinhamento srv e PRUMO · 01/12/2026
+Candidata derivada de main 0.1.5 + LASTRO/PRUMO + correção de voz 4f3b6bd7. Checkout anterior e ajustes locais preservados; ver docs/PULSO-CANDIDATE-ALIGNMENT-v1.md e docs/PULSO-SRV-LOCAL-ROLLBACK-HISTORY-20261201.md. Reversão do runner mantém origem/portal/dados; não reiniciar Gateway nem alterar aplicativos dos Macs.
