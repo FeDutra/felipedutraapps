@@ -1552,7 +1552,7 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .bench-mobile-select {display:block;min-height:44px;max-width:100%;background:transparent;border:0;color:inherit;}
  .production-bench[data-compact="true"] .bench-top-menu {display:none;}
  .pulso-mobile-conversation-toggle {display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-size:12px;border:0;background:none;color:inherit;opacity:.7;}
- .pulso-composer-shell {gap:4px;padding-bottom:max(12px,env(safe-area-inset-bottom));}
+ .pulso-composer-shell {gap:4px;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));}
  .pulso-composer-shell[data-mobile-collapsed="true"] {padding-right:80px;}
  .pulso-composer-shell[data-mobile-collapsed="true"]>:not(.pulso-mobile-conversation-toggle):not(.pulso-activity):not([role="status"]) {display:none;}
  .pulso-composer-shell[data-mobile-collapsed="true"]::before {inset:-12px -16px;}
@@ -1599,4 +1599,19 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 }
 @media(max-width:767px){
  [data-mobile-composer-collapsed="true"] [data-presence-exit="compact"] {left:auto!important;right:16px;top:auto!important;bottom:70px;width:44px;height:44px;}
+}
+
+/* Menus read the page directly, outside animated/filtered app ancestors.
+   A pseudo-element inside an opacity animation cannot sample that backdrop. */
+.pulso-menu-lens {
+  backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+  background:rgb(var(--pulso-surface-rgb,12 12 12) / .12);
+  animation:pulso-menu-lens-in 340ms ease-out;
+}
+.pulso-menu-lens button,.pulso-menu-lens summary {min-height:44px;}
+.pulso-menu-lens button:focus-visible {outline:1px solid currentColor;outline-offset:4px;}
+@keyframes pulso-menu-lens-in {from {opacity:0;} to {opacity:1;}}
+@media(prefers-reduced-motion:reduce){.pulso-menu-lens {animation:none;}}
+@media(max-width:767px){
+ .pulso-composer-shell textarea::placeholder {font-size:13px;}
 }

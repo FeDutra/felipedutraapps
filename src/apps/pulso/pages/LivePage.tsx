@@ -12,6 +12,7 @@ import { isPresenceMessageOrigin, presencePresentation, workspaceOrbSize, type P
 import { useNavigationState, navigatePulso, navigationIsCommitting } from '../lib/navigationMotion';
 import { useLatestCallback } from '../hooks/useLatestCallback';
 import { useLiveDismissGesture } from '../hooks/useLiveDismissGesture';
+import { MenuLens } from '../components/MenuLens';
 import {PresenceActivity} from '../components/PresenceActivity';
 import { isVisibleProgress } from '../lib/progressTimeline';
 
@@ -7240,17 +7241,17 @@ ${data.transcription}`, {
 
       <header aria-hidden={immersivePresence} inert={immersivePresence} className={`pulso-main-header flex justify-between items-center w-full max-w-4xl mx-auto relative z-[110] select-none flex-wrap gap-y-3 pulso-transition ${immersivePresence || isAtelieActive || isEstudioActive ? 'pulso-hidden-up' : 'pulso-visible'}`}>
         <div className="flex items-center gap-2 md:gap-3">
-          {/* Hamburger button on mobile */}
-          <button
+          {/* LIVE owns its conversation menu. */}
+          {liveExpanded && <button
             onClick={(e) => {
               e.stopPropagation();
-              setLiveExpanded(true);setIsMobileMenuOpen(!isMobileMenuOpen);
+              setIsMobileMenuOpen(!isMobileMenuOpen);
             }}
             className="md:hidden p-0 mr-1.5 text-[#fbf9f5]/55 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer flex items-center justify-center -translate-y-[2px]"
-            aria-label="conversas e áreas" title="Menu de Navegação"
+            aria-label="conversas e áreas" aria-expanded={isMobileMenuOpen} aria-haspopup="dialog" title="Menu de Navegação"
           >
             {isMobileMenuOpen ? <X size={16} strokeWidth={1.5} /> : <Menu size={16} strokeWidth={1.5} />}
-          </button>
+          </button>}
 
           <div ref={mobileOrbAnchorRef} aria-hidden="true" className="pulso-mobile-orb-anchor md:hidden"/><span className="hidden md:inline text-sm font-semibold tracking-[0.2em] text-[#fbf9f5]/80 lowercase">pulso</span>
           {process.env.NEXT_PUBLIC_PULSO_PREVIEW === '1' && <span data-preview-contract="1" className="text-[8px] text-white/40 tracking-widest" title="Dados locais de teste. Sem conexão operacional com a PULSO de produção.">prévia · dados locais · {process.env.NEXT_PUBLIC_PULSO_BUILD_REVISION?.slice(0, 8)}</span>}
@@ -7298,7 +7299,7 @@ ${data.transcription}`, {
                 setIsHeaderMenuOpen(!isHeaderMenuOpen);
               }}
               className="text-xs font-light tracking-widest text-[#fbf9f5]/50 hover:text-white transition-colors flex items-center gap-1.5 lowercase bg-transparent border-none outline-none cursor-pointer"
-              aria-label="mais opções" title="Superfície de Contexto"
+              aria-label="mais opções" aria-expanded={isHeaderMenuOpen} aria-haspopup="dialog" title="Superfície de Contexto"
             >
               <span>[ {isContextSurfaceOpen ? '✕' : '⋯'} ]</span>
             </button>
@@ -7312,16 +7313,12 @@ ${data.transcription}`, {
               {['home', 'out'].includes(ambienteView) && <p className="text-[11px] leading-6 text-white/45">{ambienteView === 'home' ? 'Casa e aparelhos' : 'Mapa e deslocamentos'} · sem dispositivos ou fontes conectadas.</p>}
               <p className="text-[10px] leading-5 text-white/40">A conversa e o rascunho permanecem ao trocar de Ambiente.</p>
             </aside>}
-            {isHeaderMenuOpen && typeof document !== 'undefined' && createPortal(
-              <div
-                className="pulso-more-menu fixed inset-0 z-[125] overflow-y-auto pulso-surface-glass pulso-glass-screen px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col items-end text-left animate-fade-in"
-                onClick={() => setIsHeaderMenuOpen(false)}
-              >
+            {isHeaderMenuOpen && <MenuLens label="mais opções" align="end" className="pulso-more-menu" onClose={() => setIsHeaderMenuOpen(false)}>
                 <div className="flex flex-col gap-7 w-full max-w-[220px]" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-between select-none">
                     <span className="text-[9px] font-light tracking-[0.24em] text-[#fbf9f5]/35 uppercase">menu</span>
                     <button
-                      onClick={() => setIsHeaderMenuOpen(false)}
+                      onClick={() => setIsHeaderMenuOpen(false)} aria-label="fechar mais opções"
                       className="text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none flex items-center justify-center"
                     >
                       <X size={14} strokeWidth={1.5} />
@@ -7337,44 +7334,44 @@ ${data.transcription}`, {
                     <span className="text-[8px] tracking-[0.18em] text-white/25 uppercase">geral · PULSO</span>
                     <details className="text-[10px] text-white/40"><summary className="cursor-pointer">outras ferramentas gerais</summary><div className="flex flex-col gap-5 mt-5">                    {/* Mobile-only navigation items */}
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); setIsEngineeringActive(!isEngineeringActive); if (!isEngineeringActive) { setIsAtelieActive(false); setIsEstudioActive(false); } }}
+                      onClick={() => { setIsHeaderMenuOpen(false); setIsEngineeringActive(!isEngineeringActive); if (!isEngineeringActive) { setIsAtelieActive(false); setIsEstudioActive(false); } }}
                       className="flex items-center py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <span>engenharia</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); setIsAtelieActive(!isAtelieActive); if (!isAtelieActive) { setIsEngineeringActive(false); setIsEstudioActive(false); } }}
+                      onClick={() => { setIsHeaderMenuOpen(false); setIsAtelieActive(!isAtelieActive); if (!isAtelieActive) { setIsEngineeringActive(false); setIsEstudioActive(false); } }}
                       className="flex items-center py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <span>{isAtelieActive ? 'chat' : 'ateliê'}</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); setIsEstudioActive(!isEstudioActive); if (!isEstudioActive) { setIsEngineeringActive(false); setIsAtelieActive(false); } }}
+                      onClick={() => { setIsHeaderMenuOpen(false); setIsEstudioActive(!isEstudioActive); if (!isEstudioActive) { setIsEngineeringActive(false); setIsAtelieActive(false); } }}
                       className="flex items-center py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <span>estúdio legado</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); setIsArcaOpen(!isArcaOpen); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); setIsArcaOpen(!isArcaOpen); }}
                       className="flex items-center py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <span>arca</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); openBrowserMesa(); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); openBrowserMesa(); }}
                       className="flex items-center py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <span>web</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); setIsSidebarOpen(true); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); setIsSidebarOpen(true); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <Activity size={12} strokeWidth={1.5} />
                       <span>sinais operacionais</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); setIsTtsSettingsOpen(true); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); setIsTtsSettingsOpen(true); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <Mic size={12} strokeWidth={1.5} />
@@ -7386,28 +7383,28 @@ ${data.transcription}`, {
                       trabalho e comunicação
                     </span>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/tarefas'); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); router.push('/pulso/tarefas'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <ListTodo size={12} strokeWidth={1.5} />
                       <span>tarefas</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/email'); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); router.push('/pulso/email'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <Mail size={12} strokeWidth={1.5} />
                       <span>e-mail</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/conversas'); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); router.push('/pulso/conversas'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <MessageCircleMore size={12} strokeWidth={1.5} />
                       <span>conversas</span>
                     </button>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/downloads'); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); router.push('/pulso/downloads'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/35 hover:text-white/85"
                     >
                       <Download size={12} strokeWidth={1.5} />
@@ -7418,7 +7415,7 @@ ${data.transcription}`, {
                       bastidor
                     </span>
                     <button
-                      onMouseDown={() => { setIsHeaderMenuOpen(false); router.push('/pulso/sistema'); }}
+                      onClick={() => { setIsHeaderMenuOpen(false); router.push('/pulso/sistema'); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.16em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/55 hover:text-white/90"
                     >
                       <ShieldCheck size={12} strokeWidth={1.5} />
@@ -7426,9 +7423,7 @@ ${data.transcription}`, {
                     </button>
                   </div>
                 </div>
-              </div>,
-              document.body
-            )}
+            </MenuLens>}
           </div>
         </div>
       </header>
@@ -8471,11 +8466,7 @@ ${data.transcription}`, {
         </div>
       )}
 
-      {isMobileMenuOpen && (
-        <div 
-          className="fixed inset-0 z-[125] pulso-surface-glass pulso-glass-screen px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] flex flex-col text-left md:hidden animate-fade-in"
-          onClick={() => setIsMobileMenuOpen(false)}
-        >
+      {liveExpanded && isMobileMenuOpen && <MenuLens label="conversas e áreas" className="pulso-conversations-menu md:hidden" onClose={() => setIsMobileMenuOpen(false)}>
           <div 
             className="flex flex-col gap-7 w-full max-w-[240px]"
             onClick={(e) => e.stopPropagation()}
@@ -8483,7 +8474,7 @@ ${data.transcription}`, {
             <div className="flex items-center justify-between select-none">
               <span className="text-[9px] font-light tracking-[0.24em] text-[#fbf9f5]/35 uppercase">conversas</span>
               <button 
-                onClick={() => setIsMobileMenuOpen(false)}
+                onClick={() => setIsMobileMenuOpen(false)} aria-label="fechar conversas e áreas"
                 className="text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none flex items-center justify-center"
               >
                 <X size={14} strokeWidth={1.5} />
@@ -8616,8 +8607,7 @@ ${data.transcription}`, {
               </DndContext>
             </div>
           </div>
-        </div>
-      )}
+      </MenuLens>}
 
       <AnimatePresence>{areaConfigPanelAreaId && (
         <AreaConfigPanel

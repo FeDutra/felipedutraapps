@@ -17,3 +17,8 @@ Fe rejeitou a densidade da web oficial 0.1.4 no celular e relatou colisão da or
 Provas privadas em /root/proofs/pulso-iphone-minimal-20261201. Validar toque por hit testing, 320/390/430px, acervo/mesa/ferramentas, troca de vistas, rascunho, oito bancadas e desktop. Voz é simulada nos testes de interface; Safari/iPhone físico e aceite estético de Fe são separados. Não declarar isso como revisão de voz nem atualização de Tauri. Sem mudanças de motor, credenciais, fontes, publicação social ou rotinas.
 
 Reversão: baseline 4d07b639, Hosting 98c7837398df8fa7; ver ROLLBACK.md. A publicação web deste reparo segue o mandato da promoção em curso, sem nova instalação nos Macs.
+
+## Revisão v1.1 · menus e compositor · 01/12/2026
+Feedback físico de Fe: sanduíche fora do LIVE, leitura ruim nos dois menus, placeholder grande e compositor baixo. O sanduíche agora pertence somente ao LIVE expandido. Ambos os menus usam MenuLens: portal no body, backdrop-filter diretamente na superfície, pigmento do tema a 12%, sem pseudo-lente dentro de animação/filtro ancestral. Escape, foco contido, retorno ao acionador e controles de fechar nomeados. Ações secundárias usam click, incluindo teclado e toque.
+
+No móvel, placeholder13px com campo16px para evitar zoom automático; respiro inferior24px + safe-area. Painéis/agentes e contexto preservados. Provas em /root/proofs/pulso-iphone-lens-20261201; emulação autenticada não é homologação de Safari/iPhone físico. Somente web, sem mudança nos aplicativos dos Macs.

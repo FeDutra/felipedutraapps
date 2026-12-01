@@ -969,3 +969,6 @@ Baseline: `c46012ea` (`origin/main`).
 
 ## iPhone minimal · 01/12/2026
 Baseline source 4d07b639; Hosting 98c7837398df8fa7. Work is isolated in fix/iphone-minimal-20261201. Revert this cut’s commits and rebuild web, or clone that Hosting version back to live using the official Firebase CLI. No native bundle, data, credential or runtime changes.
+
+## iPhone · lentes de menu · 01/12/2026
+Baseline web: 6baec3a865e522990463b7b613ffc1fe7b3b853b, preservada em origin/main antes deste corte. Para reverter somente este reparo, reverter o commit de menus/compositor e recompilar/publicar Hosting com manifesto da fonte, sem tocar Functions, dados ou apps nativos. Provas: /root/proofs/pulso-iphone-lens-20261201. Nunca sobrescrever trabalho concorrente.
