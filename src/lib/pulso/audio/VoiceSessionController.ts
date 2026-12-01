@@ -1,4 +1,5 @@
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
+import {transcribeAudio} from './transcribeAudio';
 import type { ConversationSnapshot } from '../presence/PresenceConversationLane';
 import { TTSAdapter } from '../TTSAdapter';
 import {
@@ -652,22 +653,7 @@ export class VoiceSessionController {
     try {
       const isTauriEnv = this.isTauriRuntime();
 
-      const endpointUrl = isTauriEnv
-        ? 'http://127.0.0.1:14323/transcribe'
-        : '/api/pulso/transcribe';
-      // plugin-http atravessa a fronteira nativa do Tauri sem depender do
-      // CORS do WKWebView. No navegador comum, preservamos o fetch padrão.
-      const requestFetch: typeof fetch = isTauriEnv
-        ? (await import('@tauri-apps/plugin-http')).fetch
-        : fetch;
-
-      const response = await requestFetch(endpointUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': blob.type || 'audio/webm',
-        },
-        body: blob,
-      });
+      const response = await transcribeAudio(blob,isTauriEnv,reason=>this.log('STT_REMOTE_FALLBACK',{reason}));
 
       if (!response.ok) throw new Error(`Falha no STT (${response.status})`);
 
