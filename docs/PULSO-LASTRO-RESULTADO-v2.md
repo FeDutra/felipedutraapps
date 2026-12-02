@@ -35,3 +35,11 @@ Skills operacionais: financial-reconciliation-operations e pulso-miniapp-workflo
 
 ### Entrega na candidata srv verificada
 Fonte292aaf85 na origem privada vigente.13verificações autenticadas passaram novamente, incluindo recarga/reabertura com valores ocultos; zero exceções. Requisição da API sem autenticação recusada401. Registro sintético ativado apenas no runner candidato; processo anterior substituído preservando ambiente/origem e portas. Canária auxiliar encerrada. Oficial permanecebe3a3106/0.1.5; apps/Core intocados. Patch das duas alterações financeiras preexistentes preservado por SHA-256 idêntico. Tentativas anteriores com timeout de navegação/hidratação preservadas; ensaio final esperou o controle real de saída da Presença, sem alterar o produto para acomodar teste.
+
+### v2.1 · registro perdido ao reiniciar a candidata · 02/12/2026
+
+Fe reportou bancada vazia após a entrega. Reproduzido na própria aba autenticada do Arc no iMac: nenhum motor configurado. O runner havia sido substituído às 13h51 (São Paulo) pela unidade transitória pulso-candidate-3115.service, sem PULSO_FINANCE_ENGINES_CONFIG. A prova anterior era válida para outro processo, não garantia continuidade da configuração.
+
+Correção operacional, sem alteração do frontend: drop-in persistente finance-registry.conf no serviço existente, apontando ao mesmo cadastro sintético somente leitura. ExecStartPre valida que o arquivo existe e é legível. Apenas candidata reiniciada, mantendo origem, portal, sessão e portas. Configuração comprovada no novo PID e resultado nativo 1000/300/700 conferido na aba física do iMac, incluindo hit-test do relatório visível; não houve captura de tela. API sem autenticação continua 401. Dados, credenciais, deltas financeiros paralelos, motores, apps e oficial preservados.
+
+Provas e reversão: /root/proofs/pulso-lastro-empty-20261202/receipt.json e ROLLBACK.md. O drop-in sobrevive à recriação da mesma unidade; mudança de nome/gestor exige transportar explicitamente o contrato. Não alegar disponibilidade após reboot do servidor: a unidade base ainda é transitória.

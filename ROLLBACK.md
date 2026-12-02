@@ -999,3 +999,7 @@ Baseline b6c7de9b. Reverter apenas o commit fix(mobile): compact shared chat rhy
 
 ## 02/12/2026 · LASTRO Business resultado v2
 Baseline809c016f. Reverter somente commit de relatório nativo/centros (scripts/finance-engines e LastroEngineWorkspace). Retirar PULSO_FINANCE_ENGINES_CONFIG do ambiente do runner da candidata para voltar ao registro anterior vazio; manter o arquivo dedicado protegido como evidência, sem apagar dados. Credenciais originais, laboratórios e configurações financeiras existentes intactos. Não reverter os dois arquivos financeiros modificados em paralelo. Preservar origem privada44989 e portas3115/33115. Nenhum rollback de dados necessário: apenas leituras.
+
+## LASTRO vazio · correção de 02/12/2026
+
+Rollback operacional: mover apenas /root/.config/systemd/user/pulso-candidate-3115.service.d/finance-registry.conf para o diretório privado /root/proofs/pulso-lastro-empty-20261202, recarregar o gerenciador de serviços e reiniciar somente pulso-candidate-3115.service. Volta a zero motores; não apagar cadastro, credenciais ou bancos. Backup da unidade anterior e instrução completa no diretório de provas.
