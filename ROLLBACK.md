@@ -990,3 +990,6 @@ Candidata derivada de main 0.1.5 + LASTRO/PRUMO + correção de voz 4f3b6bd7. Ch
 
 ## Glifos sem emoji · 01/12/2026
 Reverter somente o commit de glifos/retomada, preservando as alterações financeiras preexistentes e qualquer trabalho posterior. Baselines dos sete componentes, package.json e AGENTS.md em /root/proofs/pulso-glyphs-resume-20261201. AgentGlyph.tsx e check-agent-glyphs.cjs são novos. Nenhuma migração, cookie, consentimento ou dado de projeto foi modificado. Hot reload da candidata; sem pacote nativo ou promoção de produção. Reversão de apresentação não revoga a decisão de não usar emojis.
+
+## Split parity · 02/12/2026
+Baseline 8775c8ca. Isolated fix/split-parity-20261202 changes only conversation rendering/projection. Candidate integration must preserve unrelated finance edits. To undo: git revert the split parity commit in the candidate, without resetting unrelated files; dev frontend reloads. Source history, credentials, requests and installed applications are untouched. Private proofs: /root/proofs/pulso-split-parity-20261202.

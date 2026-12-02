@@ -1,4 +1,6 @@
 'use client';
+import { normalizeConversationAttachments as normalizeMessageAttachments } from '../lib/conversationAttachments';
+import { toRenderableConversationText, humanMessageText } from '../lib/conversationText';
 import {AgentGlyph} from '../components/AgentGlyph';
 import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
@@ -16,7 +18,7 @@ import { useLatestCallback } from '../hooks/useLatestCallback';
 import { useLiveDismissGesture } from '../hooks/useLiveDismissGesture';
 import { MenuLens } from '../components/MenuLens';
 import {PresenceActivity} from '../components/PresenceActivity';
-import { isVisibleProgress } from '../lib/progressTimeline';
+import { buildProgressTimeline, isVisibleProgress } from '../lib/progressTimeline';
 
 import { visibleConversationInput } from '../lib/visibleConversationInput';
 import { presenceRequestContinuations } from '@/lib/pulso/presence/PresenceRequestContinuations';
@@ -24,7 +26,7 @@ import { presenceProgressNarration } from '@/lib/pulso/presence/PresenceProgress
 import { ContextRelationsProvider, useContextRelations } from '../components/ContextRelationsProvider';
 import { ConversationContextControl, ConversationBadges } from '../components/ConversationContext';
 import { ContextOrganization } from '../components/ContextOrganization';
-import { relationMessage,observeWork,applyAgentRelation,stripAgentRelation } from '../lib/contextRelations';
+import { relationMessage,observeWork,applyAgentRelation } from '../lib/contextRelations';
 import { freshChatContextId } from '../lib/chatCreation';
 import {nextPulsoTheme,THEME_BACKGROUND,cornerOrbGeometry,type PulsoTheme} from '../lib/pulsoAppearance';
 import {benchViewLabel} from '../lib/benchView';
@@ -101,7 +103,7 @@ interface SortableChatItemDesktopProps {
 // Marcadores do Gateway são mecanismos de proteção de transporte, não
 // conteúdo conversacional. A resposta completa é recuperada no runtime via
 // chat.message.get; se um marcador legado escapar, ele não vira mensagem.
-const TECHNICAL_HISTORY_OMISSION = /^\s*\[chat\.history omitted: message too large\]\s*$/i;
+
 
 const isTauriRuntime = () => typeof window !== 'undefined' && (
   window.location.protocol === 'tauri:'
@@ -609,11 +611,6 @@ function SessionModelSelector({ session, models, providers, onApply }: SessionMo
   );
 }
 
-function toRenderableConversationText(value: unknown): string {
-  const text = typeof value === 'string' ? value : '';
-  if (TECHNICAL_HISTORY_OMISSION.test(text)) return '';
-  return stripAgentRelation(text);
-}
 
 function SortableChatItemDesktop({
   ctx,
@@ -1120,35 +1117,6 @@ interface Attachment {
   extractionMode?: 'none' | 'text' | 'ocr' | 'transcription' | 'multimodal';
 }
 
-const normalizeMessageAttachments = (value: unknown, contextId?: string | null): Attachment[] => {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((attachment): attachment is Record<string, unknown> => Boolean(
-      attachment && typeof attachment === 'object' && typeof (attachment as Record<string, unknown>).url === 'string'
-    ))
-    .map((attachment, index) => {
-      const mimeType = String(attachment.mimeType || attachment.mime || 'application/octet-stream');
-      const declaredType = String(attachment.type || '').toLowerCase();
-      const type: Attachment['type'] = declaredType === 'image' || mimeType.startsWith('image/')
-        ? 'image'
-        : declaredType === 'audio' || mimeType.startsWith('audio/')
-          ? 'audio'
-          : declaredType === 'pdf' || mimeType === 'application/pdf'
-            ? 'pdf'
-            : 'generic';
-      return {
-        ...attachment,
-        id: String(attachment.id || `attachment-${index}-${attachment.name || attachment.fileName || 'file'}`),
-        name: String(attachment.name || attachment.fileName || `arquivo-${index + 1}`),
-        type,
-        mimeType,
-        url: String(attachment.url),
-        sizeBytes: Number(attachment.sizeBytes || attachment.size || 0) || undefined,
-        createdAt: safeConvertToDate(attachment.createdAt) || new Date(),
-        contextId: String(attachment.contextId || contextId || ''),
-      };
-    });
-};
 
 const getAssistantAttachments = (value: unknown): Attachment[] => {
   if (!value || typeof value !== 'object') return [];
@@ -1430,7 +1398,7 @@ interface PulsoContextState {
   lightState: LightState;
 }
 
-interface Message {
+export interface Message {
   id: string;
   sender: 'user' | 'lotus' | 'system';
   text: string;
@@ -2517,7 +2485,7 @@ function LivePageContent() {
   // progress item during render (findIndex + filter + some). A long chat with
   // relay updates therefore became quadratic precisely while the composer was
   // updating. Build this index once per message change instead.
-  const progressGroups = React.useMemo(() => buildProgressGroups(currentMessages), [currentMessages]);
+  const {groups: progressGroups, timeline: conversationTimeline} = React.useMemo(() => buildProgressTimeline(currentMessages), [currentMessages]);
 
   const [expandedProgressGroups, setExpandedProgressGroups] = React.useState<Record<string, boolean>>({});
 
@@ -3401,12 +3369,12 @@ function LivePageContent() {
   }, [playingMsgId, ttsAdapter]);
 
   const handleHearClick = React.useCallback((msg: Message) => {
-    handleSpeakText(msg.id, msg.text);
+    handleSpeakText(msg.id, msg.sender === 'lotus' ? humanMessageText(msg.text) : msg.text);
   }, [handleSpeakText]);
 
   const handleCopyText = React.useCallback((msg: Message) => {
     // Clipboard is authored text, never the lossy speech normalization.
-    navigator.clipboard.writeText(msg.text).then(() => {
+    navigator.clipboard.writeText(msg.sender === 'lotus' ? humanMessageText(msg.text) : msg.text).then(() => {
       setToastMessage('texto copiado!');
       setTimeout(() => setToastMessage(null), 2000);
     }).catch(() => {});
@@ -3632,7 +3600,7 @@ function LivePageContent() {
               sender: 'lotus',
               assistantName: assistantIdentity.name,
               agentId: assistantIdentity.agentId,
-              text: req.text || req.message || '',
+              text: toRenderableConversationText(req.text || req.message || ''),
               timestamp: reqTime,
               contextId: req.contextId || null,
               isProgressUpdate: true,
@@ -3847,7 +3815,7 @@ function LivePageContent() {
               sender: 'lotus',
               assistantName: assistantIdentity.name,
               agentId: assistantIdentity.agentId,
-              text: req.text || req.message || '',
+              text: toRenderableConversationText(req.text || req.message || ''),
               timestamp: reqTime,
               contextId: req.contextId || null,
               isProgressUpdate: true,
@@ -6249,11 +6217,12 @@ ${data.transcription}`, {
   const cached_handleHearClick = useLatestCallback(handleHearClick);
   const cached_handleRegisterOpenClawResponse = useLatestCallback(handleRegisterOpenClawResponse);
   const cached_handleRejectProposal = useLatestCallback(handleRejectProposal);
+  const openConversationMesa = React.useCallback((artifact: MesaArtifact) => { setActiveMesaArtifact(artifact); setIsMesaOpen(true); setIsMesaCollapsed(false); }, []);
   // Navigation/composer changes must not rebuild the entire immutable history.
-  const renderedMessages = React.useMemo(() => currentMessages.map((msg) => {
+  const renderConversationMessage = React.useCallback((msg: Message, groups: Map<string, ProgressGroupState>) => {
                 if (msg.isProgressUpdate) {
                   const progressGroupKey = msg.originRequestId || msg.id;
-                  const group = progressGroups.get(progressGroupKey);
+                  const group = groups.get(progressGroupKey);
                   if (!group || msg.id !== group.firstId) return null;
 
                   const groupUpdates = group.updates;
@@ -6298,7 +6267,7 @@ ${data.transcription}`, {
                                     ? 'bg-[#fbf9f5]/55 animate-pulse'
                                     : 'bg-[#fbf9f5]/20'
                                 }`} />
-                                <span>{update.text}</span>
+                                <PulsoMessageContent text={update.text} sender="lotus" contextId={update.contextId || undefined} onOpenMesa={openConversationMesa} />
                               </div>
                             ))}
                           </div>
@@ -6557,7 +6526,7 @@ ${data.transcription}`, {
                         <>
                           {msg.handoffStatus === 'executed' && msg.createdEntityRef && (
                             <p className="text-[10px] font-mono text-white bg-white/10 p-2 rounded-lg select-all border border-white/10 mt-2">
-                              tarefa criada: {msg.createdEntityRef}
+                              tarefa criada
                             </p>
                           )}
 
@@ -6622,48 +6591,12 @@ ${data.transcription}`, {
                         </>
                       )}
 
-                    {isLotus && msg.interpretation?.handoff && !msg.openclawResult && (msg.handoffStatus === 'requested' || msg.handoffStatus === 'queued_for_openclaw') && (
-                      <div className="mt-2.5 pt-2 border-t border-white/10 text-left">
-                        {registeringForId === msg.id ? (
-                          <div className="space-y-2">
-                            <textarea
-                              value={openclawDraft}
-                              onChange={e => setOpenclawDraft(e.target.value)}
-                              placeholder="cole a resposta do openclaw (responseText)..."
-                              className="w-full text-xs text-[#fbf9f5] bg-white/10 border border-white/20 focus:border-white rounded-xl px-3 py-2 outline-none resize-none font-mono placeholder-white/30 lowercase"
-                              rows={3}
-                              disabled={submittingResponse}
-                            />
-                            <div className="flex justify-end gap-3">
-                              <button
-                                onClick={() => { setRegisteringForId(null); setOpenclawDraft(''); }}
-                                className="text-[9px] text-[#fbf9f5]/50 hover:text-white lowercase bg-transparent border-none cursor-pointer outline-none"
-                              >
-                                cancelar
-                              </button>
-                              <button
-                                onClick={() => cached_handleRegisterOpenClawResponse(msg)}
-                                disabled={!openclawDraft.trim() || submittingResponse}
-                                className="text-[9px] font-bold text-white disabled:opacity-35 lowercase bg-transparent border-none cursor-pointer outline-none"
-                              >
-                                [ registrar ]
-                              </button>
-                            </div>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => setRegisteringForId(msg.id)}
-                            className="text-[9px] font-light text-[#fbf9f5]/60 hover:text-white transition-colors lowercase bg-transparent border-none cursor-pointer outline-none"
-                          >
-                            [ registrar retorno da lótus manualmente ]
-                          </button>
-                        )}
-                      </div>
-                    )}
+
                   </div>
                 </div>
               );
-            }), [currentMessages, progressGroups, expandedProgressGroups, playingMsgId, playingState, approvalNotes, submittingApprovalId, submittingExecutionId, registeringForId, openclawDraft, submittingResponse, setIsMesaOpen, setIsMesaCollapsed, cached_handleApproveProposal, cached_handleCopyText, cached_handleExecuteProposal, cached_handleHearClick, cached_handleRegisterOpenClawResponse, cached_handleRejectProposal]);
+            }, [openConversationMesa, expandedProgressGroups, playingMsgId, playingState, approvalNotes, submittingApprovalId, submittingExecutionId, registeringForId, openclawDraft, submittingResponse, setIsMesaOpen, setIsMesaCollapsed, cached_handleApproveProposal, cached_handleCopyText, cached_handleExecuteProposal, cached_handleHearClick, cached_handleRegisterOpenClawResponse, cached_handleRejectProposal]);
+  const renderedMessages = React.useMemo(() => conversationTimeline.map(msg => renderConversationMessage(msg, progressGroups)), [conversationTimeline, progressGroups, renderConversationMessage]);
 
 
   if (loading) {
@@ -7054,12 +6987,12 @@ ${data.transcription}`, {
     setLiveExpanded(open);
     if(open!==liveExpanded) window.addEventListener('pulso:navigation-committed',()=>{if(liveLayerRef.current?.dataset.expanded==='true'){const target=liveFocusRef.current; if(target?.isConnected&&liveLayerRef.current?.contains(target))target.focus({preventScroll:true});else liveLayerRef.current?.focus({preventScroll:true});}else liveToggleRef.current?.focus({preventScroll:true});},{once:true});
   }
-  async function chooseBench(id:DockBenchId):Promise<boolean>{
+  async function chooseBench(id:DockBenchId,sourceNode=activeContextNode):Promise<boolean>{
     setEixoRequestedTarget(undefined);
-    if(['forma','verbo','eco','ritmo'].includes(id)){await chooseMiniapp(id as PulsoMiniapp,true);return true;}
+    if(['forma','verbo','eco','ritmo'].includes(id)){await chooseMiniapp(id as PulsoMiniapp,true,sourceNode);return true;}
     if(!await preserveWorkspace())return false;
     const same=(id==='eixo'&&isEixoOpen)||(id==='trama'&&isTramaOpen)||id===pendingBench;
-    if(!same)setWorkspaceNode({...activeContextNode});
+    if(!same)setWorkspaceNode({...sourceNode});
     setActiveMiniapp(null);setMiniappBinding(null);setIsEixoOpen(id==='eixo');setIsTramaOpen(id==='trama');
     setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
@@ -7078,9 +7011,11 @@ ${data.transcription}`, {
     setWorkspaceNode({...node});setActiveMiniapp(null);setPendingBench(null);setIsTramaOpen(false);setIsEixoOpen(true);setStudioHomeRequested(false);setLiveExpanded(false);
     setEixoRequestedTarget({...target,projectId:project.id,nonce:crypto.randomUUID()});
   }
-  async function navigatePresenceDestination(target:PresenceDestination){
-    if(target.type==='project'){await openEixoTarget({contextId:presenceTargetNode.contextId,projectId:target.projectId});}
-    else if(!await chooseBench(target.bench))return;
+  async function navigatePresenceDestination(target:PresenceDestination & {contextId?:string}){
+    const sourceNode=target.contextId?allContextNodes.find(n=>n.contextId===target.contextId):presenceTargetNode;
+    if(!sourceNode)throw Error('conversa de origem não localizada · trabalho preservado');
+    if(target.type==='project'){await openEixoTarget({contextId:sourceNode.contextId,projectId:target.projectId});}
+    else if(!await chooseBench(target.bench,sourceNode))return;
     navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(false);});
   }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
@@ -7753,15 +7688,7 @@ ${data.transcription}`, {
                       markContextAsRead(contextNode.contextId);
                       if (shouldFocusComposer) focusComposer();
                     }}
-                    onOpenMesa={(artifact) => {
-                      setActiveMesaArtifact(artifact);
-                      setIsMesaOpen(true);
-                      setIsMesaCollapsed(false);
-                    }}
-                    playingMsgId={playingMsgId}
-                    playingState={playingState}
-                    onHearMessage={handleHearClick}
-                    onCopyMessage={handleCopyText}
+                    renderMessage={renderConversationMessage}
                     lastReadAt={lastReadTimes[contextNode.contextId] || pageLoadReadFallback}
                   />
                 </div>
