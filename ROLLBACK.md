@@ -1036,3 +1036,17 @@ Reversão:
 
 ## Candidata 0.1.5 · 01/12/2026
 Baseline web 58efeaef e desktop 698d5728. Antes de instalação, preservar o bundle atual fora de /Applications com assinatura e hash. Voltar por troca atômica do bundle, sem remover Application Support, preferências, keychains ou bancos. Nenhuma migração de dados neste corte. Preparação da fonte é reversível por git revert do commit desta candidata.
+## Alinhamento srv e PRUMO · 01/12/2026
+Candidata derivada de main 0.1.5 + LASTRO/PRUMO + correção de voz 4f3b6bd7. Checkout anterior e ajustes locais preservados; ver docs/PULSO-CANDIDATE-ALIGNMENT-v1.md e docs/PULSO-SRV-LOCAL-ROLLBACK-HISTORY-20261201.md. Reversão do runner mantém origem/portal/dados; não reiniciar Gateway nem alterar aplicativos dos Macs.
+
+## Glifos sem emoji · 01/12/2026
+Reverter somente o commit de glifos/retomada, preservando as alterações financeiras preexistentes e qualquer trabalho posterior. Baselines dos sete componentes, package.json e AGENTS.md em /root/proofs/pulso-glyphs-resume-20261201. AgentGlyph.tsx e check-agent-glyphs.cjs são novos. Nenhuma migração, cookie, consentimento ou dado de projeto foi modificado. Hot reload da candidata; sem pacote nativo ou promoção de produção. Reversão de apresentação não revoga a decisão de não usar emojis.
+
+## Split parity · 02/12/2026
+Baseline 8775c8ca. Isolated fix/split-parity-20261202 changes only conversation rendering/projection. Candidate integration must preserve unrelated finance edits. To undo: git revert the split parity commit in the candidate, without resetting unrelated files; dev frontend reloads. Source history, credentials, requests and installed applications are untouched. Private proofs: /root/proofs/pulso-split-parity-20261202.
+
+## 02/12/2026 · ritmo móvel do chat
+Baseline b6c7de9b. Reverter apenas o commit fix(mobile): compact shared chat rhythm, ou remover o bloco @media logo após as regras pulso-chat-markdown. Não reverter alterações financeiras paralelas. Mudança restrita à candidata; oficial e nativos intactos. Sem alteração de dados, tamanho de fonte, quebras autorais ou controles.
+
+## 02/12/2026 · LASTRO Business resultado v2
+Baseline809c016f. Reverter somente commit de relatório nativo/centros (scripts/finance-engines e LastroEngineWorkspace). Retirar PULSO_FINANCE_ENGINES_CONFIG do ambiente do runner da candidata para voltar ao registro anterior vazio; manter o arquivo dedicado protegido como evidência, sem apagar dados. Credenciais originais, laboratórios e configurações financeiras existentes intactos. Não reverter os dois arquivos financeiros modificados em paralelo. Preservar origem privada44989 e portas3115/33115. Nenhum rollback de dados necessário: apenas leituras.

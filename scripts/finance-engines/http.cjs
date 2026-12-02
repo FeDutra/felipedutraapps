@@ -15,8 +15,8 @@ function createEngineHandler({verify,registry=loadRegistry,reader=readSnapshot}=
    if(pathname.endsWith('/connections')){send(200,{version:1,engines:bindings.filter(b=>b.allowedUids.includes(user.uid)).map(publicBinding),bankConnection:{provider:'pluggy',state:'existing_projection_preserved',newConsent:'not_implemented_here',payments:false},configured:bindings.some(b=>b.allowedUids.includes(user.uid))});return true;}
    let size=0;const parts=[];for await(const part of req){size+=part.length;if(size>8192)throw new FinanceError('request_too_large',413);parts.push(part);}
    let input;try{input=JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{throw new FinanceError('invalid_request',400);}
-   if(!input||Object.keys(input).some(k=>!['bindingId','period'].includes(k)))throw new FinanceError('invalid_request',400);
-   const binding=selectBinding(bindings,user.uid,input.bindingId);send(200,await reader(binding,input.period,{signal:controller.signal}));
+   if(!input||Object.keys(input).some(k=>!['bindingId','period','costCenterId'].includes(k)))throw new FinanceError('invalid_request',400);
+   const binding=selectBinding(bindings,user.uid,input.bindingId);send(200,await reader(binding,input.period,{signal:controller.signal,costCenterId:input.costCenterId}));
   }catch(e){send(e instanceof FinanceError?e.status:503,{error:e instanceof FinanceError?e.code:'finance_engine_unavailable'});}finally{req.off?.('aborted',cancel);res.off?.('close',cancel);}return true;
  };
 }
