@@ -1,8 +1,12 @@
-# Entrega exata e micro app na MESA · v1.0
+# Entrega exata e micro app na MESA · v1.1
 
 Decisão de Fe: 02/12/2026. Estado: requisito aprovado e incluído nos ajustes; implementação geral pendente. Este registro não altera o frontend nem homologa deep links.
 
 ## Regra de produto
+
+**Contrato obrigatório de plataforma, não exceção por bancada.** Aplica-se a todas as bancadas, apps e mini apps atuais e futuros, em qualquer Ambiente e modo de conversa. GUAYI e LASTRO são casos de validação; não delimitam a cobertura. Toda nova bancada deve nascer com o mesmo contrato de entrega exata e as duas opções MESA/bancada. Nenhuma pode ser declarada integrada/pronta sem comprovar ambos os caminhos até seu objeto canônico. Falta de suporte nas existentes é dívida explícita de adequação, não dispensa do padrão.
+
+O contrato e os controles de entrega devem pertencer à camada compartilhada da plataforma. Cada bancada fornece somente resolução de identidade/versão, superfície contextual e abertura do objeto, reutilizando adaptadores e regras comuns. A cobertura deve ser inventariada pelo registro central de bancadas e capacidades, incluindo futuras entradas; não manter lista fixa com apenas os dois pilotos.
 
 Toda entrega criada ou alterada por Lótus ou especialista retorna à conversa com duas opções associadas à própria entrega:
 
@@ -54,3 +58,5 @@ Provar clique real em cliente autenticado até objeto correto, com material já 
 ## Histórico
 
 - v1.0 · 02/12/2026: requisito transversal aprovado; dois casos concretos e critérios de aceite registrados. Substitui o aceite de link genérico da bancada como entrega suficiente, mantendo a regra de não inventar destinos.
+
+- v1.1 · 02/12/2026: Fe reforçou cobertura obrigatória de todas as bancadas presentes e futuras. Contrato na camada compartilhada, inventário pelo registro central e gate de integração por bancada. Implementação transversal permanece pendente.
