@@ -1,6 +1,6 @@
 # Preparação do próximo build · 02/12/2026 · v1.0
 
-Fe pediu acumular ajustes para fazer build em breve. Estado: lista de preparação, sem disparo de build, instalação ou publicação. Revalidar origem/commit e provas antes de congelar a release. Datas/estados abaixo referem-se aos recibos existentes, não a novos testes desta pesquisa.
+Fe pediu acumular ajustes para fazer build em breve. Estado: lista de preparação, sem disparo de build ou publicação. Instalações de bastidor autorizadas posteriormente são registradas abaixo. Revalidar origem/commit e provas antes de congelar a release. Datas/estados abaixo referem-se aos recibos existentes, não a novos testes desta pesquisa.
 
 ## Pacote a reconciliar
 
@@ -25,3 +25,6 @@ Fe pediu acumular ajustes para fazer build em breve. Estado: lista de preparaç�
 5. Promoção e instalação são etapa posterior, com prova no cliente e reversão. O pedido atual não dispara esses efeitos.
 
 Referências: PULSO-CANDIDATE-ALIGNMENT-v1.md; PULSO-ENTREGA-EXATA-MESA-v1.md; PULSO-OPENDESIGN-ECOSSISTEMA-v1.md; recibos de02/12 em memória e fontes Notion.
+
+## Capacidade de bastidor instalada após pesquisa
+Motion Package 0.2.0 instalado e testado no Gateway; não adiciona dependências ao frontend/app. Importador contextual MESA/FORMA/RITMO continua pendente e deve seguir o contrato universal de entrega. Nenhum estúdio externo entra automaticamente no build.
