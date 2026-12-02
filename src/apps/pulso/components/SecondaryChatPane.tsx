@@ -1,6 +1,6 @@
 'use client';
 import {visibleConversationInput} from '../lib/visibleConversationInput';
-import {closedQuestionRequest,conversationDate,runtimeBoilerplate} from '../lib/chatRequestPresentation';
+import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,conversationDate,runtimeBoilerplate} from '../lib/chatRequestPresentation';
 import React from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../../shared/lib/firebase/client';
@@ -70,7 +70,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
         const data = docSnap.data();
         if (data.archived === true || closedQuestionRequest(data) || runtimeBoilerplate(data)) return;
         const timestamp = conversationDate(data.requestedAt) || conversationDate(data.createdAt) || new Date(0);
-        if (data.requestType !== 'active_message' && data.requestType !== 'progress_update' && (data.input || data.rawInput)) {
+        if (data.requestType !== 'active_message' && data.requestType !== 'progress_update' && (data.displayInput || data.input || data.rawInput || data.attachments?.length)) {
           items.push({
             id: `user-${docSnap.id}`,
             sender: 'user',
@@ -85,7 +85,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
         if (data.requestType === 'progress_update' && (data.text || data.message)) {
           const assistantIdentity = resolveAssistantIdentity(data, contextNode.openclawSessionKey);
           items.push({
-            id: `progress-${docSnap.id}`,
+            id: `lotus-progress-${docSnap.id}`,
             sender: 'lotus',
             assistantName: assistantIdentity.name,
             agentId: assistantIdentity.agentId,
@@ -98,7 +98,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           });
         }
         const responseText = toRenderableConversationText(getAssistantResponseText(data));
-        const accepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(data.status || '');
+        const accepted = VISIBLE_RESPONSE_STATUSES.includes(data.status || '');
         const assistantIdentity = resolveAssistantIdentity(data, contextNode.openclawSessionKey);
         const responseAttachments = normalizeConversationAttachments(
           data.openclawResult?.attachments || data.responseAttachments || (data.requestType === 'active_message' ? data.attachments : undefined)
@@ -131,13 +131,13 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
 
       const latestRequest = [...snapshot.docs]
         .map((docSnap) => docSnap.data())
-        .filter((data) => data.requestType !== 'progress_update')
+        .filter((data) => !data.archived && data.requestType !== 'progress_update' && !closedQuestionRequest(data) && !runtimeBoilerplate(data))
         .sort((a, b) => {
           const aTime = a.requestedAt?.toMillis?.() || a.clientCreatedAtMs || 0;
           const bTime = b.requestedAt?.toMillis?.() || b.clientCreatedAtMs || 0;
           return bTime - aTime;
         })[0];
-      setIsPending(Boolean(latestRequest && !['success', 'completed', 'proposal_ready', 'needs_approval', 'needs_clarification', 'error', 'timeout', 'failed', 'blocked'].includes(latestRequest.status || '')));
+      setIsPending(Boolean(latestRequest && ![...VISIBLE_RESPONSE_STATUSES, 'error', 'timeout', 'failed'].includes(latestRequest.status || '')));
     });
     return () => unsubscribe();
   }, [contextNode.contextId, contextNode.openclawSessionKey]);

@@ -11,7 +11,7 @@ import {PresenceCanvas} from '../components/PresenceCanvas';
 import {type EixoTarget} from '../components/ContextProjectLinks';
 import {ReminderBanner,type ReminderNotice} from '../components/ReminderBanner';
 import {areaInAmbiente} from '../lib/areaAmbientes';
-import {closedQuestionRequest,runtimeBoilerplate} from '../lib/chatRequestPresentation';
+import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,runtimeBoilerplate} from '../lib/chatRequestPresentation';
 import { isPresenceMessageOrigin, presencePresentation, workspaceOrbSize, type PresenceSurface } from '../lib/presencePresentation';
 import { useNavigationState, navigatePulso, navigationIsCommitting } from '../lib/navigationMotion';
 import { useLatestCallback } from '../hooks/useLatestCallback';
@@ -3621,7 +3621,7 @@ function LivePageContent() {
             const assistantIdentity = resolveAssistantIdentity(req, activeContextNode.openclawSessionKey);
             const responseOriginRequestId = req.meta?.originRequestId || req.openclawResult?.meta?.originRequestId || req.originRequestId || req.id;
             
-            const isAcceptedStatus = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(status || '');
+            const isAcceptedStatus = VISIBLE_RESPONSE_STATUSES.includes(status || '');
             if (isAcceptedStatus && (hasRealResponse || responseAttachments.length > 0)) {
               console.log('[PULSO_RESPONSE_RENDERED]', { requestId: req.id, responseText });
               chatHistory.push({
@@ -3996,7 +3996,7 @@ function LivePageContent() {
               }
             }
 
-            const isAcceptedStatus = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(status || '');
+            const isAcceptedStatus = VISIBLE_RESPONSE_STATUSES.includes(status || '');
             if (isAcceptedStatus && (hasRealResponse || responseAttachments.length > 0)) {
               console.log('[PULSO_RESPONSE_RENDERED]', { requestId: req.id, responseText });
               chatHistory.push({
@@ -4172,7 +4172,7 @@ function LivePageContent() {
             if(req.status==='success'&&req.requestType==='conversation_command'&&req.contextId)relationReceiverRef.current(req.contextId,req.id||docSnap.id,getAssistantResponseText(req)||'');
             const responseText = toRenderableConversationText(getAssistantResponseText(req));
             const responseAttachments = getAssistantAttachments(req);
-            const isAccepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(req.status || '');
+            const isAccepted = VISIBLE_RESPONSE_STATUSES.includes(req.status || '');
             if (!contextId || req.archived === true || !isAccepted || (!responseText?.trim() && responseAttachments.length === 0)) return;
 
             const incomingDate = safeConvertToDate(req.updatedAt)
@@ -4208,7 +4208,7 @@ function LivePageContent() {
             if(req.status==='success'&&req.requestType==='conversation_command'&&req.contextId)relationReceiverRef.current(req.contextId,requestId,getAssistantResponseText(req)||'');
             const responseText = toRenderableConversationText(getAssistantResponseText(req));
             const responseAttachments = getAssistantAttachments(req);
-            const isAccepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(req.status || '');
+            const isAccepted = VISIBLE_RESPONSE_STATUSES.includes(req.status || '');
             if (!contextId || req.archived === true || !isAccepted || (!responseText?.trim() && responseAttachments.length === 0)) return;
             if (globalIncomingSeenRef.current.has(requestId)) return;
 
@@ -6307,7 +6307,7 @@ ${data.transcription}`, {
                             {msg.replyTo.sender === 'lotus' ? 'lótus' : 'fê'}
                           </span>
                           <span className="block text-[10px] text-[#fbf9f5]/50 font-light leading-snug line-clamp-2">
-                            {msg.replyTo.text.slice(0, 120)}{msg.replyTo.text.length > 120 ? '…' : ''}
+                            {(msg.replyTo.sender === 'lotus' ? humanMessageText(msg.replyTo.text) : msg.replyTo.text).slice(0, 120)}{humanMessageText(msg.replyTo.text).length > 120 ? '…' : ''}
                           </span>
                         </div>
                       )}
