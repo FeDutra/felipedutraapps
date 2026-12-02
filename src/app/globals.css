@@ -1696,3 +1696,12 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 .pulso-chat-markdown li > p { margin-block: 0; }
 .pulso-chat-markdown li > p + p, .pulso-chat-markdown li > :is(ul, ol) { margin-top: .25em; }
 .pulso-chat-markdown pre { white-space: pre; overflow-x: auto; }
+
+/* Compact phone reading without changing desktop or authored line breaks. */
+@media (max-width: 767px) {
+  .pulso-chat-markdown { line-height: 1.45; }
+  .pulso-chat-markdown > * + * { margin-top: .45em; }
+  .pulso-chat-markdown li + li,
+  .pulso-chat-markdown li > p + p,
+  .pulso-chat-markdown li > :is(ul, ol) { margin-top: .15em; }
+}

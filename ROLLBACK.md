@@ -993,3 +993,6 @@ Reverter somente o commit de glifos/retomada, preservando as alterações financ
 
 ## Split parity · 02/12/2026
 Baseline 8775c8ca. Isolated fix/split-parity-20261202 changes only conversation rendering/projection. Candidate integration must preserve unrelated finance edits. To undo: git revert the split parity commit in the candidate, without resetting unrelated files; dev frontend reloads. Source history, credentials, requests and installed applications are untouched. Private proofs: /root/proofs/pulso-split-parity-20261202.
+
+## 02/12/2026 · ritmo móvel do chat
+Baseline b6c7de9b. Reverter apenas o commit fix(mobile): compact shared chat rhythm, ou remover o bloco @media logo após as regras pulso-chat-markdown. Não reverter alterações financeiras paralelas. Mudança restrita à candidata; oficial e nativos intactos. Sem alteração de dados, tamanho de fonte, quebras autorais ou controles.
