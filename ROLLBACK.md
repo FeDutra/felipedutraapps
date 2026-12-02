@@ -996,3 +996,6 @@ Baseline 8775c8ca. Isolated fix/split-parity-20261202 changes only conversation 
 
 ## 02/12/2026 · ritmo móvel do chat
 Baseline b6c7de9b. Reverter apenas o commit fix(mobile): compact shared chat rhythm, ou remover o bloco @media logo após as regras pulso-chat-markdown. Não reverter alterações financeiras paralelas. Mudança restrita à candidata; oficial e nativos intactos. Sem alteração de dados, tamanho de fonte, quebras autorais ou controles.
+
+## 02/12/2026 · LASTRO Business resultado v2
+Baseline809c016f. Reverter somente commit de relatório nativo/centros (scripts/finance-engines e LastroEngineWorkspace). Retirar PULSO_FINANCE_ENGINES_CONFIG do ambiente do runner da candidata para voltar ao registro anterior vazio; manter o arquivo dedicado protegido como evidência, sem apagar dados. Credenciais originais, laboratórios e configurações financeiras existentes intactos. Não reverter os dois arquivos financeiros modificados em paralelo. Preservar origem privada44989 e portas3115/33115. Nenhum rollback de dados necessário: apenas leituras.
