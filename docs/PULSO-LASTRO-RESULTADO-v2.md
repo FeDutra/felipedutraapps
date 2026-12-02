@@ -32,3 +32,6 @@ Skills operacionais: financial-reconciliation-operations e pulso-miniapp-workflo
 
 ### Canária local concluída
 13 verificações autenticadas passaram: origem/sessão, identificação sintética, privacidade, totais nativos, filtro de centro e GL, seleção entre vistas, quatro larguras e recarga com privacidade restabelecida. Zero exceções de página. Conferência na origem srv ainda será registrada separadamente.
+
+### Entrega na candidata srv verificada
+Fonte292aaf85 na origem privada vigente.13verificações autenticadas passaram novamente, incluindo recarga/reabertura com valores ocultos; zero exceções. Requisição da API sem autenticação recusada401. Registro sintético ativado apenas no runner candidato; processo anterior substituído preservando ambiente/origem e portas. Canária auxiliar encerrada. Oficial permanecebe3a3106/0.1.5; apps/Core intocados. Patch das duas alterações financeiras preexistentes preservado por SHA-256 idêntico. Tentativas anteriores com timeout de navegação/hidratação preservadas; ensaio final esperou o controle real de saída da Presença, sem alterar o produto para acomodar teste.
