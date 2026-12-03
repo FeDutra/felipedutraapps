@@ -12,5 +12,6 @@ export async function workbenchFetch(input:RequestInfo|URL,init?:RequestInit):Pr
  const scopedFile=path.startsWith('/api/miniapps/studio-library/files/')&&new URL(path,'https://runtime.local').searchParams.has('access');
  if(scopedFile)headers.delete('Authorization');else{const user=await authService.ensurePulsoAuthReady();headers.set('Authorization','Bearer '+await user.getIdToken());}
  const target=input instanceof Request?new Request(workbenchURL(path),input):workbenchURL(path);
- return globalThis.fetch(target,{...init,headers,credentials:'omit',referrerPolicy:'no-referrer'});
+ // Keep the private portal session on same-origin requests; never send its cookies cross-origin.
+ return globalThis.fetch(target,{...init,headers,credentials:'same-origin',referrerPolicy:'no-referrer'});
 }

@@ -16,3 +16,6 @@ export function runtimeBoilerplate(request: {requestType?:string;source?:string;
  if(request.requestType==='active_message' && request.source==='openclaw_active_delivery' && request.meta?.bridgeStatus==='error')return true;
  return request.requestType==='progress_update' && ['error','timeout','interrupted'].includes(request.meta?.phase||'') && /^(?:A execução foi interrompida antes de produzir|A tentativa terminou sem resposta|Esta tentativa foi interrompida)/.test(text);
 }
+
+/** Response-bearing states, including proposal lifecycle after reload. */
+export const VISIBLE_RESPONSE_STATUSES = ['success', 'completed', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked', 'waiting_user_approval', 'approved_by_user', 'rejected_by_user', 'executed', 'execution_blocked'];

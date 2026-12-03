@@ -1,28 +1,18 @@
 'use client';
 import {visibleConversationInput} from '../lib/visibleConversationInput';
-import {closedQuestionRequest,conversationDate,runtimeBoilerplate} from '../lib/chatRequestPresentation';
+import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,conversationDate,runtimeBoilerplate} from '../lib/chatRequestPresentation';
 import React from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../../../shared/lib/firebase/client';
 import { firestorePaths } from '../services/firestorePaths';
-import { ArrowDown, ChevronDown, ChevronRight, X } from 'lucide-react';
+import { ArrowDown, X } from 'lucide-react';
 import type { PulsoContextNode } from '../types/pulso.types';
-import type { MesaArtifact } from './MesaPanel';
-import { PulsoMessageContent } from './chat/PulsoMessageContent';
-import { MessageActions, type Message as RenderMessage } from './chat/MessageRenderer';
-import { MessageAttachments, type RenderableAttachment } from './chat/MessageAttachments';
+import type { Message as PaneMessage } from '../pages/LivePage';
+import { toRenderableConversationText } from '../lib/conversationText';
+import { normalizeConversationAttachments } from '../lib/conversationAttachments';
 import { useConversationReadingAnchor } from '../hooks/useConversationReadingAnchor';
 import { getAssistantResponseText, resolveAssistantIdentity } from '../lib/assistantIdentity';
 import { buildProgressTimeline } from '../lib/progressTimeline';
-
-interface PaneMessage extends RenderMessage {
-  sender: 'user' | 'lotus';
-  isProgressUpdate?: boolean;
-  phase?: string | null;
-  originRequestId?: string | null;
-  requestId?: string;
-  attachments?: RenderableAttachment[];
-}
 
 interface SecondaryChatPaneProps {
   contextNode: PulsoContextNode;
@@ -30,45 +20,11 @@ interface SecondaryChatPaneProps {
   onClose: () => void;
   isFocused: boolean;
   onFocus: (focusComposer?: boolean) => void;
-  onOpenMesa: (artifact: MesaArtifact) => void;
-  playingMsgId: string | null;
-  playingState: 'stopped' | 'preparing' | 'playing' | 'error/fallback';
-  onHearMessage: (message: RenderMessage) => void;
-  onCopyMessage: (message: RenderMessage) => void;
+  renderMessage: (message: PaneMessage, groups: ReturnType<typeof buildProgressTimeline<PaneMessage>>['groups']) => React.ReactNode;
   lastReadAt?: string | null;
   entryKey?: string;
   active?: boolean;
 }
-
-const TECHNICAL_HISTORY_OMISSION = /^\s*\[chat\.history omitted: message too large\]\s*$/i;
-
-function toRenderableConversationText(value: unknown): string {
-  const text = typeof value === 'string' ? value : '';
-  return TECHNICAL_HISTORY_OMISSION.test(text) ? '' : text;
-}
-
-// Mesma identidade visual do chat principal — sem moldura, sem cabeçalho de
-// widget, sem input próprio. É a mesma sessão, só ao lado. O input
-// permanece único, fixo embaixo ao centro; o foco decide pra qual painel ele
-// escreve.
-const normalizeAttachments = (value: unknown): RenderableAttachment[] => {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((attachment): attachment is Record<string, unknown> => Boolean(
-      attachment && typeof attachment === 'object' && typeof (attachment as Record<string, unknown>).url === 'string'
-    ))
-    .map((attachment, index) => {
-      const name = String(attachment.name || attachment.fileName || `arquivo-${index + 1}`);
-      return {
-        id: String(attachment.id || `attachment-${index}-${name}`),
-        name,
-        type: typeof attachment.type === 'string' ? attachment.type : undefined,
-        mimeType: String(attachment.mimeType || attachment.mime || 'application/octet-stream'),
-        url: String(attachment.url),
-        sizeBytes: Number(attachment.sizeBytes || attachment.size || 0) || undefined,
-      };
-    });
-};
 
 export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
   contextNode,
@@ -76,18 +32,13 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
   onClose,
   isFocused,
   onFocus,
-  onOpenMesa,
-  playingMsgId,
-  playingState,
-  onHearMessage,
-  onCopyMessage,
+  renderMessage,
   lastReadAt,
   entryKey,
   active = true,
 }) => {
   const [messages, setMessages] = React.useState<PaneMessage[]>([]);
   const [isPending, setIsPending] = React.useState(false);
-  const [expandedProgressGroups, setExpandedProgressGroups] = React.useState<Record<string, boolean>>({});
   const contextAssistant = resolveAssistantIdentity(
     contextNode as unknown as Record<string, unknown>,
     contextNode.openclawSessionKey,
@@ -119,23 +70,27 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
         const data = docSnap.data();
         if (data.archived === true || closedQuestionRequest(data) || runtimeBoilerplate(data)) return;
         const timestamp = conversationDate(data.requestedAt) || conversationDate(data.createdAt) || new Date(0);
-        if (data.requestType !== 'active_message' && data.requestType !== 'progress_update' && (data.input || data.rawInput)) {
+        if (data.requestType !== 'active_message' && data.requestType !== 'progress_update' && (data.displayInput || data.input || data.rawInput || data.attachments?.length)) {
           items.push({
             id: `user-${docSnap.id}`,
             sender: 'user',
             text: visibleConversationInput(data),
             timestamp,
-            attachments: normalizeAttachments(data.attachments),
+            contextId: contextNode.contextId,
+            originMode: data.originMode || data.mode,
+            replyTo: data.replyTo,
+            attachments: normalizeConversationAttachments(data.attachments),
           });
         }
         if (data.requestType === 'progress_update' && (data.text || data.message)) {
           const assistantIdentity = resolveAssistantIdentity(data, contextNode.openclawSessionKey);
           items.push({
-            id: `progress-${docSnap.id}`,
+            id: `lotus-progress-${docSnap.id}`,
             sender: 'lotus',
             assistantName: assistantIdentity.name,
             agentId: assistantIdentity.agentId,
-            text: data.text || data.message,
+            text: toRenderableConversationText(data.text || data.message),
+            contextId: contextNode.contextId,
             timestamp,
             isProgressUpdate: true,
             phase: data.meta?.phase || null,
@@ -143,9 +98,9 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           });
         }
         const responseText = toRenderableConversationText(getAssistantResponseText(data));
-        const accepted = ['success', 'proposal_ready', 'needs_approval', 'needs_clarification', 'blocked'].includes(data.status || '');
+        const accepted = VISIBLE_RESPONSE_STATUSES.includes(data.status || '');
         const assistantIdentity = resolveAssistantIdentity(data, contextNode.openclawSessionKey);
-        const responseAttachments = normalizeAttachments(
+        const responseAttachments = normalizeConversationAttachments(
           data.openclawResult?.attachments || data.responseAttachments || (data.requestType === 'active_message' ? data.attachments : undefined)
         );
         if (accepted && (responseText?.trim() || responseAttachments.length > 0)) {
@@ -160,6 +115,13 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
             requestId: docSnap.id,
             originRequestId: data.originRequestId || data.meta?.originRequestId || data.openclawResult?.meta?.originRequestId || null,
             openclawResult: data.openclawResult,
+            contextId: contextNode.contextId,
+            originMode: data.originMode || data.mode,
+            interpretation: data.interpretation,
+            handoffStatus: data.status,
+            originalCommand: data.summary || data.title,
+            createdEntityRef: data.createdEntityRef,
+            executionError: data.executionError,
             attachments: responseAttachments,
           });
         }
@@ -169,13 +131,13 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
 
       const latestRequest = [...snapshot.docs]
         .map((docSnap) => docSnap.data())
-        .filter((data) => data.requestType !== 'progress_update')
+        .filter((data) => !data.archived && data.requestType !== 'progress_update' && !closedQuestionRequest(data) && !runtimeBoilerplate(data))
         .sort((a, b) => {
           const aTime = a.requestedAt?.toMillis?.() || a.clientCreatedAtMs || 0;
           const bTime = b.requestedAt?.toMillis?.() || b.clientCreatedAtMs || 0;
           return bTime - aTime;
         })[0];
-      setIsPending(Boolean(latestRequest && !['success', 'completed', 'proposal_ready', 'needs_approval', 'needs_clarification', 'error', 'timeout', 'failed', 'blocked'].includes(latestRequest.status || '')));
+      setIsPending(Boolean(latestRequest && ![...VISIBLE_RESPONSE_STATUSES, 'error', 'timeout', 'failed'].includes(latestRequest.status || '')));
     });
     return () => unsubscribe();
   }, [contextNode.contextId, contextNode.openclawSessionKey]);
@@ -184,6 +146,8 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
     () => buildProgressTimeline(messages),
     [messages],
   );
+
+  const renderedMessages = React.useMemo(() => timeline.map(msg => renderMessage(msg, progressGroups)), [timeline, progressGroups, renderMessage]);
 
   return (
     <div
@@ -218,85 +182,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
       </div>
 
       <div ref={scrollRef} onScroll={handleScroll} className="absolute inset-0 min-w-0 max-w-full overflow-x-hidden overflow-y-auto no-scrollbar chat-fade-mask px-4 md:px-6 py-6 pt-12 space-y-8">
-        {timeline.map((msg) => msg.isProgressUpdate ? (() => {
-          const progressGroupKey = msg.originRequestId || msg.id;
-          const group = progressGroups.get(progressGroupKey);
-          if (!group || msg.id !== group.firstId) return null;
-          const isExpanded = expandedProgressGroups[progressGroupKey] ?? !group.hasFinalResponse;
-          return (
-            <div key={msg.id} className="flex min-w-0 w-full max-w-full justify-start animate-fade-in py-1">
-              <div className="min-w-0 w-full max-w-[85%] border-l border-white/10 pl-3">
-                <button
-                  type="button"
-                  onClick={() => setExpandedProgressGroups(previous => ({
-                    ...previous,
-                    [progressGroupKey]: !(previous[progressGroupKey] ?? !group.hasFinalResponse),
-                  }))}
-                  className="group flex items-center gap-2 bg-transparent border-none p-0 text-left cursor-pointer outline-none text-[#fbf9f5]/45 hover:text-[#fbf9f5]/70 transition-colors"
-                  aria-expanded={isExpanded}
-                >
-                  {group.hasFinalResponse || group.hasInterruptedState ? (
-                    <span className="h-1 w-1 rounded-full bg-[#fbf9f5]/25" />
-                  ) : (
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b]/65 animate-pulse shadow-[0_0_8px_rgba(245,158,11,0.35)]" />
-                  )}
-                  <span className="text-xs font-light tracking-wide">
-                    {group.hasFinalResponse ? 'Processo concluído' : group.hasInterruptedState ? 'Processo interrompido' : 'Em andamento'}
-                  </span>
-                  <span className="text-[#fbf9f5]/25 transition-transform duration-200">
-                    {isExpanded ? <ChevronDown size={13} strokeWidth={1.5} /> : <ChevronRight size={13} strokeWidth={1.5} />}
-                  </span>
-                </button>
-                {isExpanded && (
-                  <div className="mt-2 space-y-2 pb-1">
-                    {group.updates.map((update, updateIndex) => (
-                      <div key={update.id} className="flex items-start gap-2.5 text-xs text-[#fbf9f5]/40 font-light leading-relaxed">
-                        <span className={`mt-[0.45rem] h-1 w-1 shrink-0 rounded-full ${
-                          !group.hasFinalResponse && !group.hasInterruptedState && updateIndex === group.updates.length - 1
-                            ? 'bg-[#fbf9f5]/55 animate-pulse'
-                            : 'bg-[#fbf9f5]/20'
-                        }`} />
-                        <span>{update.text}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })() : (
-          <div
-            key={msg.id}
-            data-message-id={msg.id}
-            data-message-sender={msg.sender}
-            data-message-timestamp={msg.timestamp.toISOString()}
-            className={`group/message flex min-w-0 w-full max-w-full ${msg.sender === 'lotus' ? 'justify-start' : 'justify-end'} animate-fade-in`}
-          >
-            <div className="min-w-0 max-w-[85%] space-y-1 select-text">
-              <span className={`block text-[9px] tracking-widest lowercase select-none ${msg.sender === 'lotus' ? 'text-white font-bold opacity-90' : 'text-[#fbf9f5]/50 font-light'}`}>
-                {msg.sender === 'lotus' ? (msg.assistantName || 'Lótus') : 'fê'}
-              </span>
-              <div className="min-w-0 max-w-full text-sm md:text-base leading-relaxed font-light text-[#fbf9f5]/90 block break-words text-left select-text" style={{ overflowWrap: 'anywhere' }}>
-                <PulsoMessageContent
-                  text={msg.text}
-                  sender={msg.sender}
-                  contextId={contextNode.contextId}
-                  onOpenMesa={onOpenMesa}
-                />
-              </div>
-              <MessageAttachments attachments={msg.attachments} align={msg.sender === 'user' ? 'end' : 'start'} />
-              <div data-message-action onClick={(event) => event.stopPropagation()}>
-                <MessageActions
-                  msg={msg}
-                  playingMsgId={playingMsgId}
-                  playingState={playingState}
-                  onHearClick={onHearMessage}
-                  onCopyText={onCopyMessage}
-                />
-              </div>
-            </div>
-          </div>
-        ))}
+        {renderedMessages}
         {isPending && (
           <div className="flex justify-start w-full animate-pulse select-none text-left">
             <div className="space-y-1">
