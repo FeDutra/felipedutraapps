@@ -1,3 +1,24 @@
+# Rollback — transições locais e entrada de Ambiente (03/12/2026)
+
+- Baseline: `1117963ff6000377cd89873c50360fdceac6aabc`.
+- Branch: `fix/pulso-local-motion-entry-20261203`.
+- Escopo: impedir que estados locais do LIVE acionem o fade/blur da casca
+  inteira; manter movimento apenas nos painéis correspondentes; abrir a
+  navegação direta ao entrar ou trocar de Ambiente; remover somente a
+  autoentrada de voz, preservando a Presença manual e os rascunhos por sessão.
+- Fora de escopo: Core, runtime de voz, posição/tamanho da Orbe, LIVE do Studio,
+  publicação, serviço existente e aplicativos instalados.
+
+## Reversão
+
+1. Reverter o commit desta frente ou restaurar `navigationMotion.ts`,
+   `LivePage.tsx` e os testes para a baseline acima.
+2. Reconstruir o cliente web/nativo somente na promoção autorizada pela Lótus.
+3. Nenhum dado, rascunho, credencial, serviço ou migração precisa ser revertido;
+   a mudança não altera schemas nem persistência.
+
+---
+
 # Rollback — Presença ampliada no iMac (17/10/2026)
 
 - Baseline instalada: `74d028c6`.

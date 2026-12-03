@@ -1697,7 +1697,9 @@ function LivePageContent() {
   const [ambientePickerOpen, setAmbientePickerOpen] = useNavigationState(false);
   const [previewToolsOpen, setPreviewToolsOpen] = useNavigationState(false);
   const [studioHomeRequested,setStudioHomeRequested]=useNavigationState(true);
-  const [agentDockRequested,setAgentDockRequested]=useNavigationState(false);
+  // A entrada oferece navegação direta. A Presença continua disponível por
+  // gesto explícito na Orbe, nunca como efeito colateral da hidratação.
+  const [agentDockRequested,setAgentDockRequested]=useNavigationState(true);
   const [liveExpanded,setLiveExpanded]=useNavigationState(false);
   const [livePieceReference,setLivePieceReference]=React.useState<MiniappBinding|null>(null);
   const [pendingBench,setPendingBench]=useNavigationState<DockBenchId|null>(null);
@@ -1705,6 +1707,7 @@ function LivePageContent() {
   const liveLayerRef=React.useRef<HTMLDivElement>(null);
   const liveToggleRef=React.useRef<HTMLButtonElement>(null);
   const liveFocusRef=React.useRef<HTMLElement|null>(null);
+  const liveFocusPendingRef=React.useRef(false);
   const liveSwipe=React.useRef({x:0,y:0});
   const [ambienteView, setAmbienteView] = useNavigationState<AmbienteView>('business');
   React.useEffect(() => {
@@ -6088,20 +6091,6 @@ ${data.transcription}`, {
   React.useEffect(()=>{if(!immersivePresence&&!chatAudioEnabled&&voiceSessionControllerRef.current)exitPresenceMode();},[immersivePresence,chatAudioEnabled,exitPresenceMode]);
   async function toggleChatAudio(){const enabled=!chatAudioEnabled;chatAudioEnabledRef.current=enabled;setChatAudioEnabled(enabled);safeStorageSet('pulso:chat-audio',enabled?'on':'off');if(!enabled){if(!immersiveVoiceRef.current)exitPresenceMode();}else if(!immersiveVoiceRef.current){await togglePresenceMode(undefined,'chat');}}
 
-  // One attempt per entry, only after the destination identity has hydrated.
-  // Failure stays visible; never loop permissions/reconnections or use native TTS.
-  const automaticPresenceEntry = React.useRef<string | null>(null);
-  const startPresenceRef = React.useRef(togglePresenceMode);
-  startPresenceRef.current = togglePresenceMode;
-  React.useEffect(() => {
-    if (!presenceLanding) { automaticPresenceEntry.current = null; return; }
-    if (loading || !sessionsLoaded || activeContextNode.contextId === LOADING_PLACEHOLDER_NODE.contextId
-      || !authService.getCurrentUser() || voiceSessionControllerRef.current || presenceMode) return;
-    if (automaticPresenceEntry.current === activeContextNode.contextId) return;
-    automaticPresenceEntry.current = activeContextNode.contextId;
-    void startPresenceRef.current().catch(() => setVoiceError('não consegui iniciar a voz · toque na orbe para tentar novamente'));
-  }, [presenceLanding, loading, sessionsLoaded, activeContextNode.contextId, presenceMode]);
-
   React.useEffect(() => {
     if (compactPresence && isStudioHome) exitPresenceMode();
   }, [compactPresence, isStudioHome, exitPresenceMode]);
@@ -6942,7 +6931,7 @@ ${data.transcription}`, {
   const cornerEdge=211*cornerHome.scale+16;
   const cornerOrb=cornerOrbPosition?{x:Math.max(cornerEdge,Math.min(windowWidth-cornerEdge,cornerOrbPosition.x)),y:Math.max(cornerEdge,Math.min(windowHeight-cornerEdge,cornerOrbPosition.y))}:cornerHome;
   const changeAmbiente = async (view: AmbienteView) => {
-    if(view===ambienteView){navigatePulso(()=>{if(presenceSurface==='chat')exitPresenceMode();setAmbientePickerOpen(false);setAgentDockRequested(false);setStudioHomeRequested(true);setLiveExpanded(false);});return true;}
+    if(view===ambienteView){navigatePulso(()=>{if(presenceSurface==='chat')exitPresenceMode();setAmbientePickerOpen(false);setAgentDockRequested(true);setStudioHomeRequested(true);setLiveExpanded(false);});return true;}
     if(ambienteChanging.current)return false;
     ambienteChanging.current=true;
     try {
@@ -6967,7 +6956,7 @@ ${data.transcription}`, {
       setIsMesaOpen(false);setIsMesaCollapsed(true);setActiveMesaArtifact(null);setIsBrowserOpen(false);setIsBrowserCollapsed(false);
       setFormaHandoff(null);setFormaRequestedSource(undefined);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
       setIsEngineeringActive(false);setIsAtelieActive(false);setIsEstudioActive(false);
-      setStudioHomeRequested(true);setAgentDockRequested(false);
+      setStudioHomeRequested(true);setAgentDockRequested(true);
       if(presenceMode)exitPresenceMode();
       setAmbienteView(view);setAmbientePickerOpen(false);
       });
@@ -6987,9 +6976,15 @@ ${data.transcription}`, {
   }
   function toggleLive(open:boolean){
     if(!open){liveFocusRef.current=document.activeElement as HTMLElement;setIsMobileMenuOpen(false);setIsContextSheetOpen(false);setHoveredAreaId(null);setIsSidebarOpen(false);}
+    if(open!==liveExpanded)liveFocusPendingRef.current=true;
     setLiveExpanded(open);
-    if(open!==liveExpanded) window.addEventListener('pulso:navigation-committed',()=>{if(liveLayerRef.current?.dataset.expanded==='true'){const target=liveFocusRef.current; if(target?.isConnected&&liveLayerRef.current?.contains(target))target.focus({preventScroll:true});else liveLayerRef.current?.focus({preventScroll:true});}else liveToggleRef.current?.focus({preventScroll:true});},{once:true});
   }
+  React.useLayoutEffect(()=>{
+    if(!liveFocusPendingRef.current)return;
+    liveFocusPendingRef.current=false;
+    if(liveExpanded){const target=liveFocusRef.current;if(target?.isConnected&&liveLayerRef.current?.contains(target))target.focus({preventScroll:true});else liveLayerRef.current?.focus({preventScroll:true});}
+    else liveToggleRef.current?.focus({preventScroll:true});
+  },[liveExpanded]);
   async function chooseBench(id:DockBenchId,sourceNode=activeContextNode):Promise<boolean>{
     setEixoRequestedTarget(undefined);
     if(['forma','verbo','eco','ritmo'].includes(id)){await chooseMiniapp(id as PulsoMiniapp,true,sourceNode);return true;}
@@ -7131,7 +7126,7 @@ ${data.transcription}`, {
         if (isMesaOpen) { setIsMesaOpen(false); return; }
         navigatePulso(() => { exitPresenceMode(); setAgentDockRequested(true); });
       }}
-      data-mobile-composer-collapsed={mobileBenchCollapsed} data-presence-entry={presenceLanding} data-contextual-mesas={contextualMesaIds.length} data-presence-presentation={presenceMode ? presenceSurface : presenceLanding?'ambient':'off'} data-pulso-navigation-root="" data-navigation-revision="v1.4" data-context-links-revision="v1" data-live-expanded={liveExpanded} className={`theme-her fixed inset-0 pb-[env(safe-area-inset-bottom)] w-full flex flex-col justify-between py-6 px-4 md:px-8 overflow-hidden font-sans text-[#fbf9f5] transition-all duration-500 ${
+      data-mobile-composer-collapsed={mobileBenchCollapsed} data-presence-entry={presenceLanding} data-contextual-mesas={contextualMesaIds.length} data-presence-presentation={presenceMode ? presenceSurface : presenceLanding?'ambient':'off'} data-pulso-navigation-root="" data-navigation-revision="v1.5-local-panels" data-context-links-revision="v1" data-live-expanded={liveExpanded} className={`theme-her fixed inset-0 pb-[env(safe-area-inset-bottom)] w-full flex flex-col justify-between py-6 px-4 md:px-8 overflow-hidden font-sans text-[#fbf9f5] transition-all duration-500 ${
         immersivePresence ? 'cursor-pointer' : ''
       }`}
     >
@@ -8283,14 +8278,19 @@ ${data.transcription}`, {
           {isMesaOpen && activeMesaArtifact && (
             <motion.div
               key="live-mesa"
-              initial={false}
-              exit={{ opacity: 0, transition: { duration: 0 } }}
+              initial={reduceSurfaceMotion ? false : { x: '100%', opacity: 0, filter: 'blur(4px)' }}
+              animate={{
+                x: isMesaCollapsed ? (windowWidth < 768 ? '100%' : 'calc(100% - 16px)') : '0%',
+                opacity: 1,
+                filter: 'blur(0px)',
+              }}
+              exit={reduceSurfaceMotion ? { opacity: 0 } : { x: '100%', opacity: 0, filter: 'blur(4px)' }}
               transition={{ duration: navigationIsCommitting() || reduceSurfaceMotion ? 0 : 0.4, ease: [0.16, 1, 0.3, 1] }}
               onClick={(event) => event.stopPropagation()}
-              data-presence-lens={immersivePresence} className={`pulso-mesa-shell fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] transition-transform duration-[720ms] ease-[cubic-bezier(0.16,1,0.3,1)] pointer-events-auto flex flex-col ${
+              data-presence-lens={immersivePresence} data-panel-motion="local" className={`pulso-mesa-shell fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${
               windowWidth < 768 
-                ? `left-0 px-4 w-full ${isMesaCollapsed ? 'transform translate-x-full pointer-events-none' : ''}` 
-                : `w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)] ${isMesaCollapsed ? 'transform translate-x-[calc(100%-12px)] md:translate-x-[calc(100%-16px)]' : ''}`
+                ? `left-0 px-4 w-full ${isMesaCollapsed ? 'pointer-events-none' : ''}`
+                : 'w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)]'
             }`}>
               <div className="w-full h-full overflow-hidden">
                 <MesaPanel
@@ -8326,7 +8326,7 @@ ${data.transcription}`, {
           {isMesaOpen && isMesaCollapsed && activeMesaArtifact && (
             <button
               onClick={() => setIsMesaCollapsed(false)}
-              className="fixed right-0 top-1/2 -translate-y-1/2 z-[100] px-2 py-3 bg-[#b8283e] hover:bg-[#b8283e]/80 border-l border-y border-white/20 text-[9px] uppercase tracking-widest text-white rounded-l-xl cursor-pointer shadow-2xl transition-all select-none animate-fade-in flex items-center gap-1"
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-[120] px-2 py-3 bg-[#b8283e] hover:bg-[#b8283e]/80 border-l border-y border-white/20 text-[9px] uppercase tracking-widest text-white rounded-l-xl cursor-pointer shadow-2xl transition-all select-none animate-fade-in flex items-center gap-1"
             >
               <span>‹</span>
               <span className="writing-mode-vertical uppercase [writing-mode:vertical-lr] tracking-[0.25em]">mesa</span>
@@ -8336,13 +8336,27 @@ ${data.transcription}`, {
           {/* Navegador: uma matéria de MESA, não uma rota que sequestra a
               conversa. O Chromium entra na casca PULSO e pode expandir só
               quando Fe pede. */}
+          <AnimatePresence>
           {isBrowserOpen && (
-            <motion.div layout transition={{ layout: { duration: 0.72, ease: [0.16, 1, 0.3, 1] } }} style={{ transformOrigin: 'right center' }} className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${
+            <motion.div
+              key="live-browser"
+              initial={reduceSurfaceMotion ? false : {x:'100%',opacity:0,filter:'blur(4px)'}}
+              animate={{x:isBrowserCollapsed?(windowWidth<768?'100%':'calc(100% - 16px)'):'0%',opacity:1,filter:'blur(0px)'}}
+              exit={reduceSurfaceMotion?{opacity:0}:{x:'100%',opacity:0,filter:'blur(4px)'}}
+              layout
+              transition={{
+                duration:navigationIsCommitting()||reduceSurfaceMotion?0:0.4,
+                ease:[0.16,1,0.3,1],
+                layout:{duration:navigationIsCommitting()||reduceSurfaceMotion?0:0.72,ease:[0.16,1,0.3,1]},
+              }}
+              data-panel-motion="local"
+              style={{ transformOrigin: 'right center' }}
+              className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${
               windowWidth < 768
-                ? `left-0 px-4 w-full ${isBrowserCollapsed ? 'transform translate-x-full pointer-events-none' : ''}`
+                ? `left-0 px-4 w-full ${isBrowserCollapsed ? 'pointer-events-none' : ''}`
                 : isBrowserExpanded
-                  ? `left-4 md:left-8 w-[calc(100vw-2rem)] md:w-[calc(100vw-4rem)] ${isBrowserCollapsed ? 'transform translate-x-[calc(100%-16px)]' : ''}`
-                  : `w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)] ${isBrowserCollapsed ? 'transform translate-x-[calc(100%-12px)] md:translate-x-[calc(100%-16px)]' : ''}`
+                  ? 'left-4 md:left-8 w-[calc(100vw-2rem)] md:w-[calc(100vw-4rem)]'
+                  : 'w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)]'
             }`}>
               <div className="h-full w-full overflow-visible">
                 <BrowserMesaPanel
@@ -8361,11 +8375,12 @@ ${data.transcription}`, {
               </div>
             </motion.div>
           )}
+          </AnimatePresence>
 
           {isBrowserOpen && isBrowserCollapsed && (
             <button
               onClick={() => setIsBrowserCollapsed(false)}
-              className="fixed right-0 top-1/2 -translate-y-1/2 z-[100] px-1.5 py-2.5 bg-[#b41643] hover:bg-[#b41643]/85 text-[8px] uppercase tracking-[0.18em] text-white rounded-l-lg cursor-pointer shadow-[0_10px_30px_rgba(0,0,0,0.34)] transition-all select-none animate-fade-in flex items-center gap-1"
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-[120] px-1.5 py-2.5 bg-[#b41643] hover:bg-[#b41643]/85 text-[8px] uppercase tracking-[0.18em] text-white rounded-l-lg cursor-pointer shadow-[0_10px_30px_rgba(0,0,0,0.34)] transition-all select-none animate-fade-in flex items-center gap-1"
             >
               <span>‹</span>
               <span className="writing-mode-vertical uppercase [writing-mode:vertical-lr] tracking-[0.25em]">web</span>
