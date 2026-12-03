@@ -11,6 +11,12 @@ def patched_load(*args, **kwargs):
     return _original_load(*args, **kwargs)
 np.load = patched_load
 
+import threading
+if sys.platform == 'darwin' and getattr(sys, 'frozen', False):
+    from phonemizer.backend.espeak.api import EspeakAPI
+    from pulso_espeak_pool import install_static_espeak
+    install_static_espeak(EspeakAPI, sys._MEIPASS)
+
 from kokoro_onnx import Kokoro
 import base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +24,7 @@ import urllib.parse
 
 # Global model instance
 kokoro_model = None
+_synthesis_lock = threading.Lock()
 
 class TTSHandler(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -35,7 +42,10 @@ class TTSHandler(BaseHTTPRequestHandler):
                 self._send_error("No text provided")
                 return
 
-            samples, sample_rate = kokoro_model.create(text, voice=voice, speed=speed, lang=lang)
+            # One model/tokenizer owns mutable state. Keep requests isolated;
+            # the pool additionally isolates separate phonemizer wrappers.
+            with _synthesis_lock:
+                samples, sample_rate = kokoro_model.create(text, voice=voice, speed=speed, lang=lang)
             
             wav_io = io.BytesIO()
             sf.write(wav_io, samples, sample_rate, format='WAV', subtype='PCM_16')

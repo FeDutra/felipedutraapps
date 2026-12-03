@@ -35,10 +35,11 @@ interface Props {
  onRequestRevision:(request:RevisionRequest)=>Promise<{id:string;requestId:string}>;
  onReadRequest:(id:string)=>Promise<string>;
  mesaVisible:boolean;
+ requestedSource?:{id:string;nonce:string};
 }
 const panel='rounded-xl border border-white/[0.09] bg-white/[0.025] backdrop-blur-xl p-5';
 const action='bg-transparent border-none p-0 text-xs font-light tracking-wider text-white/70 hover:text-white disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/60 focus-visible:outline-offset-4';
-export function FormaWorkspace({ambiente="business",contextId,startCreation=true,expanded=false,onExpand,onClose,onPrepareCreation,onBrowseHome,onOpenResult,onRequestRevision,onReadRequest,mesaVisible,onQueueEdit,onReadEdit,onRegisterLeave}:Props){
+export function FormaWorkspace({ambiente="business",contextId,startCreation=true,expanded=false,onExpand,onClose,onPrepareCreation,onBrowseHome,onOpenResult,onRequestRevision,onReadRequest,mesaVisible,requestedSource,onQueueEdit,onReadEdit,onRegisterLeave}:Props){
  const [catalog,setCatalog]=useState<FormaCatalog|null>(null),[loadError,setLoadError]=useState(''),[loading,setLoading]=useState(true);
  const [query,setQuery]=useState(''),[selected,setSelected]=useState('abertura'),[refresh,setRefresh]=useState(0);
  const [view,setView]=useState<'home'|'folder'|'project'|'models'|'brief'|'create'>(startCreation?'create':'home');
@@ -137,7 +138,7 @@ export function FormaWorkspace({ambiente="business",contextId,startCreation=true
  if(mode==='web'||realSource?.edit==='opendesign')return <section aria-label="Área FORMA" className="relative h-full w-full flex flex-col text-[#fbf9f5] pulso-surface-glass overflow-hidden lowercase"><MiniappHeader glyph={AGENT_IDENTITIES.designer.glyph} name={AGENT_IDENTITIES.designer.name} description="sites, páginas, apresentações e interfaces" contextLabel={'PULSO · '+ambiente.toUpperCase()+' · '+(mode==='static'?'ESTÁTICO':'WEB')} headingRef={heading} onClose={()=>void (async()=>{if(deskGuard.current&&!await deskGuard.current())return;onClose();})()}>{onExpand&&<MiniappExpand name="FORMA" expanded={expanded} onExpand={onExpand}/>}</MiniappHeader><FormaWebDesk key={realSource?.id||mode} source={realSource} mode={mode} onBack={mode==='static'?()=>{void(async()=>{if(deskGuard.current&&!await deskGuard.current())return;setRealSource(undefined);})();}:undefined} contextId={contextId} tabs={<FormaTabs mode={mode} onChange={changeMode}/>} onQueueEdit={onQueueEdit} onReadEdit={onReadEdit} onRegisterLeave={registerDesk}/></section>;
  return <section aria-label="Área FORMA" className="relative h-full w-full flex flex-col text-[#fbf9f5] pulso-surface-glass overflow-hidden lowercase">
   <MiniappHeader glyph={AGENT_IDENTITIES.designer.glyph} name={AGENT_IDENTITIES.designer.name} description="projetos, peças e experiências" contextLabel={'PULSO · '+ambiente.toUpperCase()} headingRef={heading} onClose={()=>void (async()=>{if(deskGuard.current&&!await deskGuard.current())return;onClose();})()} disabled={pending}>{onExpand&&<MiniappExpand name="FORMA" expanded={expanded} onExpand={onExpand}/>}</MiniappHeader>
-  <ProductionBench name="FORMA" navigation={<FormaTabs mode={mode} onChange={changeMode}/>} library={<><StudioSourceLibrary contextId={contextId} app="forma" mode="static" onWork={openRealSource}/>
+  <ProductionBench name="FORMA" navigation={<FormaTabs mode={mode} onChange={changeMode}/>} library={<><StudioSourceLibrary contextId={contextId} app="forma" mode="static" onWork={openRealSource} requestedSource={requestedSource}/>
    <input aria-label="buscar pasta FORMA" value={query} onChange={e=>setQuery(e.target.value)} placeholder="buscar pasta" className="w-full bg-transparent border-b border-white/10 text-xs py-3 outline-none"/>
    <button className="production-control" onClick={()=>{void navigate('create');onBrowseHome();}}><Plus size={13}/>nova peça</button>
    <button className="production-control" onClick={()=>setNewFolder(v=>!v)}><FolderOpen size={13}/>nova pasta</button>
