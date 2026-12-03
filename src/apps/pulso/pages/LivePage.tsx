@@ -1,4 +1,5 @@
 'use client';
+import {resolveEixoDelivery} from '../lib/eixoDelivery';
 import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
@@ -7063,22 +7064,21 @@ ${data.transcription}`, {
     setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
   async function openEixoTarget(target:EixoTarget){
-    const node=allContextNodes.find(n=>n.contextId===target.contextId);
-    if(!node)throw Error('conversa de origem não localizada · trabalho preservado');
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
     const u=await authService.ensurePulsoAuthReady();
     const response=await fetch('/api/pulso/eixo',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await u.getIdToken()},body:JSON.stringify({action:'read'})});
     if(!response.ok)throw Error('não foi possível abrir o destino');
-    const data=await response.json();const task=data.tasks.find((t:{id:string})=>t.id===target.taskId);
-    const project=data.projects.find((p:{id:string})=>p.id===(task?.project_id||target.projectId));
-    if(!project||target.taskId&&!task)throw Error('destino não localizado · trabalho preservado');
-    const destination=project.pulso.ambiente as AmbienteView;
+    const data=await response.json();
+    const {project,contextId:canonicalContext,ambiente}=resolveEixoDelivery(data,target);
+    const node=allContextNodes.find(n=>n.contextId===(canonicalContext||target.contextId));
+    if(!node)throw Error('conversa da entrega não localizada · trabalho preservado');
+    const destination=ambiente as AmbienteView;
     if(destination!==ambienteView&&!await changeAmbiente(destination))throw Error('troca de ambiente interrompida');
     setWorkspaceNode({...node});setActiveMiniapp(null);setPendingBench(null);setIsTramaOpen(false);setIsEixoOpen(true);setStudioHomeRequested(false);setLiveExpanded(false);
     setEixoRequestedTarget({...target,projectId:project.id,nonce:crypto.randomUUID()});
   }
   async function navigatePresenceDestination(target:PresenceDestination){
-    if(target.type==='project'){await openEixoTarget({contextId:presenceTargetNode.contextId,projectId:target.projectId});}
+    if(target.type==='project'){await openEixoTarget({contextId:presenceTargetNode.contextId,projectId:target.projectId,taskId:target.taskId});}
     else if(!await chooseBench(target.bench))return;
     navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(false);});
   }
