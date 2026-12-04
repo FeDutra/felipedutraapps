@@ -1,3 +1,44 @@
+# Rollback — release integrada PULSO 0.1.7 (03/12/2026)
+
+- Baseline de fonte: `1117963ff6000377cd89873c50360fdceac6aabc`.
+- Branch de integração: `release/pulso-attachments-chat-20261203`.
+- A promoção só pode usar um único SHA para Hosting, DMGs Intel/ARM e
+  manifestos. Artefato parcial não deve ser apresentado como release completa.
+- O corte altera cliente, empacotamento, runtime de anexos/continuidade e
+  persistências aditivas. Não remove documentos históricos, rascunhos, áudio,
+  fatos financeiros, credenciais nem vínculos existentes.
+
+## Web
+
+1. Registrar o release/versão anterior do Firebase Hosting antes da promoção.
+2. Se a verificação autenticada falhar, restaurar esse release pelo pipeline
+   oficial; não retirar autenticação nem publicar uma árvore local avulsa.
+3. Preservar os documentos criados pela 0.1.7 para auditoria. Cliente anterior
+   ignora campos aditivos de anexos, reuniões, fontes e finanças.
+
+## Runtime PULSO
+
+1. Antes de reiniciar `pulso-firestore-worker.service`, registrar SHA-256 e blob
+   Git do worker carregado e preservar o adapter anterior no diretório de prova.
+2. Para reverter, restaurar exatamente esses dois arquivos e reiniciar somente
+   `pulso-firestore-worker.service`; não reiniciar Gateway, voz, workbench ou
+   outros serviços.
+3. Não reabrir nem reenviar pedidos concluídos. Pedidos preservados continuam
+   com o mesmo ID e devem ser reconciliados, nunca duplicados.
+
+## Apps macOS
+
+1. Antes de cada instalação, mover `/Applications/PULSO.app` para um bundle de
+   rollback datado na mesma máquina e registrar versão, arquitetura e hash.
+2. Instalar somente o DMG cuja arquitetura e SHA coincidam com o manifesto CI
+   do SHA final; verificar assinatura, executável principal, sidecar Kokoro e
+   recursos antes de abrir.
+3. Se a canária falhar, encerrar somente PULSO e seu sidecar, preservar o bundle
+   novo como contingência e restaurar o backup datado. Não remover dados em
+   `~/Library/Application Support`, áudios recuperáveis ou rascunhos.
+
+---
+
 # Rollback — transições locais e entrada de Ambiente (03/12/2026)
 
 - Baseline: `1117963ff6000377cd89873c50360fdceac6aabc`.
