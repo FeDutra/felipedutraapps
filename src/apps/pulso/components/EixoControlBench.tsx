@@ -20,6 +20,7 @@ const field='block w-full min-w-0 bg-transparent text-white/80 text-xs py-3 outl
 const action='text-xs text-white/65 hover:text-white disabled:opacity-30 py-2 text-left';
 const stages=[['open','a fazer'],['blocked','bloqueadas'],['review','em revisão'],['completed','concluídas']];
 const views=[{id:'cockpit',label:'COCKPIT'},{id:'projects',label:'PROJETOS'},{id:'tasks',label:'TAREFAS'},{id:'flows',label:'FLUXOS'},{id:'agents',label:'AGENTES'},{id:'reminders',label:'LEMBRETES'}];
+const uniqueById=<T extends {id:string}>(items:T[])=>[...new Map(items.map(item=>[item.id,item])).values()];
 type Props={requestedTarget?:{nonce:string;projectId?:string;taskId?:string};onOpenVerbo:(contextId:string,id:string)=>Promise<void>;ambiente:AmbienteView;contextId:string;contextLabel:string;onClose:()=>void;onLegacy:()=>void;onPrepareRequest:(s:string)=>void;onRegisterLeave?:(g:null|(()=>Promise<boolean>))=>void};
 export function EixoControlBench({requestedTarget,onOpenVerbo,ambiente,contextId,contextLabel,onClose,onLegacy,onPrepareRequest,onRegisterLeave}:Props){
  const [data,setData]=useState<EixoData|null>(null),[tab,setTab]=useState('cockpit'),[project,setProject]=useState(''),[selected,setSelected]=useState(''),[draft,setDraft]=useState<EixoDraft|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[storage,setStorage]=useState(''),[query,setQuery]=useState(''),[person,setPerson]=useState(''),[tool,setTool]=useState('task'),[taskFilter,setTaskFilter]=useState('open'),[reveal,setReveal]=useState(0);
@@ -35,13 +36,14 @@ export function EixoControlBench({requestedTarget,onOpenVerbo,ambiente,contextId
  useEffect(()=>{persist();},[persist]);
  useEffect(()=>{onRegisterLeave?.(async()=>!lock.current&&persist());return()=>onRegisterLeave?.(null)},[persist,onRegisterLeave]);
  useEffect(()=>{if(!storage)return;const timer=setInterval(()=>{if(!lock.current)void reload().catch(()=>{})},15000);return()=>clearInterval(timer)},[storage,reload]);
- const projects=(data?.projects||[]).filter(p=>ambiente==='principal'||p.pulso.ambiente===ambiente||p.pulso.demo);
- const tasks=(data?.tasks||[]).filter(t=>projects.some(p=>p.id===t.project_id));
+ const projects=uniqueById((data?.projects||[]).filter(p=>ambiente==='principal'||p.pulso.ambiente===ambiente||p.pulso.demo));
+ const tasks=uniqueById((data?.tasks||[]).filter(t=>projects.some(p=>p.id===t.project_id)));
  const visible=tasks.slice().sort((a,b)=>{const ai=taskOrder.indexOf(a.id),bi=taskOrder.indexOf(b.id);return (ai<0?1e6:ai)-(bi<0?1e6:bi)}).filter(t=>(!project||t.project_id===project)&&(!person||t.pulso.agentId===person)&&(!query||t.title.toLocaleLowerCase().includes(query.toLocaleLowerCase())));
  const listed=visible.filter(t=>taskFilter==='all'||(taskFilter==='completed'?!!t.completed_at:!t.completed_at));
  const task=tasks.find(t=>t.id===selected),reminders=(data?.reminders||[]).filter(r=>visible.some(t=>t.id===r.task_id)&&!r.dismissed_at);
  const consumedTarget=useRef('');
- useEffect(()=>{let cancel=false;queueMicrotask(()=>{if(cancel||!data||!storage||!requestedTarget||consumedTarget.current===requestedTarget.nonce)return;if(draft){setNotice('salve ou descarte a edição para abrir o destino');return;}consumedTarget.current=requestedTarget.nonce;setProject(requestedTarget.projectId||'');setSelected(requestedTarget.taskId||'');setTab('tasks');setQuery('');setPerson('');setTaskFilter('all');setTool('task');setReveal(n=>n+1);});return()=>{cancel=true};},[data,storage,requestedTarget,draft]);
+ useEffect(()=>{if(!data)return;const selectedTask=tasks.find(t=>t.id===selected);if(selectedTask&&project!==selectedTask.project_id){setProject(selectedTask.project_id);return;}if(project&&!projects.some(p=>p.id===project)){setProject('');setSelected('');return;}if(selected&&!selectedTask)setSelected('');},[data,project,selected,projects,tasks]);
+ useEffect(()=>{let cancel=false;queueMicrotask(()=>{if(cancel||!data||!storage||!requestedTarget||consumedTarget.current===requestedTarget.nonce)return;if(draft){setNotice('salve ou descarte a edição para abrir o destino');return;}const targetTask=requestedTarget.taskId?tasks.find(t=>t.id===requestedTarget.taskId):undefined;const targetProject=targetTask?.project_id||requestedTarget.projectId||'';if(requestedTarget.taskId&&!targetTask){setNotice('tarefa não localizada · seleção atual preservada');return;}if(targetProject&&!projects.some(p=>p.id===targetProject)){setNotice('projeto não localizado · seleção atual preservada');return;}consumedTarget.current=requestedTarget.nonce;setProject(targetProject);setSelected(targetTask?.id||'');setTab('tasks');setQuery('');setPerson('');setTaskFilter('all');setTool('task');setReveal(n=>n+1);});return()=>{cancel=true};},[data,storage,requestedTarget,draft,projects,tasks]);
  const change=(patch:Partial<EixoDraft>)=>setDraft(d=>d?{...d,...patch,requestId:'eixo_'+crypto.randomUUID()}:null);
  const agents=Object.entries(AGENT_IDENTITIES);
  const name=(a?:string)=>a==='user'?'você':AGENT_IDENTITIES[a||'']?.name||'sem responsável';

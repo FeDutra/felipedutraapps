@@ -8,6 +8,7 @@ import {firestorePaths} from '../services/firestorePaths';
 import {projectPresenceActivity,type ActivityRecord} from '../lib/presenceActivity';
 import {PulsoMessageContent,parsePulsoDocument} from './chat/PulsoMessageContent';
 import type {MesaArtifact} from './MesaPanel';
+import {MessageAttachments} from './chat/MessageAttachments';
 
 type Activity=NonNullable<ReturnType<typeof projectPresenceActivity>>;
 export const PresenceActivityView=React.memo(function PresenceActivityView({activity,onOpen}:{activity:Activity;onOpen:(item:MesaArtifact)=>void}){
@@ -22,6 +23,7 @@ export const PresenceActivityView=React.memo(function PresenceActivityView({acti
   {!collapsed&&<><div ref={scroll} onScroll={()=>{const e=scroll.current;if(e)follow.current=e.scrollHeight-e.scrollTop-e.clientHeight<30;}} className="pulso-activity-body">
     {(history?activity.comments:activity.finalText?[]:latest?[latest]:[]).map(c=><div key={c.id} data-activity-comment={c.id}><PulsoMessageContent sender="lotus" text={c.text} contextId={activity.contextId} onOpenMesa={onOpen}/></div>)}
     {activity.finalText&&<PulsoMessageContent sender="lotus" text={activity.finalText} contextId={activity.contextId} onOpenMesa={onOpen}/>}
+    {!!activity.attachments.length&&<MessageAttachments attachments={activity.attachments}/>}
     {activity.pending&&!latest&&<span className="text-[10px] opacity-50" role="status">aguardando retorno</span>}
   </div><div className="pulso-activity-actions">
     {!!activity.comments.length&&<button onClick={()=>setHistory(v=>!v)}>{history?'somente último retorno':'ver percurso'}</button>}

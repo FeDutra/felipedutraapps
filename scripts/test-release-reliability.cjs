@@ -1,0 +1,41 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+
+const root=path.resolve(__dirname,'../src/apps/pulso');
+const read=relative=>fs.readFileSync(path.join(root,relative),'utf8');
+
+test('meeting capture persists raw chunks before upload and retries recoverable rows',()=>{
+  const hook=read('hooks/useMeetingRecorder.ts');
+  const store=read('lib/meetingRecordingStore.ts');
+  assert.match(hook,/await persistMeetingChunk\(/);
+  assert.ok(hook.indexOf('await persistMeetingChunk(')<hook.indexOf('uploadBytesResumable('));
+  assert.match(hook,/listRecoverableMeetingChunks\(contextId\)/);
+  assert.match(store,/state:'captured'\|'uploading'\|'uploaded'\|'failed'/);
+  assert.match(store,/item\.state!==['"]uploaded['"]/);
+});
+
+test('meeting rotation overlaps recorders and flushes every active recorder on stop',()=>{
+  const hook=read('hooks/useMeetingRecorder.ts');
+  assert.match(hook,/MEETING_CHUNK_OVERLAP_MS = 750/);
+  assert.match(hook,/recordChunk\(\);\s*window\.setTimeout/);
+  assert.match(hook,/\[\.\.\.activeRecordersRef\.current\]/);
+  assert.match(hook,/recorder\.requestData\(\);recorder\.stop\(\)/);
+});
+
+test('accompaniment renders output attachments and reconciles steering to its parent',()=>{
+  const projection=read('lib/presenceActivity.ts');
+  const view=read('components/PresenceActivity.tsx');
+  assert.match(projection,/steeredIntoActiveRun/);
+  assert.match(projection,/parentRequestId/);
+  assert.match(projection,/normalizeConversationAttachments/);
+  assert.match(view,/<MessageAttachments attachments=\{activity\.attachments\}/);
+});
+
+test('EIXO exact target keeps canonical task-to-project selection and rejects missing IDs',()=>{
+  const bench=read('components/EixoControlBench.tsx');
+  assert.match(bench,/targetTask\?\.project_id\|\|requestedTarget\.projectId/);
+  assert.match(bench,/tarefa não localizada · seleção atual preservada/);
+  assert.match(bench,/uniqueById/);
+});

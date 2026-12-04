@@ -1,7 +1,8 @@
 'use client';
 import {listStudioSources} from '../services/studioLibrary';
 import {resolveEixoDelivery} from '../lib/eixoDelivery';
-import { normalizeConversationAttachments as normalizeMessageAttachments } from '../lib/conversationAttachments';
+import { normalizeConversationAttachments as normalizeMessageAttachments, selectConversationAttachmentValue } from '../lib/conversationAttachments';
+import { responseDeliveryDate, sortConversationMessages } from '../lib/conversationTimeline';
 import { toRenderableConversationText, humanMessageText } from '../lib/conversationText';
 import {AgentGlyph} from '../components/AgentGlyph';
 import {liveNavigationAmbiente} from '../lib/areaAmbientes';
@@ -1098,7 +1099,7 @@ const EstudioWorkspace = dynamic(() => import('../components/EstudioWorkspace'),
 interface Attachment {
   id: string;
   name: string;
-  type: 'image' | 'pdf' | 'audio' | 'generic';
+  type: 'image' | 'pdf' | 'audio' | 'video' | 'generic';
   mimeType: string;
   url: string;
   sizeBytes?: number;
@@ -1123,13 +1124,8 @@ interface Attachment {
 const getAssistantAttachments = (value: unknown): Attachment[] => {
   if (!value || typeof value !== 'object') return [];
   const request = value as Record<string, unknown>;
-  const result = request.openclawResult && typeof request.openclawResult === 'object'
-    ? request.openclawResult as Record<string, unknown>
-    : null;
   return normalizeMessageAttachments(
-    result?.attachments
-      || request.responseAttachments
-      || (request.requestType === 'active_message' ? request.attachments : undefined),
+    selectConversationAttachmentValue(request),
     typeof request.contextId === 'string' ? request.contextId : null,
   );
 };
@@ -3636,7 +3632,7 @@ function LivePageContent() {
                 assistantName: assistantIdentity.name,
                 agentId: assistantIdentity.agentId,
                 text: responseText || '',
-                timestamp: safeConvertToDate(req.updatedAt) || reqTime,
+                timestamp: responseDeliveryDate(req,reqTime),
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
                 handoffStatus: req.status,
@@ -3667,7 +3663,7 @@ function LivePageContent() {
           text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
           timestamp: new Date(),
         }] : [];
-        setMessages([...welcomeMessages, ...chatHistory]);
+        setMessages([...welcomeMessages, ...sortConversationMessages(chatHistory)]);
         void Promise.all([
           routinesService.getAll().catch(e => { console.error(e); return []; }),
           agentsService.getAll().catch(e => { console.error(e); return []; }),
@@ -4011,7 +4007,7 @@ function LivePageContent() {
                 assistantName: assistantIdentity.name,
                 agentId: assistantIdentity.agentId,
                 text: responseText || '',
-                timestamp: safeConvertToDate(req.updatedAt) || reqTime,
+                timestamp: responseDeliveryDate(req,reqTime),
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
                 handoffStatus: req.status,
@@ -4054,6 +4050,7 @@ function LivePageContent() {
           text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
           timestamp: new Date(),
         }] : [];
+        sortConversationMessages(chatHistory);
         setPresenceRecentMessages(chatHistory.filter(message => message.contextId === voiceContextId));
         setMessages([...welcomeMessages, ...chatHistory.filter(message => message.contextId === activeContextNode.contextId)]);
 
@@ -5886,7 +5883,7 @@ ${data.transcription}`, {
       try {
         const meetingContext = { ...sendTargetContextNode };
         activeMeetingContextRef.current = meetingContext;
-        const { sessionId } = await startMeetingRec();
+        const { sessionId } = await startMeetingRec(meetingContext.contextId || 'general');
         activeMeetingIdRef.current = sessionId;
         setVoiceMode('recording_meeting');
         voiceModeRef.current = 'recording_meeting';
