@@ -4,6 +4,7 @@ import React from 'react';
 import {CheckSquare,ChevronLeft,ChevronRight,Download,FileText,Paperclip,Square,X} from 'lucide-react';
 import {getDownloadURL,ref} from 'firebase/storage';
 import {storage} from '../../../../shared/lib/firebase/client';
+import {downloadRequestStatus,shouldOpenAttachmentGroup} from '../../lib/conversationAttachments';
 
 export interface RenderableAttachment {
   id:string;
@@ -82,14 +83,18 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
   const active=current===null?null:resolved[ordered[current]?.id]||ordered[current];
 
   const download=React.useCallback(async(items:RenderableAttachment[])=>{
+    const expected=items.length;
     const ready=items.map(item=>resolved[item.id]||item).filter(item=>item.resolvedUrl&&!item.failed);
     if(!ready.length){setStatus('nenhum original disponível para baixar');return;}
     setStatus(`preparando ${ready.length} ${ready.length===1?'arquivo':'arquivos'}${ready.length>1?' · downloads separados':''}`);
-    let completed=0;
+    let emitted=0;
+    const failures:string[]=[];
     for(const item of ready){
-      try{await downloadOriginal(item);completed+=1;}catch{}
+      try{await downloadOriginal(item);emitted+=1;}catch{failures.push(item.name);}
     }
-    setStatus(completed===ready.length?`${completed} ${completed===1?'arquivo baixado':'arquivos baixados'}`:`${completed} de ${ready.length} baixados · tente novamente os indisponíveis`);
+    const unavailable=items.filter(item=>!ready.some(candidate=>candidate.id===item.id)).map(item=>item.name);
+    const failed=[...unavailable,...failures];
+    setStatus(downloadRequestStatus(expected,emitted,failed));
   },[resolved]);
 
   React.useEffect(()=>{
@@ -109,7 +114,7 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
 
   return <div className={`mt-2 flex w-full max-w-xl flex-col gap-2 ${align==='end'?'items-end':'items-start'}`} data-attachment-group={groupKey}>
     {ordered.length>1&&<div className="flex w-full items-center justify-between border-b border-white/10 pb-2 text-[9px] uppercase tracking-widest text-[#fbf9f5]/50"><span>{ordered.length} arquivos{totalBytes?` · ${formatSize(totalBytes)}`:''}</span><span>{selected.size?`${selected.size} selecionados`:'conjunto ordenado'}</span></div>}
-    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} onPreviewImage={onPreviewImage} onPreviewPdf={onPreviewPdf}/>)}</div>
+    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} onPreviewImage={onPreviewImage} onPreviewPdf={onPreviewPdf}/>)}</div>
     <div className="flex flex-wrap items-center gap-3 text-[9px] uppercase tracking-widest text-[#fbf9f5]/55">
       {ordered.length>1&&<button type="button" onClick={()=>setSelected(selected.size===ordered.length?new Set():new Set(ordered.map(item=>item.id)))} className="hover:text-white">{selected.size===ordered.length?'limpar seleção':'selecionar todos'}</button>}
       <button type="button" onClick={()=>void download(chosen.length?chosen:ordered)} className="inline-flex items-center gap-1 hover:text-white"><Download size={12}/>{chosen.length?`baixar ${chosen.length} selecionados`:ordered.length===1?'baixar original':'baixar todos'}</button>
@@ -127,7 +132,7 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
   </div>;
 }
 
-function AttachmentItem({attachment,selected,onToggle,onOpen,onResolved,onPreviewImage,onPreviewPdf}:{attachment:RenderableAttachment;selected:boolean;onToggle:()=>void;onOpen:()=>void;onResolved:(attachment:ResolvedAttachment)=>void;onPreviewImage?:MessageAttachmentsProps['onPreviewImage'];onPreviewPdf?:MessageAttachmentsProps['onPreviewPdf']}){
+function AttachmentItem({attachment,groupCount,selected,onToggle,onOpen,onResolved,onPreviewImage,onPreviewPdf}:{attachment:RenderableAttachment;groupCount:number;selected:boolean;onToggle:()=>void;onOpen:()=>void;onResolved:(attachment:ResolvedAttachment)=>void;onPreviewImage?:MessageAttachmentsProps['onPreviewImage'];onPreviewPdf?:MessageAttachmentsProps['onPreviewPdf']}){
   const [storageUrl,setStorageUrl]=React.useState('');
   const [resolutionFailed,setResolutionFailed]=React.useState(false);
   const url=attachment.url||storageUrl;
@@ -141,6 +146,7 @@ function AttachmentItem({attachment,selected,onToggle,onOpen,onResolved,onPrevie
   },[attachment,onResolved]);
   const kind=attachmentKind(attachment);
   const open=()=>{
+    if(shouldOpenAttachmentGroup(groupCount)){onOpen();return;}
     const hydrated={...attachment,url};
     if(kind==='image'&&onPreviewImage){onPreviewImage(hydrated);return;}
     if(kind==='pdf'&&onPreviewPdf){onPreviewPdf(hydrated);return;}

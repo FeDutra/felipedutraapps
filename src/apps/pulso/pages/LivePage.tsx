@@ -1076,14 +1076,15 @@ import {
 } from 'lucide-react';
 import { formatDate, truncateText } from '../utils/formatters';
 import { interpretLiveIntent } from '../utils/liveIntentInterpreter';
-import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, orderBy, limit } from "firebase/firestore";
+import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, orderBy, limit, arrayUnion } from "firebase/firestore";
 import { db, storage } from '../../../shared/lib/firebase/client';
 import { ref as storageRef, uploadBytes, getDownloadURL, uploadBytesResumable, getMetadata } from "firebase/storage";
 import { firestorePaths } from '../services/firestorePaths';
 import { Area, PulsoContextNode, Session } from '../types/pulso.types';
 import { sessionsService } from '../services/sessionsService';
 import dynamic from 'next/dynamic';
-import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
+import { useMeetingRecorder, type MeetingChunkInfo } from '../hooks/useMeetingRecorder';
+import {PortableCreativePackagePreview} from '../components/PortableCreativePackage';
 const AtelieWorkspace = dynamic(() => import('../components/AtelieWorkspace'), {
   ssr: false,
   loading: () => <div className="p-8 text-white/50 text-xs font-mono">Carregando ateliê...</div>
@@ -1833,6 +1834,11 @@ function LivePageContent() {
   const [activeMesaArtifact, setActiveMesaArtifact] = React.useState<MesaArtifact | null>(null);
   const [isMesaCollapsed, setIsMesaCollapsed] = useNavigationState(false);
   const openPresenceArtifact=React.useCallback((item:MesaArtifact)=>{setActiveMesaArtifact(item);setIsMesaOpen(true);setIsMesaCollapsed(false);},[setIsMesaOpen,setIsMesaCollapsed]);
+  React.useEffect(()=>{
+    const open=(event:Event)=>{const detail=(event as CustomEvent<{id:string;title:string;contextId:string}>).detail;if(!detail?.id||!detail.contextId)return;setActiveMesaArtifact({kind:'portable-package',id:detail.id,title:detail.title,contextId:detail.contextId,content:'Pacote criativo portável verificado neste dispositivo.'});setIsMesaOpen(true);setIsMesaCollapsed(false);};
+    window.addEventListener('pulso:portable-package-open',open);
+    return()=>window.removeEventListener('pulso:portable-package-open',open);
+  },[setIsMesaOpen,setIsMesaCollapsed]);
   const [contextStatesMap, setContextStatesMap] = React.useState<Record<string, PulsoContextState>>({});
 
   React.useEffect(() => {
@@ -2889,8 +2895,20 @@ function LivePageContent() {
   // Meeting Recorder Hook
   const activeMeetingIdRef = React.useRef<string | null>(null);
   const activeMeetingContextRef = React.useRef<PulsoContextNode | null>(null);
-  const { startRecording: startMeetingRec, stopRecording: stopMeetingRec } = useMeetingRecorder(
-    activeMeetingContextRef.current?.contextId || activeContextNode?.contextId || 'general'
+  const persistMeetingChunkLink = React.useCallback(async(chunk:MeetingChunkInfo) => {
+    if(!db)throw Error('firestore_unavailable_for_meeting_link');
+    await setDoc(doc(db,firestorePaths.meeting(chunk.sessionId)),{
+      id:chunk.sessionId,
+      contextId:chunk.contextId,
+      recordingLinks:arrayUnion(chunk.url),
+      chunks:arrayUnion(chunk),
+      status:chunk.recovered?'recovered_audio':'recording',
+      updatedAt:new Date(),
+    },{merge:true});
+  },[db]);
+  const { startRecording: startMeetingRec, stopRecording: stopMeetingRec, recoveryError: meetingRecoveryError } = useMeetingRecorder(
+    activeMeetingContextRef.current?.contextId || activeContextNode?.contextId || 'general',
+    persistMeetingChunkLink,
   );
 
   const [voiceState, setVoiceState] = React.useState<UnifiedVoiceState>('idle');
@@ -2939,6 +2957,12 @@ function LivePageContent() {
   const [reminderPopup,setReminderPopup]=React.useState<ReminderNotice|null>(null);
   React.useEffect(()=>{const receive=(event:Event)=>{const n=(event as CustomEvent<ReminderNotice>).detail;if(n&&typeof n.id==='string'&&typeof n.taskId==='string'&&typeof n.contextId==='string'&&typeof n.text==='string')setReminderPopup(n);};window.addEventListener('pulso:reminder-notice',receive);return()=>window.removeEventListener('pulso:reminder-notice',receive);},[]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  React.useEffect(()=>{
+    if(!meetingRecoveryError)return;
+    setToastMessage(`reunião preservada com pendência · ${meetingRecoveryError}`);
+    const timer=window.setTimeout(()=>setToastMessage(null),7000);
+    return()=>window.clearTimeout(timer);
+  },[meetingRecoveryError]);
   React.useEffect(()=>{if(!toastMessage)return;const timer=setTimeout(()=>setToastMessage(null),6500);return()=>clearTimeout(timer);},[toastMessage]);
   React.useEffect(()=>{queueMicrotask(()=>setToastMessage(null));},[sendTargetContextNode.contextId,composerApp,ambienteView]);
   React.useEffect(()=>{relationReceiverRef.current=(contextId,requestId,text)=>{
@@ -7104,6 +7128,7 @@ ${data.transcription}`, {
             <MesaPanel
               isOpen
               artifact={activeMesaArtifact}
+              editorContent={activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:undefined}
               onClose={() => setIsMesaOpen(false)}
               onSave={(_id, content) => {
                 setActiveMesaArtifact(previous => previous ? { ...previous, content } : null);
@@ -8300,7 +8325,7 @@ ${data.transcription}`, {
                     setIsMesaOpen(false);
                   }}
                   artifact={activeMesaArtifact}
-                  editorContent={activeMesaArtifact.kind==='response'?<div className="p-6 h-full min-h-0 overflow-auto"><PulsoMessageContent sender="lotus" text={activeMesaArtifact.content} contextId={activeMesaArtifact.contextId} onOpenMesa={item=>setActiveMesaArtifact(item)}/></div>:undefined}
+                  editorContent={activeMesaArtifact.kind==='response'?<div className="p-6 h-full min-h-0 overflow-auto"><PulsoMessageContent sender="lotus" text={activeMesaArtifact.content} contextId={activeMesaArtifact.contextId} onOpenMesa={item=>setActiveMesaArtifact(item)}/></div>:activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:undefined}
                   sharedComposer={isFormaOpen}
                   onRequestRevision={async request => {
                     if (activeMesaArtifact.contextId !== activeContextNode.contextId) throw new Error('revision_context_not_ready');

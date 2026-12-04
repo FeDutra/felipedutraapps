@@ -152,6 +152,8 @@ export interface OpenClawResult {
   /** Who processed this — 'openclaw' or any future agent id */
   processedBy: string;
   processedAt: string | Date;
+  /** Immutable moment when the final response became deliverable. */
+  responseDeliveredAt?: string | Date;
   createdAt?: string | Date;
   /** Natural-language response to surface in the Lótus Live chat bubble */
   responseText: string;

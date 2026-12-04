@@ -7,9 +7,18 @@ type TimelineMessage = {
   isProgressUpdate?: boolean;
 };
 
-export const responseDeliveryDate = (request: Record<string, any>, fallback: Date) =>
+type TimelineRequest = {
+  responseDeliveredAt?: unknown;
+  openclawProcessedAt?: unknown;
+  processedAt?: unknown;
+  updatedAt?: unknown;
+  openclawResult?: { responseDeliveredAt?: unknown; processedAt?: unknown };
+};
+
+export const responseDeliveryDate = (request: TimelineRequest, fallback: Date) =>
   conversationDate(
-    request.responseDeliveredAt
+    request.openclawResult?.responseDeliveredAt
+      || request.responseDeliveredAt
       || request.openclawProcessedAt
       || request.processedAt
       || request.openclawResult?.processedAt

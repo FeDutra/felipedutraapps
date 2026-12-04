@@ -1,27 +1,24 @@
 export type DurableMeetingChunk={
- key:string;sessionId:string;contextId:string;index:number;blob:Blob;mimeType:string;sizeBytes:number;
- state:'captured'|'uploading'|'uploaded'|'failed';url?:string;createdAt:number;updatedAt:number;error?:string;
+ key:string;sessionId:string;contextId:string;index:number;partIndex?:number;kind:'chunk'|'part';blob:Blob;mimeType:string;sizeBytes:number;
+ state:'captured'|'uploading'|'link_pending'|'uploaded'|'failed';url?:string;createdAt:number;updatedAt:number;error?:string;partial?:boolean;missingPartIndexes?:number[];
 };
-
-const DB_NAME='pulso-meeting-recordings';
-const STORE='chunks';
-const VERSION=1;
-
-const openDb=()=>new Promise<IDBDatabase>((resolve,reject)=>{
- if(typeof indexedDB==='undefined'){reject(new Error('indexeddb_unavailable'));return;}
- const request=indexedDB.open(DB_NAME,VERSION);
- request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(STORE)){const store=db.createObjectStore(STORE,{keyPath:'key'});store.createIndex('contextId','contextId');store.createIndex('state','state');}};
- request.onsuccess=()=>resolve(request.result);
- request.onerror=()=>reject(request.error||new Error('indexeddb_open_failed'));
-});
-
-const transaction=<T>(mode:IDBTransactionMode,run:(store:IDBObjectStore,done:(value:T)=>void,fail:(error:unknown)=>void)=>void)=>openDb().then(db=>new Promise<T>((resolve,reject)=>{
- const tx=db.transaction(STORE,mode);const store=tx.objectStore(STORE);let value:T;let settled=false;
- const done=(next:T)=>{value=next;settled=true;};const fail=(error:unknown)=>{settled=true;reject(error);};
- run(store,done,fail);tx.oncomplete=()=>{db.close();if(settled)resolve(value);};tx.onerror=()=>{db.close();reject(tx.error||new Error('indexeddb_transaction_failed'));};tx.onabort=tx.onerror;
-}));
-
-export const meetingChunkKey=(sessionId:string,index:number)=>`${sessionId}:${index}`;
+const DB_NAME='pulso-meeting-recordings',STORE='chunks',VERSION=2;
+const openDb=()=>new Promise<IDBDatabase>((resolve,reject)=>{if(typeof indexedDB==='undefined'){reject(Error('indexeddb_unavailable'));return;}const request=indexedDB.open(DB_NAME,VERSION);request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains(STORE)){const store=db.createObjectStore(STORE,{keyPath:'key'});store.createIndex('contextId','contextId');store.createIndex('state','state');}};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||Error('indexeddb_open_failed'));});
+const transaction=<T>(mode:IDBTransactionMode,run:(store:IDBObjectStore,done:(value:T)=>void,fail:(error:unknown)=>void)=>void)=>openDb().then(db=>new Promise<T>((resolve,reject)=>{const tx=db.transaction(STORE,mode),store=tx.objectStore(STORE);let value:T,finished=false;const done=(next:T)=>{value=next;finished=true;},fail=(error:unknown)=>{finished=true;reject(error);};try{run(store,done,fail);}catch(error){fail(error);}tx.oncomplete=()=>{db.close();if(finished)resolve(value);};tx.onerror=()=>{db.close();reject(tx.error||Error('indexeddb_transaction_failed'));};tx.onabort=tx.onerror;}));
+export const meetingChunkKey=(sessionId:string,index:number)=>`${sessionId}:${index}:chunk`;
+export const meetingPartKey=(sessionId:string,index:number,partIndex:number)=>`${sessionId}:${index}:part:${partIndex}`;
 export const persistMeetingChunk=(chunk:DurableMeetingChunk)=>transaction<void>('readwrite',(store,done,fail)=>{const request=store.put(chunk);request.onsuccess=()=>done();request.onerror=()=>fail(request.error);});
-export const updateMeetingChunk=async(key:string,patch:Partial<DurableMeetingChunk>)=>transaction<void>('readwrite',(store,done,fail)=>{const get=store.get(key);get.onerror=()=>fail(get.error);get.onsuccess=()=>{if(!get.result){done();return;}const put=store.put({...get.result,...patch,updatedAt:Date.now()});put.onsuccess=()=>done();put.onerror=()=>fail(put.error);};});
-export const listRecoverableMeetingChunks=(contextId:string)=>transaction<DurableMeetingChunk[]>('readonly',(store,done,fail)=>{const request=store.index('contextId').getAll(contextId);request.onsuccess=()=>done((request.result as DurableMeetingChunk[]).filter(item=>item.state!=='uploaded').sort((a,b)=>a.createdAt-b.createdAt||a.index-b.index));request.onerror=()=>fail(request.error);});
+export const persistMeetingPart=(sessionId:string,contextId:string,index:number,partIndex:number,blob:Blob)=>persistMeetingChunk({key:meetingPartKey(sessionId,index,partIndex),sessionId,contextId,index,partIndex,kind:'part',blob,mimeType:blob.type,sizeBytes:blob.size,state:'captured',createdAt:Date.now(),updatedAt:Date.now()});
+export const updateMeetingChunk=(key:string,patch:Partial<DurableMeetingChunk>)=>transaction<void>('readwrite',(store,done,fail)=>{const get=store.get(key);get.onerror=()=>fail(get.error);get.onsuccess=()=>{if(!get.result){done();return;}const put=store.put({...get.result,...patch,updatedAt:Date.now()});put.onsuccess=()=>done();put.onerror=()=>fail(put.error);};});
+const rowsForContext=(contextId:string)=>transaction<DurableMeetingChunk[]>('readonly',(store,done,fail)=>{const request=store.index('contextId').getAll(contextId);request.onsuccess=()=>done(request.result as DurableMeetingChunk[]);request.onerror=()=>fail(request.error);});
+export const assembleRecoverableMeetingChunks=(rows:DurableMeetingChunk[])=>{
+ const chunks=rows.filter(item=>(item.kind||'chunk')==='chunk'),uploadedKeys=new Set(chunks.filter(item=>['uploaded','link_pending'].includes(item.state)).map(item=>`${item.sessionId}:${item.index}`));
+ const full=chunks.filter(item=>!['uploaded','link_pending'].includes(item.state)),fullKeys=new Set(full.map(item=>`${item.sessionId}:${item.index}`)),groups=new Map<string,DurableMeetingChunk[]>();
+ for(const part of rows.filter(item=>item.kind==='part'&&item.state!=='uploaded')){const key=`${part.sessionId}:${part.index}`;if(fullKeys.has(key)||uploadedKeys.has(key))continue;const list=groups.get(key)||[];list.push(part);groups.set(key,list);}
+ for(const parts of groups.values()){parts.sort((a,b)=>(a.partIndex||0)-(b.partIndex||0));const first=parts[0],indexes=parts.map(item=>item.partIndex||0),missing=Array.from({length:Math.max(...indexes)+1},(_,index)=>index).filter(index=>!indexes.includes(index));full.push({key:meetingChunkKey(first.sessionId,first.index),sessionId:first.sessionId,contextId:first.contextId,index:first.index,kind:'chunk',blob:new Blob(parts.map(item=>item.blob),{type:first.mimeType}),mimeType:first.mimeType,sizeBytes:parts.reduce((sum,item)=>sum+item.sizeBytes,0),state:'captured',partial:missing.length>0,missingPartIndexes:missing,createdAt:first.createdAt,updatedAt:Date.now()});}
+ return full.sort((a,b)=>a.createdAt-b.createdAt||a.index-b.index);
+};
+export const listRecoverableMeetingChunks=async(contextId:string)=>assembleRecoverableMeetingChunks(await rowsForContext(contextId));
+export const listPendingMeetingLinks=async(contextId:string)=>(await rowsForContext(contextId)).filter(item=>item.kind==='chunk'&&item.state==='link_pending'&&Boolean(item.url));
+export const markMeetingPartsUploaded=async(sessionId:string,index:number,url:string)=>{const rows=await transaction<DurableMeetingChunk[]>('readonly',(store,done,fail)=>{const request=store.getAll();request.onsuccess=()=>done(request.result as DurableMeetingChunk[]);request.onerror=()=>fail(request.error);});await Promise.all(rows.filter(item=>item.kind==='part'&&item.sessionId===sessionId&&item.index===index).map(item=>updateMeetingChunk(item.key,{state:'uploaded',url,error:undefined})));};
+export async function finalizeMeetingChunkLink(chunk:{key:string;sessionId:string;index:number;url:string},link:()=>Promise<void>,update=updateMeetingChunk,markParts=markMeetingPartsUploaded){await update(chunk.key,{state:'link_pending',url:chunk.url,error:undefined});try{await link();}catch(error){const message=error instanceof Error?error.message:String(error);await update(chunk.key,{state:'link_pending',url:chunk.url,error:message});throw error;}await update(chunk.key,{state:'uploaded',url:chunk.url,error:undefined});await markParts(chunk.sessionId,chunk.index,chunk.url);}

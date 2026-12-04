@@ -12,8 +12,9 @@ test('meeting capture persists raw chunks before upload and retries recoverable 
   assert.match(hook,/await persistMeetingChunk\(/);
   assert.ok(hook.indexOf('await persistMeetingChunk(')<hook.indexOf('uploadBytesResumable('));
   assert.match(hook,/listRecoverableMeetingChunks\(contextId\)/);
-  assert.match(store,/state:'captured'\|'uploading'\|'uploaded'\|'failed'/);
-  assert.match(store,/item\.state!==['"]uploaded['"]/);
+  assert.match(store,/state:'captured'\|'uploading'\|'link_pending'\|'uploaded'\|'failed'/);
+  assert.match(store,/uploadedKeys\.has\(key\)/);
+  assert.match(store,/listPendingMeetingLinks/);
 });
 
 test('meeting rotation overlaps recorders and flushes every active recorder on stop',()=>{

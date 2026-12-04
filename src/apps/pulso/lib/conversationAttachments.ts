@@ -27,6 +27,10 @@ export const selectConversationAttachmentValue = (value: unknown) => {
   );
 };
 
+export const shouldOpenAttachmentGroup = (count:number) => count > 1;
+export const downloadRequestStatus = (expected:number,emitted:number,failed:string[]) =>
+  `${emitted} de ${expected} solicitações de download emitidas${failed.length?` · falharam: ${failed.join(', ')}`:' · confirme o salvamento no sistema'}`;
+
 export const normalizeConversationAttachments = (value: unknown, contextId?: string | null): ConversationAttachment[] => {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
