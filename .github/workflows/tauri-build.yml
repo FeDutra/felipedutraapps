@@ -32,6 +32,12 @@ jobs:
         with:
           node-version: 24
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src-tauri/sidecar/requirements-build.lock
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -43,9 +49,11 @@ jobs:
       - name: Prepare Kokoro desktop resources
         run: npm run pulso:setup
 
-      - name: Preserve the existing Intel Kokoro sidecar on Apple Silicon
-        if: matrix.target == 'aarch64-apple-darwin'
-        run: cp src-tauri/bin/kokoro_runner-x86_64-apple-darwin src-tauri/bin/kokoro_runner-aarch64-apple-darwin
+      - name: Build native Kokoro sidecar
+        run: scripts/build-kokoro-sidecar-macos.sh ${{ matrix.target }}
+
+      - name: Verify native Kokoro sidecar architecture
+        run: scripts/verify-macos-binary-architecture.sh ${{ matrix.target }} src-tauri/bin/kokoro_runner-${{ matrix.target }}
 
       - name: Build Tauri app (macOS)
         run: npm run pulso:app:build -- --target ${{ matrix.target }}
@@ -76,6 +84,8 @@ jobs:
           test -s "$APP_PATH/Contents/Resources/resources/voices.bin"
           test -s "$APP_PATH/Contents/Resources/resources/pulso-release.json"
           file "$APP_PATH/Contents/MacOS/$APP_EXECUTABLE" "$APP_PATH/Contents/MacOS/kokoro_runner"
+          scripts/verify-macos-binary-architecture.sh "${{ matrix.target }}" "$APP_PATH/Contents/MacOS/$APP_EXECUTABLE"
+          scripts/verify-macos-binary-architecture.sh "${{ matrix.target }}" "$APP_PATH/Contents/MacOS/kokoro_runner"
           shasum -a 256 "$APP_PATH/Contents/MacOS/kokoro_runner" "$APP_PATH/Contents/Resources/resources/"* >> release-metadata/PULSO-release-manifest.txt
           cat release-metadata/PULSO-release-manifest.txt
 
