@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import {AttachmentViewer,type RenderableAttachment} from './MessageAttachments';
+import {attachmentUrlIdentity,imageAttachmentFromUrl} from '../../lib/attachmentIdentity';
 import { 
   Zap, 
   Clock, 
@@ -137,15 +139,29 @@ export const extractUrls = (text: string): string[] => {
 };
 
 // Parse each text block once: list whitespace must not inherit pre-wrap.
-const TextBlockRenderer = ({ content }: { content: string }) => (
-  <div className="pulso-chat-markdown whitespace-normal leading-relaxed">
+const TextBlockRenderer = ({ content, attachments, onImage }: { content: string; attachments:RenderableAttachment[]; onImage:(attachment:RenderableAttachment)=>void }) => {
+  const known=new Set(attachments.map(item=>attachmentUrlIdentity(item.url)).filter(Boolean));
+  return <div className="pulso-chat-markdown whitespace-normal leading-relaxed">
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={{
       p: ({ children }) => <p className="whitespace-pre-line">{children}</p>,
-      a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} className="text-white underline font-normal hover:text-white/80 transition-colors">{children}</a>,
+      img: ({src,alt}) => {
+        if(typeof src!=='string'||known.has(attachmentUrlIdentity(src)))return null;
+        const attachment={id:attachmentUrlIdentity(src),name:alt||imageAttachmentFromUrl(src)?.name||'imagem',url:src,type:'image'};
+        return <button type="button" onClick={event=>{event.preventDefault();event.stopPropagation();onImage(attachment);}} title={`Visualizar ${attachment.name}`} className="inline-flex max-w-full cursor-zoom-in"><img src={src} alt={alt||'imagem'} loading="lazy" className="max-h-64 max-w-full object-contain"/></button>;
+      },
+      a: ({href,children,node}) => {
+        // Linked images are media, not navigation; no ancestor anchor may reach
+        // the document's capture-phase WEB interceptor.
+        const containsImage=node?.children.some(child=>child.type==='element'&&child.tagName==='img');
+        if(containsImage)return <span>{children}</span>;
+        const image=imageAttachmentFromUrl(href);
+        if(image)return <button type="button" onClick={event=>{event.stopPropagation();onImage(attachments.find(item=>attachmentUrlIdentity(item.url)===attachmentUrlIdentity(href))||image);}} className="underline">{children}</button>;
+        return <a href={href} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} className="text-white underline font-normal hover:text-white/80 transition-colors">{children}</a>;
+      },
       strong: ({ children }) => <strong className="font-bold text-white">{children}</strong>,
     }}>{content}</ReactMarkdown>
-  </div>
-);
+  </div>;
+};
 
 // Renders markdown tables with responsive scroll and limit-based expand/collapse
 const TableRenderer = ({ content }: { content: string }) => {
@@ -290,7 +306,7 @@ const CodeRenderer = ({ content, language }: { content: string, language?: strin
 };
 
 // Renders unique detected links as beautiful glassmorphic action cards
-export const LinkButtonRenderer = ({ urls }: { urls: string[] }) => {
+export const LinkButtonRenderer = ({ urls, onImage }: { urls: string[]; onImage?:(attachment:RenderableAttachment)=>void }) => {
   if (urls.length === 0) return null;
   
   return (
@@ -326,6 +342,8 @@ export const LinkButtonRenderer = ({ urls }: { urls: string[] }) => {
           }
         } catch {}
         
+        const image=imageAttachmentFromUrl(url);
+        if(image&&onImage)return <button key={url} type="button" onClick={()=>onImage(image)} className="text-xs underline">ver imagem</button>;
         return (
           <a
             key={idx}
@@ -415,13 +433,16 @@ const parseBlocks = (text: string): Block[] => {
 // Historical messages are intentionally immutable. Memoizing the markdown
 // renderer prevents typing in the composer (which updates LivePage state) from
 // reparsing every long answer in the active conversation on each keystroke.
-export const MessageRenderer = React.memo(({ text, sender }: { text: string; sender: string }) => {
+const NO_ATTACHMENTS:RenderableAttachment[]=[];
+export const MessageRenderer = React.memo(({ text, sender, attachments=NO_ATTACHMENTS }: { text: string; sender: string; attachments?:RenderableAttachment[] }) => {
+  const [preview,setPreview]=React.useState<RenderableAttachment|null>(null);
   if (sender === 'system') {
     return <span className="text-xs text-[#fbf9f5]/55 italic block">{text}</span>;
   }
   
   const blocks = parseBlocks(text);
-  const detectedUrls = extractUrls(text);
+  const attachmentUrls=new Set(attachments.map(item=>attachmentUrlIdentity(item.url)));
+  const detectedUrls = extractUrls(text).filter(url=>!attachmentUrls.has(attachmentUrlIdentity(url))&&!imageAttachmentFromUrl(url));
   
   return (
     <div className="w-full space-y-2">
@@ -436,11 +457,12 @@ export const MessageRenderer = React.memo(({ text, sender }: { text: string; sen
           if (block.type === 'code') {
             return <CodeRenderer key={idx} content={block.content} language={block.language} />;
           }
-          return <TextBlockRenderer key={idx} content={block.content} />;
+          return <TextBlockRenderer key={idx} content={block.content} attachments={attachments} onImage={setPreview} />;
         })}
       </div>
       
-      {detectedUrls.length > 0 && <LinkButtonRenderer urls={detectedUrls} />}
+      {detectedUrls.length > 0 && <LinkButtonRenderer urls={detectedUrls} onImage={setPreview} />}
+      {preview&&<AttachmentViewer attachment={preview} index={0} count={1} onClose={()=>setPreview(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
     </div>
   );
 });

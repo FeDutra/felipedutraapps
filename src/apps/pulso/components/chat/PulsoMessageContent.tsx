@@ -6,6 +6,7 @@ import { ContextProjectLinks } from '../ContextProjectLinks';
 import { FileText } from 'lucide-react';
 import type { MesaArtifact } from '../MesaPanel';
 import { PulsoQuestionCard } from './PulsoQuestionCard';
+import type {RenderableAttachment} from './MessageAttachments';
 import { MessageRenderer } from './MessageRenderer';
 
 import {parsePulsoDocument,presenceDestinations,deliveryDestinationError,PRESENCE_NAV_PATTERN,eixoDestinations,EIXO_DESTINATION_PATTERN} from '../../lib/presenceResult';
@@ -13,12 +14,13 @@ export {parsePulsoDocument} from '../../lib/presenceResult';
 
 interface PulsoMessageContentProps {
   text: string;
+  attachments?:RenderableAttachment[];
   sender: 'user' | 'lotus' | 'system';
   contextId?: string;
   onOpenMesa: (artifact: MesaArtifact) => void;
 }
 
-export function PulsoMessageContent({ text, sender, contextId, onOpenMesa }: PulsoMessageContentProps) {
+export function PulsoMessageContent({ text, sender, contextId, onOpenMesa, attachments }: PulsoMessageContentProps) {
   const { displayText, artifact } = React.useMemo(
     () => parsePulsoDocument(sender === 'lotus' ? toRenderableConversationText(text) : text, contextId),
     [contextId, text, sender],
@@ -30,7 +32,7 @@ export function PulsoMessageContent({ text, sender, contextId, onOpenMesa }: Pul
   const visibleText = question ? displayText.replace(question[0], '').trim() : displayText;
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3 select-text" data-message-content>
-      {visibleText && <MessageRenderer text={visibleText.replace(PRESENCE_NAV_PATTERN,'').replace(EIXO_DESTINATION_PATTERN,'').trim()} sender={sender} />}
+      {visibleText && <MessageRenderer text={visibleText.replace(PRESENCE_NAV_PATTERN,'').replace(EIXO_DESTINATION_PATTERN,'').trim()} sender={sender} attachments={attachments} />}
       {question && contextId ? <PulsoQuestionCard key={`${contextId}:${question[1]}`} id={question[1]} contextId={contextId}/> : question && <MessageRenderer text={question[2]||'responda no chat'} sender={sender}/>}
       {contextId && eixoTargets.length > 0 && <ContextProjectLinks contextId={contextId} projectIds={[]} targets={eixoTargets} onRequestEdit={text=>window.dispatchEvent(new CustomEvent('pulso:request-context-edit',{detail:{contextId,text}}))}/>}
       {destinations.map((target,index)=>deliveryDestinationError(target)?<span key={index} role="status" className="text-xs opacity-60">{target.label} · {deliveryDestinationError(target)}</span>:<span key={index} className="flex flex-wrap gap-5 text-xs py-2">{target.sourceId&&<button type="button" onClick={(event)=>{event.stopPropagation();window.dispatchEvent(new CustomEvent('pulso:exact-delivery-preview',{detail:{...target,contextId}}));}}>ver na MESA · {target.label}</button>}<button type="button" onClick={(event)=>{event.stopPropagation();window.dispatchEvent(new CustomEvent('pulso:presence-destination',{detail:{...target,contextId}}));}}>abrir na bancada · {target.label} ↗</button></span>)}

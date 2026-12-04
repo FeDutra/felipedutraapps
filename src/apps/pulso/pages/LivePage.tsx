@@ -1,5 +1,5 @@
 'use client';
-import {AttachmentViewer} from '../components/chat/MessageAttachments';
+import {AttachmentViewer,MessageAttachments} from '../components/chat/MessageAttachments';
 import {listStudioSources} from '../services/studioLibrary';
 import {resolveEixoDelivery} from '../lib/eixoDelivery';
 import { normalizeConversationAttachments as normalizeMessageAttachments, selectConversationAttachmentValue } from '../lib/conversationAttachments';
@@ -1881,7 +1881,7 @@ function LivePageContent() {
     };
     const onDocumentLink = (event: MouseEvent) => {
       const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!anchor || anchor.dataset.presenceDirect === "true") return;
+      if (!anchor || anchor.hasAttribute("download") || anchor.dataset.presenceDirect === "true") return;
       const href = anchor.href;
       if (!/^https?:\/\//.test(href) || new URL(href).origin === window.location.origin) return;
       event.preventDefault();
@@ -6349,6 +6349,7 @@ ${data.transcription}`, {
                         <div className="min-w-0 max-w-full text-sm md:text-base leading-relaxed font-light text-[#fbf9f5]/90 block break-words text-left select-text" style={{ overflowWrap: 'anywhere' }}>
                           <PulsoMessageContent
                             text={msg.text}
+                            attachments={msg.attachments}
                             sender={msg.sender}
                             contextId={msg.contextId || undefined}
                             onOpenMesa={(artifact) => {
@@ -6360,100 +6361,7 @@ ${data.transcription}`, {
                         </div>
                       )}
 
-                      {msg.attachments && msg.attachments.length > 0 && (
-                        <div className={`flex flex-wrap gap-2 mt-2 ${!isLotus ? 'justify-end' : 'justify-start'}`}>
-                          {msg.attachments.map((att) => {
-                            if (att.type === 'image') {
-                              return (
-                                <div key={att.id} className="flex flex-col gap-1 w-full max-w-[200px]">
-                                  <div
-                                    onClick={() => setPreviewImage(att)}
-                                    className="relative group cursor-pointer overflow-hidden rounded-lg border border-white/10 max-h-24"
-                                  >
-                                    <img
-                                      src={att.url}
-                                      alt={att.name}
-                                      className="object-cover h-24 w-full transition-transform group-hover:scale-105"
-                                    />
-                                  </div>
-                                  <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            if (att.type === 'audio') {
-                              return (
-                                <div key={att.id} className="flex flex-col gap-1 w-full max-w-xs mt-1">
-                                  <audio
-                                    controls
-                                    src={att.url}
-                                    className="w-full h-8 opacity-80 hover:opacity-100 transition-opacity"
-                                  />
-                                  <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            if (att.mimeType?.startsWith('video/')) {
-                              return (
-                                <div key={att.id} className="mt-1 flex w-full max-w-sm flex-col gap-1">
-                                  <video
-                                    controls
-                                    preload="metadata"
-                                    src={att.url}
-                                    className="max-h-52 w-full rounded-lg border border-white/10 bg-black/20"
-                                  />
-                                  <span className="truncate px-1 text-left text-[9px] font-light text-[#fbf9f5]/40" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            if (att.type === 'pdf') {
-                              return (
-                                <div
-                                  key={att.id}
-                                  onClick={() => setPreviewPdf(att)}
-                                  className="flex flex-col gap-1 w-full max-w-xs mt-1"
-                                >
-                                  <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl cursor-pointer select-none transition-all text-left">
-                                    <FileText size={14} className="text-[#b8283e] shrink-0" />
-                                    <span className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest font-medium">
-                                      pdf {att.sizeBytes ? `• ${(att.sizeBytes/1024).toFixed(1)}kb` : ''}
-                                    </span>
-                                  </div>
-                                  <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            // Generic
-                            return (
-                              <a
-                                key={att.id}
-                                href={att.url}
-                                download={att.name}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex flex-col gap-1 w-full max-w-xs mt-1"
-                              >
-                                <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl cursor-pointer select-none transition-all text-left">
-                                  <Paperclip size={14} className="text-white/40 shrink-0" />
-                                  <span className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest font-medium">
-                                    arquivo {att.sizeBytes ? `• ${(att.sizeBytes/1024).toFixed(1)}kb` : ''}
-                                  </span>
-                                </div>
-                                <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                  {att.name}
-                                </span>
-                              </a>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <MessageAttachments attachments={msg.attachments} align={isLotus?'start':'end'} />
 
                       {/* User message actions use the same contract as Lótus. */}
                       {!isLotus && msg.sender !== 'system' && (

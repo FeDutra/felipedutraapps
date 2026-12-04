@@ -23,7 +23,10 @@ export const selectConversationAttachmentValue = (value: unknown) => {
     result.attachments,
     result.responseAttachments,
     request.responseAttachments,
-    request.requestType === 'active_message' ? request.attachments : undefined,
+    request.requestType === 'active_message'
+      && !request.originRequestId && !request.meta?.originRequestId
+      && !(result.meta as Record<string, unknown> | undefined)?.originRequestId
+      ? request.attachments : undefined,
   );
 };
 

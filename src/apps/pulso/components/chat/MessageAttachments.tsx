@@ -3,6 +3,7 @@
 import React from 'react';
 import {createPortal} from 'react-dom';
 import {PdfPreview} from './PdfPreview';
+import {ImagePreview} from './ImagePreview';
 import {AttachmentSave,prepareOriginal,savePrepared,type PreparedOriginal} from './AttachmentSave';
 import {CheckSquare,ChevronLeft,ChevronRight,Download,FileText,Paperclip,Square,X} from 'lucide-react';
 import {getDownloadURL,ref} from 'firebase/storage';
@@ -105,7 +106,7 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
 
   return <div className={`mt-2 flex w-full max-w-xl flex-col gap-2 ${align==='end'?'items-end':'items-start'}`} data-attachment-group={groupKey}>
     {ordered.length>1&&<div className="flex w-full items-center justify-between border-b border-white/10 pb-2 text-[9px] uppercase tracking-widest text-[#fbf9f5]/50"><span>{ordered.length} arquivos{totalBytes?` · ${formatSize(totalBytes)}`:''}</span><span>{selected.size?`${selected.size} selecionados`:'conjunto ordenado'}</span></div>}
-    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} />)}</div>
+    <div className={`grid w-full grid-cols-1 gap-2 ${ordered.length>1?'sm:grid-cols-2':''}`}>{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} />)}</div>
     <div className="flex flex-wrap items-center gap-3 text-[9px] uppercase tracking-widest text-[#fbf9f5]/55">
       {ordered.length>1&&<button type="button" onClick={()=>setSelected(selected.size===ordered.length?new Set():new Set(ordered.map(item=>item.id)))} className="hover:text-white">{selected.size===ordered.length?'limpar seleção':'selecionar todos'}</button>}
       <button type="button" disabled={preparing} onClick={()=>void download(chosen.length?chosen:ordered)} className="inline-flex items-center gap-1 hover:text-white"><Download size={12}/>{prepared?'salvar conjunto':preparing?'preparando…':chosen.length?`baixar ${chosen.length} selecionados`:ordered.length===1?'baixar original':'baixar todos'}</button>
@@ -138,9 +139,9 @@ function AttachmentItem({attachment,groupCount,selected,onToggle,onOpen,onResolv
   const kind=attachmentKind(attachment);
   const open=onOpen;
   return <article className="relative min-w-0 border-b border-white/10 pb-2" data-attachment-id={attachment.id}>
-    <button type="button" aria-label={selected?`remover ${attachment.name} da seleção`:`selecionar ${attachment.name}`} aria-pressed={selected} onClick={onToggle} className="absolute right-0 top-0 z-10 p-1 text-white/50 hover:text-white">{selected?<CheckSquare size={14}/>:<Square size={14}/>}</button>
-    <button type="button" onClick={open} disabled={!url||failed} className="flex w-full min-w-0 items-center gap-2 bg-transparent py-1 pr-7 text-left disabled:opacity-40" title={`Visualizar ${attachment.name}`}>
-      {kind==='image'&&url?<img src={url} alt="" loading="lazy" className="h-12 w-12 shrink-0 rounded object-cover"/>:kind==='pdf'?<FileText size={20} className="shrink-0 text-[#b8283e]"/>:<Paperclip size={18} className="shrink-0 text-white/40"/>}
+    {groupCount>1&&<button type="button" aria-label={selected?`remover ${attachment.name} da seleção`:`selecionar ${attachment.name}`} aria-pressed={selected} onClick={onToggle} className="absolute right-0 top-0 z-10 p-1 text-white/50 hover:text-white">{selected?<CheckSquare size={14}/>:<Square size={14}/>}</button>}
+    <button type="button" onClick={open} disabled={!url||failed} className={`flex w-full min-w-0 gap-2 bg-transparent py-1 text-left disabled:opacity-40 ${kind==='image'?'flex-col items-start':'items-center pr-7'}`} title={`Visualizar ${attachment.name}`}>
+      {kind==='image'&&url?<img src={url} alt={attachment.name} loading="lazy" className="max-h-64 max-w-full object-contain"/>:kind==='pdf'?<FileText size={20} className="shrink-0 text-[#b8283e]"/>:<Paperclip size={18} className="shrink-0 text-white/40"/>}
       <span className="min-w-0"><span className="block truncate text-[10px] text-[#fbf9f5]/70">{attachment.name}</span><span className="block text-[9px] uppercase tracking-widest text-[#fbf9f5]/35">{failed?'indisponível':url?`${kind}${formatSize(attachment.sizeBytes)?` · ${formatSize(attachment.sizeBytes)}`:''}`:'carregando'}</span></span>
     </button>
   </article>;
@@ -169,7 +170,7 @@ export function AttachmentViewer({attachment,index,count,onClose,onPrevious,onNe
   return createPortal(<div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Visualizando ${attachment.name}`} data-attachment-viewer className="fixed inset-0 z-[180] flex min-h-0 flex-col text-[#fbf9f5] outline-none" style={{background:'rgb(var(--pulso-surface-rgb, 21 21 21) / .82)',color:'rgb(var(--pulso-ink-rgb, 251 249 245))',backdropFilter:'blur(20px)',WebkitBackdropFilter:'blur(20px)',padding:'max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))'}} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}if(event.key==='Tab'){const buttons=Array.from(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled),audio,video')||[]);const first=buttons[0],last=buttons.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===root.current)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&(document.activeElement===last||document.activeElement===root.current)){event.preventDefault();first?.focus();}}}}>
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-current/10 pb-1"><span className="min-w-0 truncate text-xs" title={attachment.name}>{attachment.name}</span>{count>1&&<span className="shrink-0 text-[10px]">{index+1} de {count}</span>}<button type="button" onClick={onClose} aria-label="Fechar visualizador" className="flex min-h-11 min-w-11 items-center justify-center"><X size={18}/></button></header>
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto py-2">
-      {kind==='image'&&<img src={original?.url||url} alt={attachment.name} className="max-h-full max-w-full object-contain"/>}
+      {kind==='image'&&<ImagePreview key={attachment.id} url={original?.url||url} name={attachment.name}/>}
       {kind==='pdf'&&(original?<PdfPreview key={attachment.id} file={original.file} name={attachment.name}/>:<p role="status" className="text-sm">{status||'carregando pdf…'}</p>)}
       {kind==='audio'&&<audio controls src={original?.url||url} className="w-full max-w-xl"/>}
       {kind==='video'&&<video controls src={original?.url||url} className="max-h-full max-w-full"/>}
