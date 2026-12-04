@@ -40,10 +40,12 @@ test('attachment groups keep ordered selection, navigable preview and byte-backe
   assert.match(view,/selected:\[\.\.\.selected\],current/);
   assert.match(view,/event\.key===['"]ArrowLeft['"]/);
   assert.match(view,/event\.key===['"]ArrowRight['"]/);
-  assert.match(view,/await fetch\(attachment\.resolvedUrl/);
-  assert.match(view,/URL\.createObjectURL\(blob\)/);
+  assert.match(read('components/chat/AttachmentSave.tsx'),/await fetch\(attachment\.url/);
+  assert.match(read('components/chat/AttachmentSave.tsx'),/URL\.createObjectURL\(blob\)/);
   assert.match(view,/baixar todos/);
-  assert.match(view,/downloads separados/);
+  assert.match(view,/zipSync/);
+  assert.doesNotMatch(view,/target=["']_blank/);
+  assert.match(view,/createPortal/);
 });
 
 test('EIXO exact target keeps canonical task-to-project selection and rejects missing IDs',()=>{

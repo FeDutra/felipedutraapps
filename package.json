@@ -49,7 +49,8 @@
     "remark-gfm": "^4.0.1",
     "remotion": "^4.0.490",
     "tailwind-merge": "^3.5.0",
-    "zustand": "^5.0.14"
+    "zustand": "^5.0.14",
+    "fflate": "0.8.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

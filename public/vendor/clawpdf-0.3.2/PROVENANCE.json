@@ -1,0 +1,24 @@
+{
+  "package": "clawpdf",
+  "version": "0.3.2",
+  "source": "https://github.com/openclaw/clawpdf",
+  "installedSource": "OpenClaw dependency",
+  "sha256": {
+    "engine.js": "165c977de8a4000b3cdb7728cea43f87faa4ecb6ce14304f5e95bfb11f445bb6",
+    "browser.js": "cdcdf9287979752bcccc12dc6fe2e3637a6344a4e21285ddbc999d2e7559a390",
+    "input.js": "c4c35421553075c5cb99b0a706d4a40300a0bfebb2f6808fc8e27b71c50c08c8",
+    "render.js": "133d436999fade8a7adb60bb65837ab1b34f4bda32b2ab8d3452412cd27bde7b",
+    "LICENSE": "6ae2daf92d73e912aef033d56ce374df997ae0ad1d88ca9ef76f0c11123aae27",
+    "errors.js": "29c10824f7dc779c5669d5eb6d68673944d93e81ec04c47b9f603bd9ef5a2346",
+    "extract.js": "d5f6189ba6a488618fd364ac70c04a9dbf07a62df5058bfe4bd3e38cfe0a287e",
+    "inline.js": "3c983947c468c3f491c875eed6efafd72808b930cee3a60f9afef934b0d9c77f",
+    "png.js": "bb87bd4968c6c7bc6542cceaa40938a6b91dd9802b7fd8d8c92c63ebbac4d56f",
+    "THIRD_PARTY_NOTICES.md": "febe8581e6ae6024c82b64eb5e534ef2ee1b55c0eb7901347a72ccd3bf733b3d",
+    "constants.js": "414a4cdb6406415aa3caaa3951a6ad9d37d724af9f61b4cf8513b790c1b15c14",
+    "document.js": "56a4b983b01f1b65458f05ffe98c33964d0979bc6582b288bd804177b3f7f7dc",
+    "page.js": "742d51352845432febed3c8f755af66e84d1a11ea92aae9f75679aac31e6077e",
+    "index.js": "7daa202fd6cdff3f6cf8172419cd6ae2619452924d9e9782a05806b54247bd5d",
+    "vendor/pdfium.esm.js": "2dfd76eaee7e3466b13b0ad067055be1fa264e8f8a609a8d3e065e1c005e39f0",
+    "vendor/pdfium.esm.wasm": "f3fe52ae7f150e912a8379ec4478cac9c11b4135dc56fdc039b0ff885f1c0981"
+  }
+}

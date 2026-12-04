@@ -1,10 +1,12 @@
 'use client';
 
 import React from 'react';
+import {createPortal} from 'react-dom';
+import {PdfPreview} from './PdfPreview';
+import {AttachmentSave,prepareOriginal,savePrepared,type PreparedOriginal} from './AttachmentSave';
 import {CheckSquare,ChevronLeft,ChevronRight,Download,FileText,Paperclip,Square,X} from 'lucide-react';
 import {getDownloadURL,ref} from 'firebase/storage';
 import {storage} from '../../../../shared/lib/firebase/client';
-import {downloadRequestStatus,shouldOpenAttachmentGroup} from '../../lib/conversationAttachments';
 
 export interface RenderableAttachment {
   id:string;
@@ -36,29 +38,14 @@ const attachmentKind=(attachment:RenderableAttachment)=>{
   return'generic';
 };
 
-const downloadOriginal=async(attachment:ResolvedAttachment,name=attachment.name)=>{
-  if(!attachment.resolvedUrl)throw new Error('attachment_unavailable');
-  const response=await fetch(attachment.resolvedUrl,{credentials:'omit'});
-  if(!response.ok)throw new Error(`attachment_download_${response.status}`);
-  const blob=await response.blob();
-  const href=URL.createObjectURL(blob);
-  const anchor=document.createElement('a');
-  anchor.href=href;
-  anchor.download=name;
-  anchor.rel='noopener';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(()=>URL.revokeObjectURL(href),1000);
-  return blob.size;
-};
-
 export function MessageAttachments({attachments,align='start',onPreviewImage,onPreviewPdf}:MessageAttachmentsProps){
   const ordered=React.useMemo(()=>attachments||[],[attachments]);
   const groupKey=React.useMemo(()=>`pulso:attachment-group:${ordered.map(item=>item.id).join('|')}`,[ordered]);
   const [resolved,setResolved]=React.useState<Record<string,ResolvedAttachment>>({});
   const [selected,setSelected]=React.useState<Set<string>>(new Set());
   const [current,setCurrent]=React.useState<number|null>(null);
+  const [prepared,setPrepared]=React.useState<PreparedOriginal>();
+  const [preparing,setPreparing]=React.useState(false);
   const [status,setStatus]=React.useState('');
 
   React.useEffect(()=>{
@@ -68,7 +55,7 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
       queueMicrotask(()=>{
         if(cancelled)return;
         setSelected(new Set((saved.selected||[]).filter(id=>ordered.some(item=>item.id===id))));
-        if(Number.isInteger(saved.current)&&ordered[saved.current!])setCurrent(saved.current!);
+        // Remember position only; never reopen a modal merely by loading history.
       });
     }catch{}
     return()=>{cancelled=true;};
@@ -82,20 +69,24 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
   const toggle=React.useCallback((id:string)=>setSelected(previous=>{const next=new Set(previous);if(next.has(id))next.delete(id);else next.add(id);return next;}),[]);
   const active=current===null?null:resolved[ordered[current]?.id]||ordered[current];
 
-  const download=React.useCallback(async(items:RenderableAttachment[])=>{
-    const expected=items.length;
-    const ready=items.map(item=>resolved[item.id]||item).filter(item=>item.resolvedUrl&&!item.failed);
-    if(!ready.length){setStatus('nenhum original disponível para baixar');return;}
-    setStatus(`preparando ${ready.length} ${ready.length===1?'arquivo':'arquivos'}${ready.length>1?' · downloads separados':''}`);
-    let emitted=0;
-    const failures:string[]=[];
-    for(const item of ready){
-      try{await downloadOriginal(item);emitted+=1;}catch{failures.push(item.name);}
-    }
-    const unavailable=items.filter(item=>!ready.some(candidate=>candidate.id===item.id)).map(item=>item.name);
-    const failed=[...unavailable,...failures];
-    setStatus(downloadRequestStatus(expected,emitted,failed));
-  },[resolved]);
+  React.useEffect(()=>()=>{if(prepared)URL.revokeObjectURL(prepared.url);},[prepared]);
+  React.useEffect(()=>{setPrepared(undefined);setStatus('');},[selected,groupKey]);
+  const download=async(items:RenderableAttachment[])=>{
+    if(preparing)return;
+    if(prepared){savePrepared(prepared,setStatus,Boolean(navigator.canShare?.({files:[prepared.file]})));return;}
+    if(items.length===1){setCurrent(ordered.findIndex(item=>item.id===items[0].id));return;}
+    setPreparing(true);setStatus('preparando conjunto…');
+    const originals:PreparedOriginal[]=[];
+    try{
+      for(const item of items){const resolvedItem=resolved[item.id];originals.push(await prepareOriginal({...item,url:resolvedItem?.resolvedUrl||item.url}));}
+      const {zipSync}=await import('fflate');
+      const files:Record<string,Uint8Array>={};
+      for(const [index,item] of originals.entries())files[`${index+1}-${item.file.name.replace(/[\\/]/g,'_')}`]=new Uint8Array(await item.file.arrayBuffer());
+      const file=new File([zipSync(files,{level:0}) as Uint8Array<ArrayBuffer>],'anexos.zip',{type:'application/zip'});
+      setPrepared({file,url:URL.createObjectURL(file)});setStatus('conjunto pronto para salvar');
+    }catch(error){setStatus(error instanceof Error?error.message:'falha ao preparar conjunto');}
+    finally{for(const item of originals)URL.revokeObjectURL(item.url);setPreparing(false);}
+  };
 
   React.useEffect(()=>{
     if(current===null)return;
@@ -114,10 +105,10 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
 
   return <div className={`mt-2 flex w-full max-w-xl flex-col gap-2 ${align==='end'?'items-end':'items-start'}`} data-attachment-group={groupKey}>
     {ordered.length>1&&<div className="flex w-full items-center justify-between border-b border-white/10 pb-2 text-[9px] uppercase tracking-widest text-[#fbf9f5]/50"><span>{ordered.length} arquivos{totalBytes?` · ${formatSize(totalBytes)}`:''}</span><span>{selected.size?`${selected.size} selecionados`:'conjunto ordenado'}</span></div>}
-    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} onPreviewImage={onPreviewImage} onPreviewPdf={onPreviewPdf}/>)}</div>
+    <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} />)}</div>
     <div className="flex flex-wrap items-center gap-3 text-[9px] uppercase tracking-widest text-[#fbf9f5]/55">
       {ordered.length>1&&<button type="button" onClick={()=>setSelected(selected.size===ordered.length?new Set():new Set(ordered.map(item=>item.id)))} className="hover:text-white">{selected.size===ordered.length?'limpar seleção':'selecionar todos'}</button>}
-      <button type="button" onClick={()=>void download(chosen.length?chosen:ordered)} className="inline-flex items-center gap-1 hover:text-white"><Download size={12}/>{chosen.length?`baixar ${chosen.length} selecionados`:ordered.length===1?'baixar original':'baixar todos'}</button>
+      <button type="button" disabled={preparing} onClick={()=>void download(chosen.length?chosen:ordered)} className="inline-flex items-center gap-1 hover:text-white"><Download size={12}/>{prepared?'salvar conjunto':preparing?'preparando…':chosen.length?`baixar ${chosen.length} selecionados`:ordered.length===1?'baixar original':'baixar todos'}</button>
       {status&&<span role="status" className="normal-case tracking-normal text-[#fbf9f5]/45">{status}</span>}
     </div>
     {current!==null&&active&&<AttachmentViewer
@@ -127,7 +118,7 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
       onClose={()=>setCurrent(null)}
       onPrevious={()=>setCurrent((current-1+ordered.length)%ordered.length)}
       onNext={()=>setCurrent((current+1)%ordered.length)}
-      onDownload={()=>void download([ordered[current]])}
+
     />}
   </div>;
 }
@@ -145,13 +136,7 @@ function AttachmentItem({attachment,groupCount,selected,onToggle,onOpen,onResolv
     return()=>{cancelled=true;};
   },[attachment,onResolved]);
   const kind=attachmentKind(attachment);
-  const open=()=>{
-    if(shouldOpenAttachmentGroup(groupCount)){onOpen();return;}
-    const hydrated={...attachment,url};
-    if(kind==='image'&&onPreviewImage){onPreviewImage(hydrated);return;}
-    if(kind==='pdf'&&onPreviewPdf){onPreviewPdf(hydrated);return;}
-    onOpen();
-  };
+  const open=onOpen;
   return <article className="relative min-w-0 border-b border-white/10 pb-2" data-attachment-id={attachment.id}>
     <button type="button" aria-label={selected?`remover ${attachment.name} da seleção`:`selecionar ${attachment.name}`} aria-pressed={selected} onClick={onToggle} className="absolute right-0 top-0 z-10 p-1 text-white/50 hover:text-white">{selected?<CheckSquare size={14}/>:<Square size={14}/>}</button>
     <button type="button" onClick={open} disabled={!url||failed} className="flex w-full min-w-0 items-center gap-2 bg-transparent py-1 pr-7 text-left disabled:opacity-40" title={`Visualizar ${attachment.name}`}>
@@ -161,20 +146,36 @@ function AttachmentItem({attachment,groupCount,selected,onToggle,onOpen,onResolv
   </article>;
 }
 
-function AttachmentViewer({attachment,index,count,onClose,onPrevious,onNext,onDownload}:{attachment:ResolvedAttachment;index:number;count:number;onClose:()=>void;onPrevious:()=>void;onNext:()=>void;onDownload:()=>void}){
+export function AttachmentViewer({attachment,index,count,onClose,onPrevious,onNext}:{attachment:ResolvedAttachment;index:number;count:number;onClose:()=>void;onPrevious:()=>void;onNext:()=>void}){
   const kind=attachmentKind(attachment);
   const url=attachment.resolvedUrl||attachment.url||'';
-  const touchStart=React.useRef<number|null>(null);
-  return <div role="dialog" aria-modal="true" aria-label={`Visualizando ${attachment.name}`} className="fixed inset-0 z-[120] flex flex-col bg-black/85 p-3 backdrop-blur-md" onTouchStart={event=>{touchStart.current=event.touches[0]?.clientX??null;}} onTouchEnd={event=>{if(touchStart.current===null)return;const delta=(event.changedTouches[0]?.clientX??touchStart.current)-touchStart.current;if(Math.abs(delta)>60)(delta<0?onNext:onPrevious)();touchStart.current=null;}}>
-    <header className="flex items-center justify-between gap-3 border-b border-white/10 pb-3 text-[#fbf9f5]/70"><span className="min-w-0 truncate text-xs">{attachment.name}</span><span className="shrink-0 text-[10px] uppercase tracking-widest">{index+1} de {count}</span><button type="button" onClick={onClose} aria-label="Fechar visualizador"><X size={18}/></button></header>
-    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto py-4">
-      {kind==='image'&&<img src={url} alt={attachment.name} className="max-h-full max-w-full object-contain"/>}
-      {kind==='pdf'&&<iframe src={url} title={attachment.name} className="h-full min-h-[60vh] w-full bg-white"/>}
-      {kind==='audio'&&<audio controls autoPlay src={url} className="w-full max-w-xl"/>}
-      {kind==='video'&&<video controls autoPlay src={url} className="max-h-full max-w-full"/>}
-      {kind==='generic'&&<div className="text-center text-sm text-[#fbf9f5]/60"><Paperclip className="mx-auto mb-3"/><p>Prévia não disponível.</p><p className="mt-1 text-xs opacity-60">O original permanece disponível para download.</p></div>}
-      {count>1&&<><button type="button" onClick={onPrevious} aria-label="Arquivo anterior" className="absolute left-0 rounded-full bg-black/30 p-2 text-white/70 hover:text-white"><ChevronLeft/></button><button type="button" onClick={onNext} aria-label="Próximo arquivo" className="absolute right-0 rounded-full bg-black/30 p-2 text-white/70 hover:text-white"><ChevronRight/></button></>}
+  const [original,setOriginal]=React.useState<PreparedOriginal>();
+  const [status,setStatus]=React.useState('');
+  const root=React.useRef<HTMLDivElement>(null);
+  const touchStart=React.useRef<{x:number;y:number}|null>(null);
+  React.useEffect(()=>{
+    const controller=new AbortController();let prepared:PreparedOriginal|undefined;
+    setOriginal(undefined);setStatus('');
+    void prepareOriginal({...attachment,url},controller.signal).then(value=>{prepared=value;if(controller.signal.aborted)URL.revokeObjectURL(value.url);else setOriginal(value);}).catch(error=>{if(!controller.signal.aborted)setStatus(error.message||'original indisponível');});
+    return()=>{controller.abort();if(prepared)URL.revokeObjectURL(prepared.url);};
+  },[attachment.id,url]);
+  React.useEffect(()=>{
+    const previous=document.activeElement as HTMLElement|null;
+    root.current?.focus({preventScroll:true});
+    const overflow=document.body.style.overflow;document.body.style.overflow='hidden';
+    return()=>{document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});};
+  },[]);
+  if(typeof document==='undefined')return null;
+  return createPortal(<div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Visualizando ${attachment.name}`} data-attachment-viewer className="fixed inset-0 z-[180] flex min-h-0 flex-col text-[#fbf9f5] outline-none" style={{background:'rgb(var(--pulso-surface-rgb, 21 21 21) / .82)',color:'rgb(var(--pulso-ink-rgb, 251 249 245))',backdropFilter:'blur(20px)',WebkitBackdropFilter:'blur(20px)',padding:'max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left))'}} onKeyDown={event=>{if(event.key==='Escape'){event.stopPropagation();onClose();}if(event.key==='Tab'){const buttons=Array.from(root.current?.querySelectorAll<HTMLElement>('button:not(:disabled),audio,video')||[]);const first=buttons[0],last=buttons.at(-1);if(event.shiftKey&&(document.activeElement===first||document.activeElement===root.current)){event.preventDefault();last?.focus();}else if(!event.shiftKey&&(document.activeElement===last||document.activeElement===root.current)){event.preventDefault();first?.focus();}}}}>
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-current/10 pb-1"><span className="min-w-0 truncate text-xs" title={attachment.name}>{attachment.name}</span>{count>1&&<span className="shrink-0 text-[10px]">{index+1} de {count}</span>}<button type="button" onClick={onClose} aria-label="Fechar visualizador" className="flex min-h-11 min-w-11 items-center justify-center"><X size={18}/></button></header>
+    <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-auto py-2">
+      {kind==='image'&&<img src={original?.url||url} alt={attachment.name} className="max-h-full max-w-full object-contain"/>}
+      {kind==='pdf'&&(original?<PdfPreview key={attachment.id} file={original.file} name={attachment.name}/>:<p role="status" className="text-sm">{status||'carregando pdf…'}</p>)}
+      {kind==='audio'&&<audio controls src={original?.url||url} className="w-full max-w-xl"/>}
+      {kind==='video'&&<video controls src={original?.url||url} className="max-h-full max-w-full"/>}
+      {kind==='generic'&&<div className="text-center text-sm"><Paperclip className="mx-auto mb-3"/><p>prévia não disponível</p><p className="mt-1 text-xs opacity-60">salve o original para abrir em outro app</p></div>}
     </div>
-    <footer className="flex items-center justify-between border-t border-white/10 pt-3 text-[10px] text-[#fbf9f5]/55"><span>{formatSize(attachment.sizeBytes)||attachment.mimeType||'arquivo original'}</span><button type="button" onClick={onDownload} className="inline-flex items-center gap-2 uppercase tracking-widest hover:text-white"><Download size={14}/>baixar original</button></footer>
-  </div>;
+    {count>1&&<nav aria-label="navegar arquivos" className="flex shrink-0 items-center justify-center gap-4" onTouchStart={event=>{if(event.touches.length===1)touchStart.current={x:event.touches[0].clientX,y:event.touches[0].clientY};}} onTouchEnd={event=>{const start=touchStart.current;touchStart.current=null;if(!start)return;const end=event.changedTouches[0];if(Math.abs(end.clientX-start.x)>60&&Math.abs(end.clientY-start.y)<40)(end.clientX<start.x?onNext:onPrevious)();}}><button type="button" onClick={onPrevious} aria-label="Arquivo anterior" className="min-h-11 min-w-11"><ChevronLeft/></button><span className="text-xs">{index+1} de {count}</span><button type="button" onClick={onNext} aria-label="Próximo arquivo" className="min-h-11 min-w-11"><ChevronRight/></button></nav>}
+    <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-current/10 pt-1 text-[10px]"><span>{formatSize(attachment.sizeBytes)||attachment.mimeType||'arquivo original'}</span><AttachmentSave original={original} status={kind==='pdf'&&!original?'':status} onStatus={setStatus}/></footer>
+  </div>,document.body);
 }

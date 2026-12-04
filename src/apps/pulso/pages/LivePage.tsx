@@ -1,4 +1,5 @@
 'use client';
+import {AttachmentViewer} from '../components/chat/MessageAttachments';
 import {listStudioSources} from '../services/studioLibrary';
 import {resolveEixoDelivery} from '../lib/eixoDelivery';
 import { normalizeConversationAttachments as normalizeMessageAttachments, selectConversationAttachmentValue } from '../lib/conversationAttachments';
@@ -1357,6 +1358,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
 };
 
 interface PendingAttachment {
+  contextId: string;
   id: string;
   name: string;
   type: 'image' | 'pdf' | 'audio' | 'generic';
@@ -1799,7 +1801,7 @@ function LivePageContent() {
   /** Reply-to (quoted message) state */
   const [replyTo, setReplyTo] = React.useState<{ id: string; sender: string; text: string } | null>(null);
   /** Pending attachments staged for send (not yet sent) */
-  const [pendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
+  const [allPendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
   /** v2: sessions loaded from Firestore pulso_sessions (replaces customContextNodes + INITIAL_CONTEXT_NODES) */
   const [sessions, setSessions] = React.useState<PulsoContextNode[]>([LOADING_PLACEHOLDER_NODE]);
   const [modelCatalog, setModelCatalog] = React.useState<PulsoModelCatalogEntry[]>(MODEL_CATALOG_FALLBACK);
@@ -2202,6 +2204,7 @@ function LivePageContent() {
   const composerApp=activeMiniapp||(isTramaOpen?'trama':isEixoOpen?'eixo':pendingBench);
   const sendTargetContextNode = benchComposer?benchContextNode:splitContextNodes.find(node => node.contextId === focusedPaneContextId) || activeContextNode;
   // Pin the conversation for the lifetime of voice; editor/view data can refresh.
+  const pendingAttachments = allPendingAttachments.filter(attachment => attachment.contextId === sendTargetContextNode.contextId);
   const presenceTargetNode = presenceSessionNode || sendTargetContextNode;
   const presenceWorkspaceSurface = React.useMemo(() => {
     if (!(compactPresence || (!presenceMode && benchComposer)) || !composerApp || benchContextNode.contextId !== presenceTargetNode.contextId) return null;
@@ -4612,11 +4615,11 @@ function LivePageContent() {
   };
 
   /** Stage files into the pending tray and start background upload to Storage */
-  const handleAttachFiles = async (files: FileList | null) => {
+  const handleAttachFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
 
     const isFirestore = pulsoService.getDataMode() === 'firestore';
-    const sendingContextId = activeContextNode.contextId;
+    const sendingContextId = sendTargetContextNode.contextId;
 
     const validFiles: File[] = [];
     const failedNames: string[] = [];
@@ -4633,6 +4636,7 @@ function LivePageContent() {
       else if (file.type.startsWith('audio/')) type = 'audio';
       return {
         id,
+        contextId: sendingContextId,
         name: file.name,
         type,
         mimeType: file.type,
@@ -4736,7 +4740,8 @@ function LivePageContent() {
     setTimeout(() => { isSubmittingRef.current = false; }, 500);
 
     const rawMsg = textToSend || inputMessage;
-    const hasPending = pendingAttachments.length > 0;
+    const sendingAttachments = allPendingAttachments.filter(attachment => attachment.contextId === (options?.targetContextNode || sendTargetContextNode).contextId);
+    const hasPending = sendingAttachments.length > 0;
     if (!rawMsg.trim() && !hasPending) return;
 
     let cleanMsg = originMode === 'recording_once' || originMode === 'presence'
@@ -4750,18 +4755,18 @@ function LivePageContent() {
     setContextTyping(sendingContextId, true);
 
     // Never queue an optimistic blob while the actual upload is unfinished.
-    if (pendingAttachments.some(a => a.status === 'uploading')) {
+    if (sendingAttachments.some(a => a.status === 'uploading')) {
       setContextTyping(sendingContextId, false);
       setToastMessage('os anexos ainda estão sendo enviados. texto e arquivos preservados.');
       return;
     }
-    const failedAttachments = pendingAttachments.filter(a => a.status === 'error' || !a.storageUrl);
-    const attachmentsToSend = pendingAttachments.filter(a => a.status === 'done' && Boolean(a.storageUrl));
+    const failedAttachments = sendingAttachments.filter(a => a.status === 'error' || !a.storageUrl);
+    const attachmentsToSend = sendingAttachments.filter(a => a.status === 'done' && Boolean(a.storageUrl));
     if (failedAttachments.length) {
       cleanMsg += `\n\n[${failedAttachments.length} anexo(s) não completou/completaram o upload: ${failedAttachments.map(a => a.name).join(', ')}. Continue com o texto e os arquivos recebidos; peça reenvio dos ausentes se necessário.]`;
       setToastMessage('anexo com falha preservado para reenvio. a conversa continua com os demais.');
     }
-    setPendingAttachments(failedAttachments);
+    setPendingAttachments(previous => previous.filter(attachment => !attachmentsToSend.some(sent => sent.id === attachment.id)));
 
     // Build attachment metadata for the request (prefer storageUrl, fall back to localUrl)
     const attachmentsMeta = attachmentsToSend.map(a => ({
@@ -4928,7 +4933,8 @@ function LivePageContent() {
         const newer=draftsByContextRef.current[sendingContextId]||'';
         const recovered=[rawMsg,newer].filter(Boolean).filter((value,index,all)=>all.indexOf(value)===index).join('\n\n');
         persistDraft(sendingContextId,recovered);
-        if(activeContextNodeRef.current.contextId===sendingContextId){setInputMessage(recovered);currentTextRef.current=recovered;setPendingAttachments(previous=>[...previous,...attachmentsToSend.filter(a=>!previous.some(p=>p.id===a.id))]);}
+        setPendingAttachments(previous=>[...previous,...attachmentsToSend.filter(a=>!previous.some(p=>p.id===a.id))]);
+        if(activeContextNodeRef.current.contextId===sendingContextId){setInputMessage(recovered);currentTextRef.current=recovered;}
       }
 
       const assistantIdentity = resolveAssistantIdentity(
@@ -7854,8 +7860,8 @@ ${data.transcription}`, {
                   </div>
                 )}
                 <button
-                  onClick={() => setPendingAttachments(prev => prev.filter(p => p.id !== att.id))}
-                  className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-black/80 border border-white/20 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  aria-label={`remover anexo ${att.name}`} onClick={() => setPendingAttachments(prev => prev.filter(p => p.id !== att.id))}
+                  className="absolute -top-2 -right-2 min-w-11 min-h-11 bg-transparent flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
                 >
                   <svg width="6" height="6" viewBox="0 0 12 12" fill="none"><line x1="2" y1="2" x2="10" y2="10" stroke="white" strokeWidth="2" strokeLinecap="round"/><line x1="10" y1="2" x2="2" y2="10" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>
                 </button>
@@ -7900,7 +7906,7 @@ ${data.transcription}`, {
               type="file"
               multiple
               ref={fileInputRef}
-              onChange={(e) => handleAttachFiles(e.target.files)}
+              onChange={(e) => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ''; void handleAttachFiles(files); }}
               className="hidden"
             />
             <input
@@ -7908,13 +7914,13 @@ ${data.transcription}`, {
               accept="image/*"
               capture="environment"
               ref={cameraInputRef}
-              onChange={(e) => handleAttachFiles(e.target.files)}
+              onChange={(e) => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ''; void handleAttachFiles(files); }}
               className="hidden"
             />
             <button
               onClick={() => setIsAttachmentMenuOpen(!isAttachmentMenuOpen)}
-              className="p-1.5 text-[#fbf9f5]/60 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none"
-              title="Anexar arquivos"
+              className="min-h-11 min-w-11 p-1.5 text-[#fbf9f5]/60 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none"
+              title="Anexar arquivos" aria-label="anexar arquivos" aria-expanded={isAttachmentMenuOpen}
             >
               <Paperclip size={14} strokeWidth={1.5} />
             </button>
@@ -7932,7 +7938,7 @@ ${data.transcription}`, {
                   </div>
                   <div className="flex flex-col gap-6">
                     <button
-                      onClick={() => { fileInputRef.current?.setAttribute('accept', '*'); fileInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
+                      onClick={() => { fileInputRef.current?.removeAttribute('accept'); fileInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[12px] tracking-[0.12em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/80 hover:text-white"
                     >
                       <FileText size={12} strokeWidth={1.5} />
@@ -8127,8 +8133,8 @@ ${data.transcription}`, {
 
           <button
             onClick={() => submitComposer(sendTargetContextNode)}
-            disabled={!inputMessage.trim() && voiceMode !== 'recording_once'}
-            className="p-1.5 text-[#fbf9f5]/60 hover:text-white disabled:opacity-20 disabled:hover:text-[#fbf9f5]/60 transition-colors bg-transparent border-none cursor-pointer outline-none"
+            aria-label="enviar mensagem" disabled={!inputMessage.trim() && !pendingAttachments.length && voiceMode !== 'recording_once'}
+            className="min-h-11 min-w-11 p-1.5 text-[#fbf9f5]/60 hover:text-white disabled:opacity-20 disabled:hover:text-[#fbf9f5]/60 transition-colors bg-transparent border-none cursor-pointer outline-none"
           >
             <Send size={14} strokeWidth={1.5} />
           </button>
@@ -8975,128 +8981,9 @@ ${data.transcription}`, {
         </div>
       )}
 
-      {previewImage && (
-        <div 
-          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/85 backdrop-blur-md animate-fade-in cursor-zoom-out p-4 md:p-8"
-          onClick={() => setPreviewImage(null)}
-        >
-          <button 
-            className="absolute top-6 right-6 p-2 rounded-full bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-            onClick={(e) => { e.stopPropagation(); setPreviewImage(null); }}
-          >
-            <X size={20} />
-          </button>
-          <div 
-            className="relative max-w-full max-h-full flex flex-col items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img 
-              src={previewImage.url} 
-              alt={previewImage.name} 
-              className="max-w-full max-h-[85vh] object-contain rounded-lg border border-white/10 shadow-2xl animate-scale-in"
-            />
-            <div className="mt-4 px-4 py-2 bg-black/60 backdrop-blur-md border border-white/10 rounded-full text-xs font-light text-[#fbf9f5]/90 tracking-wide flex items-center gap-4">
-              <span className="truncate max-w-[200px] md:max-w-[400px] font-medium">{previewImage.name}</span>
-              <span className="text-[10px] text-[#fbf9f5]/40">{previewImage.sizeBytes ? `${(previewImage.sizeBytes/1024/1024).toFixed(2)} MB` : ''}</span>
-              <a 
-                href={previewImage.url} 
-                download={previewImage.name} 
-                target="_blank" 
-                rel="noreferrer"
-                className="text-[#b8283e] hover:text-[#b8283e]/85 transition-colors cursor-pointer flex items-center gap-1 text-[10px] uppercase font-bold tracking-widest"
-              >
-                <Download size={12} />
-                <span>Download</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewImage && <AttachmentViewer key={previewImage.id} attachment={previewImage} index={0} count={1} onClose={()=>setPreviewImage(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
-      {previewPdf && (
-        <div className="fixed inset-0 z-[140] flex justify-end bg-black/40 backdrop-blur-sm animate-fade-in">
-          <div className="absolute inset-0" onClick={() => setPreviewPdf(null)} />
-          
-          <div className="relative w-full md:w-[600px] lg:w-[700px] xl:w-[800px] h-full bg-[#0d0d0d] border-l border-white/10 shadow-2xl flex flex-col animate-slide-in-right z-10">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/20">
-              <div className="flex items-center gap-3 min-w-0">
-                <FileText size={18} className="text-[#b8283e]" />
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold tracking-wide text-white truncate lowercase">{previewPdf.name}</h3>
-                  <p className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest mt-0.5">
-                    pdf • {previewPdf.sizeBytes ? `${(previewPdf.sizeBytes / 1024).toFixed(1)} kb` : ''}
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <a 
-                  href={previewPdf.url} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Abrir em Nova Aba"
-                >
-                  <ExternalLink size={14} />
-                </a>
-                <a 
-                  href={previewPdf.url} 
-                  download={previewPdf.name} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Baixar Arquivo"
-                >
-                  <Download size={14} />
-                </a>
-                <button 
-                  onClick={() => setPreviewPdf(null)}
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Fechar"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 bg-[#141414] relative flex flex-col items-center justify-center p-6">
-              <iframe 
-                src={`${previewPdf.url}#toolbar=0`}
-                className="w-full h-full border-none rounded-lg bg-white"
-                title={previewPdf.name}
-              />
-              
-              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/80 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4 text-center max-w-sm sm:max-w-md shadow-2xl">
-                <div className="text-left min-w-0 flex-1">
-                  <p className="text-[11px] font-medium text-white">Visualização de PDF</p>
-                  <p className="text-[9px] text-white/60 lowercase">Caso a pré-visualização não carregue, escolha uma opção abaixo:</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a 
-                    href={previewPdf.url} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-[#b8283e] hover:bg-[#b8283e]/90 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
-                  >
-                    <ExternalLink size={12} />
-                    <span>Abrir Aba</span>
-                  </a>
-                  <a 
-                    href={previewPdf.url} 
-                    download={previewPdf.name} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors border border-white/10 cursor-pointer"
-                  >
-                    <Download size={12} />
-                    <span>Baixar</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewPdf && <AttachmentViewer key={previewPdf.id} attachment={previewPdf} index={0} count={1} onClose={()=>setPreviewPdf(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
       <ReminderBanner notice={reminderPopup} onClose={()=>setReminderPopup(null)} onOpen={async n=>{await openEixoTarget({contextId:n.contextId,taskId:n.taskId});}}/>
       {!!crossEnvironmentNotices.length&&<aside aria-label="entregas de outros Ambientes" className="fixed top-20 right-4 md:right-8 z-[112] w-[min(22rem,calc(100vw-2rem))] pulso-surface-glass p-4 space-y-3"><header className="flex items-center justify-between"><span className="text-[9px] tracking-widest text-white/45">OUTROS AMBIENTES</span><button className="bg-transparent border-0 min-w-8 min-h-8" aria-label="dispensar avisos de outros Ambientes" onClick={()=>setCrossEnvironmentNotices([])}>×</button></header>{crossEnvironmentNotices.map(notice=><article key={notice.id} className="border-t border-white/10 pt-3"><p className="text-[10px] text-white/45">{notice.ambiente.toUpperCase()} · {notice.contextLabel}</p><p className="text-xs line-clamp-2 mt-2">{notice.text||notice.attachments.map(item=>item.name).join(' · ')}</p><div className="flex gap-4 mt-3 text-[10px]"><button onClick={()=>{setActiveMesaArtifact({id:'cross-'+notice.id,title:notice.contextLabel,content:[notice.text,notice.attachments.length?'\n\nANEXOS\n'+notice.attachments.map(item=>'- '+item.name).join('\n'):''].join(''),contextId:notice.contextId,kind:'response'});setIsMesaOpen(true);setIsMesaCollapsed(false);}}>ver na LENTE</button><button onClick={()=>setCrossEnvironmentNotices(current=>current.filter(item=>item.id!==notice.id))}>dispensar</button></div></article>)}</aside>}

@@ -1,4 +1,5 @@
 'use client';
+import {AttachmentViewer} from '../components/chat/MessageAttachments';
 import ArcaDrawer from '../components/ArcaDrawer';
 import { MesaPanel } from '../components/MesaPanel';
 import { listen } from '@tauri-apps/api/event';
@@ -6080,128 +6081,9 @@ ${data.transcription}`, {
         </div>
       )}
 
-      {previewImage && (
-        <div 
-          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/85 backdrop-blur-md animate-fade-in cursor-zoom-out p-4 md:p-8"
-          onClick={() => setPreviewImage(null)}
-        >
-          <button 
-            className="absolute top-6 right-6 p-2 rounded-full bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-            onClick={(e) => { e.stopPropagation(); setPreviewImage(null); }}
-          >
-            <X size={20} />
-          </button>
-          <div 
-            className="relative max-w-full max-h-full flex flex-col items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img 
-              src={previewImage.url} 
-              alt={previewImage.name} 
-              className="max-w-full max-h-[85vh] object-contain rounded-lg border border-white/10 shadow-2xl animate-scale-in"
-            />
-            <div className="mt-4 px-4 py-2 bg-black/60 backdrop-blur-md border border-white/10 rounded-full text-xs font-light text-[#fbf9f5]/90 tracking-wide flex items-center gap-4">
-              <span className="truncate max-w-[200px] md:max-w-[400px] font-medium">{previewImage.name}</span>
-              <span className="text-[10px] text-[#fbf9f5]/40">{previewImage.sizeBytes ? `${(previewImage.sizeBytes/1024/1024).toFixed(2)} MB` : ''}</span>
-              <a 
-                href={previewImage.url} 
-                download={previewImage.name} 
-                target="_blank" 
-                rel="noreferrer"
-                className="text-[#b8283e] hover:text-[#b8283e]/85 transition-colors cursor-pointer flex items-center gap-1 text-[10px] uppercase font-bold tracking-widest"
-              >
-                <Download size={12} />
-                <span>Download</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewImage && <AttachmentViewer key={previewImage.id} attachment={previewImage} index={0} count={1} onClose={()=>setPreviewImage(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
-      {previewPdf && (
-        <div className="fixed inset-0 z-[140] flex justify-end bg-black/40 backdrop-blur-sm animate-fade-in">
-          <div className="absolute inset-0" onClick={() => setPreviewPdf(null)} />
-          
-          <div className="relative w-full md:w-[600px] lg:w-[700px] xl:w-[800px] h-full bg-[#0d0d0d] border-l border-white/10 shadow-2xl flex flex-col animate-slide-in-right z-10">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/20">
-              <div className="flex items-center gap-3 min-w-0">
-                <FileText size={18} className="text-[#b8283e]" />
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold tracking-wide text-white truncate lowercase">{previewPdf.name}</h3>
-                  <p className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest mt-0.5">
-                    pdf • {previewPdf.sizeBytes ? `${(previewPdf.sizeBytes / 1024).toFixed(1)} kb` : ''}
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <a 
-                  href={previewPdf.url} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Abrir em Nova Aba"
-                >
-                  <ExternalLink size={14} />
-                </a>
-                <a 
-                  href={previewPdf.url} 
-                  download={previewPdf.name} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Baixar Arquivo"
-                >
-                  <Download size={14} />
-                </a>
-                <button 
-                  onClick={() => setPreviewPdf(null)}
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Fechar"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 bg-[#141414] relative flex flex-col items-center justify-center p-6">
-              <iframe 
-                src={`${previewPdf.url}#toolbar=0`}
-                className="w-full h-full border-none rounded-lg bg-white"
-                title={previewPdf.name}
-              />
-              
-              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/80 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4 text-center max-w-sm sm:max-w-md shadow-2xl">
-                <div className="text-left min-w-0 flex-1">
-                  <p className="text-[11px] font-medium text-white">Visualização de PDF</p>
-                  <p className="text-[9px] text-white/60 lowercase">Caso a pré-visualização não carregue, escolha uma opção abaixo:</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a 
-                    href={previewPdf.url} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-[#b8283e] hover:bg-[#b8283e]/90 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
-                  >
-                    <ExternalLink size={12} />
-                    <span>Abrir Aba</span>
-                  </a>
-                  <a 
-                    href={previewPdf.url} 
-                    download={previewPdf.name} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors border border-white/10 cursor-pointer"
-                  >
-                    <Download size={12} />
-                    <span>Baixar</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewPdf && <AttachmentViewer key={previewPdf.id} attachment={previewPdf} index={0} count={1} onClose={()=>setPreviewPdf(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
       {toastMessage && (
         <div className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] bg-black/60 backdrop-blur-md border border-white/10 text-[#fbf9f5] px-6 py-2.5 rounded-full shadow-2xl flex items-center gap-2 animate-fade-in text-[10px] tracking-widest lowercase select-none">
