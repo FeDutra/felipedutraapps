@@ -77,19 +77,23 @@ pub async fn attachment_save_original(
 #[cfg(target_os = "macos")]
 fn save_selected(name: &str, bytes: &[u8]) -> Result<AttachmentSaveReceipt, String> {
     use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSModalResponseOK, NSSavePanel};
+    use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSSavePanel};
     use objc2_foundation::{NSData, NSDataWritingOptions, NSString};
     let main = MainThreadMarker::new().ok_or("janela fora da thread principal")?;
     let panel = NSSavePanel::savePanel(main);
     panel.setTitle(Some(&NSString::from_str("salvar original")));
     panel.setNameFieldStringValue(&NSString::from_str(name));
     panel.setCanCreateDirectories(true);
-    if panel.runModal() != NSModalResponseOK {
+    let result = panel.runModal();
+    if result == NSModalResponseCancel {
         return Ok(AttachmentSaveReceipt {
             status: "cancelled",
             name: None,
             size_bytes: 0,
         });
+    }
+    if result != NSModalResponseOK {
+        return Err("não foi possível abrir a janela de salvamento".into());
     }
     let url = panel.URL().ok_or("nenhum destino foi selecionado")?;
     let path = url.path().ok_or("destino local inválido")?.to_string();

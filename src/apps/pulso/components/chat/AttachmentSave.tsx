@@ -2,12 +2,13 @@
 import React from 'react';
 import {Download,Share2} from 'lucide-react';
 import {isTauri,invoke} from '@tauri-apps/api/core';
+import {useNativeAttachmentHttp} from '../../lib/attachmentTransport';
 import type {RenderableAttachment} from './MessageAttachments';
 
 export type PreparedOriginal={file:File;url:string};
 export async function prepareOriginal(attachment:RenderableAttachment,signal?:AbortSignal):Promise<PreparedOriginal>{
   if(!attachment.url)throw new Error('original indisponível');
-  const fetchOriginal=isTauri()?(await import('@tauri-apps/plugin-http')).fetch:fetch;
+  const fetchOriginal=useNativeAttachmentHttp(attachment.url,isTauri())?(await import('@tauri-apps/plugin-http')).fetch:fetch;
   const response=await fetchOriginal(attachment.url,{credentials:'omit',signal});
   if(!response.ok)throw new Error('não foi possível carregar o original');
   const blob=await response.blob();
