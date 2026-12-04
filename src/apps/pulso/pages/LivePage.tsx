@@ -22,6 +22,7 @@ import { isPresenceMessageOrigin, presencePresentation, workspaceOrbSize, type P
 import { useNavigationState, navigatePulso, navigationIsCommitting } from '../lib/navigationMotion';
 import { useLatestCallback } from '../hooks/useLatestCallback';
 import { useLiveDismissGesture } from '../hooks/useLiveDismissGesture';
+import {mergeCrossEnvironmentNotice,projectCrossEnvironmentNotice,type CrossEnvironmentNotice} from '../lib/crossEnvironmentNotices';
 import { MenuLens } from '../components/MenuLens';
 import {PresenceActivity} from '../components/PresenceActivity';
 import { buildProgressTimeline, isVisibleProgress } from '../lib/progressTimeline';
@@ -1125,7 +1126,6 @@ interface Attachment {
   extractionMode?: 'none' | 'text' | 'ocr' | 'transcription' | 'multimodal';
 }
 
-
 const getAssistantAttachments = (value: unknown): Attachment[] => {
   if (!value || typeof value !== 'object') return [];
   const request = value as Record<string, unknown>;
@@ -2076,6 +2076,8 @@ function LivePageContent() {
   const [pageLoadReadFallback] = React.useState(() => new Date().toISOString());
   const [lastReadTimes, setLastReadTimes] = React.useState<Record<string, string>>({});
   const [latestIncomingTimes, setLatestIncomingTimes] = React.useState<Record<string, string>>({});
+  const [crossEnvironmentNotices,setCrossEnvironmentNotices]=React.useState<CrossEnvironmentNotice<Attachment>[]>([]);
+  const ambienteViewRef=React.useRef(ambienteView);ambienteViewRef.current=ambienteView;
 
   const sortContextsByRecentActivity = React.useCallback((a: PulsoContextNode, b: PulsoContextNode) => {
     const activityTime = (node: PulsoContextNode) => {
@@ -4251,6 +4253,8 @@ function LivePageContent() {
             if (!incomingDate || incomingDate.getTime() <= pageLoadTimeRef.current.getTime()) return;
 
             globalIncomingSeenRef.current.add(requestId);
+            const crossNotice=projectCrossEnvironmentNotice({id:requestId,contextId,text:responseText||'',attachments:responseAttachments},sessionsRef.current.find(session=>session.contextId===contextId),ambienteViewRef.current);
+            if(crossNotice)setCrossEnvironmentNotices(current=>mergeCrossEnvironmentNotice(current,crossNotice));
             if(req.source==='eixo_reminder'&&req.meta?.popup!==false)window.dispatchEvent(new CustomEvent('pulso:reminder-notice',{detail:{id:requestId,text:responseText||'lembrete',contextId,taskId:req.meta?.eixoTaskId||''}}));
             const isActive = contextId === activeContextNodeRef.current.contextId;
             if (isActive) markContextAsRead(contextId);
@@ -9088,6 +9092,7 @@ ${data.transcription}`, {
       )}
 
       <ReminderBanner notice={reminderPopup} onClose={()=>setReminderPopup(null)} onOpen={async n=>{await openEixoTarget({contextId:n.contextId,taskId:n.taskId});}}/>
+      {!!crossEnvironmentNotices.length&&<aside aria-label="entregas de outros Ambientes" className="fixed top-20 right-4 md:right-8 z-[112] w-[min(22rem,calc(100vw-2rem))] pulso-surface-glass p-4 space-y-3"><header className="flex items-center justify-between"><span className="text-[9px] tracking-widest text-white/45">OUTROS AMBIENTES</span><button className="bg-transparent border-0 min-w-8 min-h-8" aria-label="dispensar avisos de outros Ambientes" onClick={()=>setCrossEnvironmentNotices([])}>×</button></header>{crossEnvironmentNotices.map(notice=><article key={notice.id} className="border-t border-white/10 pt-3"><p className="text-[10px] text-white/45">{notice.ambiente.toUpperCase()} · {notice.contextLabel}</p><p className="text-xs line-clamp-2 mt-2">{notice.text||notice.attachments.map(item=>item.name).join(' · ')}</p><div className="flex gap-4 mt-3 text-[10px]"><button onClick={()=>{setActiveMesaArtifact({id:'cross-'+notice.id,title:notice.contextLabel,content:[notice.text,notice.attachments.length?'\n\nANEXOS\n'+notice.attachments.map(item=>'- '+item.name).join('\n'):''].join(''),contextId:notice.contextId,kind:'response'});setIsMesaOpen(true);setIsMesaCollapsed(false);}}>ver na LENTE</button><button onClick={()=>setCrossEnvironmentNotices(current=>current.filter(item=>item.id!==notice.id))}>dispensar</button></div></article>)}</aside>}
       {toastMessage && (
         <div role="status" data-transient-notice className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] bg-black/60 backdrop-blur-md border border-white/10 text-[#fbf9f5] px-6 py-2.5 rounded-full shadow-2xl flex items-center gap-2 animate-fade-in text-[10px] tracking-widest lowercase select-none">
           <span>{toastMessage}</span>
