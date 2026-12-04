@@ -9,6 +9,9 @@ import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
 import LastroWorkspace from '../components/finance/LastroWorkspace';
+import {FinanceReferencePreview} from '../components/finance/FinanceReferencePreview';
+import {readFinanceReference} from '../services/financePersistence';
+import type{FinanceReference}from'../lib/lastroDomain';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
 import {PresenceCanvas} from '../components/PresenceCanvas';
 import {type EixoTarget} from '../components/ContextProjectLinks';
@@ -1832,6 +1835,7 @@ function LivePageContent() {
   } | null>(null);
   const suppressSplitOrbClickRef = React.useRef(false);
   const [activeMesaArtifact, setActiveMesaArtifact] = React.useState<MesaArtifact | null>(null);
+  const [lastroRequestedReference,setLastroRequestedReference]=React.useState<{id:string;reference:FinanceReference;nonce:string}|undefined>();
   const [isMesaCollapsed, setIsMesaCollapsed] = useNavigationState(false);
   const openPresenceArtifact=React.useCallback((item:MesaArtifact)=>{setActiveMesaArtifact(item);setIsMesaOpen(true);setIsMesaCollapsed(false);},[setIsMesaOpen,setIsMesaCollapsed]);
   React.useEffect(()=>{
@@ -7035,7 +7039,8 @@ ${data.transcription}`, {
     if(!sourceNode)throw Error('conversa de origem não localizada · trabalho preservado');
     if(target.type==='project'){await openEixoTarget({contextId:sourceNode.contextId,projectId:target.projectId,taskId:target.taskId});}
     else {
-      if(target.sourceId){const sources=await listStudioSources(sourceNode.contextId);if(!sources.some(s=>s.id===target.sourceId&&s.app===target.bench))throw Error('entrega não localizada neste contexto · nenhum destino genérico foi aberto');}
+      if(target.sourceId&&target.bench==='lastro'){const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid),destination=reference.scope==='business'?'business':'self';if(destination!==ambienteView&&!await changeAmbiente(destination))throw Error('troca de ambiente interrompida');setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});}
+      else if(target.sourceId){const sources=await listStudioSources(sourceNode.contextId);if(!sources.some(s=>s.id===target.sourceId&&s.app===target.bench))throw Error('entrega não localizada neste contexto · nenhum destino genérico foi aberto');}
       if(target.bench==='forma')setFormaRequestedSource(target.sourceId?{id:target.sourceId,nonce:crypto.randomUUID()}:undefined);
       if(!await chooseBench(target.bench,sourceNode))return;
     }
@@ -7043,6 +7048,8 @@ ${data.transcription}`, {
   }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
   React.useEffect(()=>{const open=(e:Event)=>{void presenceDestinationHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:presence-destination',open);return()=>window.removeEventListener('pulso:presence-destination',open)},[]);
+  const exactPreviewHandler=React.useRef(async(target:PresenceDestination&{contextId?:string})=>{if(target.type!=='bench'||target.bench!=='lastro'||!target.sourceId)throw Error('prévia exata ainda não integrada para este destino');const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid);setActiveMesaArtifact({kind:'finance-reference',id:target.sourceId,title:target.label,content:'Objeto financeiro canônico.',contextId:target.contextId});setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});setIsMesaOpen(true);setIsMesaCollapsed(false);});
+  React.useEffect(()=>{const open=(e:Event)=>{void exactPreviewHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:exact-delivery-preview',open);return()=>window.removeEventListener('pulso:exact-delivery-preview',open);},[setIsMesaOpen,setIsMesaCollapsed]);
   const eixoTargetHandler=React.useRef(openEixoTarget);eixoTargetHandler.current=openEixoTarget;
   React.useEffect(()=>{const open=(e:Event)=>{void eixoTargetHandler.current((e as CustomEvent<EixoTarget>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:open-eixo-target',open);return()=>window.removeEventListener('pulso:open-eixo-target',open)},[]);
   function prepareBenchConversation(text:string){
@@ -7128,7 +7135,7 @@ ${data.transcription}`, {
             <MesaPanel
               isOpen
               artifact={activeMesaArtifact}
-              editorContent={activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:undefined}
+              editorContent={activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:activeMesaArtifact.kind==='finance-reference'?<FinanceReferencePreview referenceId={activeMesaArtifact.id} onOpen={()=>void presenceDestinationHandler.current({type:'bench',bench:'lastro',sourceId:activeMesaArtifact.id,label:activeMesaArtifact.title,contextId:activeMesaArtifact.contextId}).catch(error=>setToastMessage(error.message))}/>:undefined}
               onClose={() => setIsMesaOpen(false)}
               onSave={(_id, content) => {
                 setActiveMesaArtifact(previous => previous ? { ...previous, content } : null);
@@ -8244,7 +8251,7 @@ ${data.transcription}`, {
       
           <div aria-hidden={!isStudioHome||liveExpanded||!agentDockRequested} inert={!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} ready={activeContextNode.contextId!==LOADING_PLACEHOLDER_NODE.contextId} onChoose={id=>void chooseBench(id)}/></div>
           {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
-          {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
+          {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} requestedReference={lastroRequestedReference} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
           {pendingIdentity&&<section aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">
             <h1 className="text-xl tracking-widest"><AgentGlyph glyph={pendingIdentity.glyph}/> {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
             {pendingConversation?<button className="text-xs" onClick={()=>{selectChatForWriting(pendingConversation);toggleLive(true);}}>abrir conversa com {pendingIdentity.name}</button>:<p className="text-xs text-white/40">sem conversa deste ofício vinculada à área atual</p>}
@@ -8325,7 +8332,7 @@ ${data.transcription}`, {
                     setIsMesaOpen(false);
                   }}
                   artifact={activeMesaArtifact}
-                  editorContent={activeMesaArtifact.kind==='response'?<div className="p-6 h-full min-h-0 overflow-auto"><PulsoMessageContent sender="lotus" text={activeMesaArtifact.content} contextId={activeMesaArtifact.contextId} onOpenMesa={item=>setActiveMesaArtifact(item)}/></div>:activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:undefined}
+                  editorContent={activeMesaArtifact.kind==='response'?<div className="p-6 h-full min-h-0 overflow-auto"><PulsoMessageContent sender="lotus" text={activeMesaArtifact.content} contextId={activeMesaArtifact.contextId} onOpenMesa={item=>setActiveMesaArtifact(item)}/></div>:activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:activeMesaArtifact.kind==='finance-reference'?<FinanceReferencePreview referenceId={activeMesaArtifact.id} onOpen={()=>void presenceDestinationHandler.current({type:'bench',bench:'lastro',sourceId:activeMesaArtifact.id,label:activeMesaArtifact.title,contextId:activeMesaArtifact.contextId}).catch(error=>setToastMessage(error.message))}/>:undefined}
                   sharedComposer={isFormaOpen}
                   onRequestRevision={async request => {
                     if (activeMesaArtifact.contextId !== activeContextNode.contextId) throw new Error('revision_context_not_ready');

@@ -17,7 +17,8 @@ export default function FinanceWorkspace({data,hidden,section,setSection}:{data:
  const [query,setQuery]=useState(''),[direction,setDirection]=useState('all'),[selected,setSelected]=useState<string|null>(null),[confidence,setConfidence]=useState('all'),[categoryFilter,setCategoryFilter]=useState('');
  const [nature,setNature]=useState('all'),[order,setOrder]=useState('date'),[from,setFrom]=useState(''),[until,setUntil]=useState(''),[minAmount,setMinAmount]=useState(''),[account,setAccount]=useState('all');
  const [agenda,setAgenda]=useState('month'),[receivables,setReceivables]=useState(false),[planMonth,setPlanMonth]=useState(data.month),[showPaid,setShowPaid]=useState(false);
- const plan=data.planning;
+ // Archival evidence is never promoted to operational planning.
+ const plan=undefined as FinanceSnapshot['planning'];
  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  const weekEnd=new Date(`${today}T12:00:00-03:00`);weekEnd.setDate(weekEnd.getDate()+7);const week=weekEnd.toISOString().slice(0,10);
  const monthOpen=(kind:'payable'|'receivable')=>(plan?.entries||[]).filter(e=>e.kind===kind&&!e.paid&&e.month===data.month);

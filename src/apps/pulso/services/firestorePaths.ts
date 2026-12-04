@@ -52,6 +52,15 @@ export const firestorePaths = {
   ingestionEvents: () => `${BASE_PATH}/pulso_ingestion_events`,
   ingestionEvent: (id: string) => `${BASE_PATH}/pulso_ingestion_events/${id}`,
 
+  financeFacts: () => `${BASE_PATH}/pulso_finance_facts`,
+  financeFact: (id: string) => `${BASE_PATH}/pulso_finance_facts/${id}`,
+  financeExceptions: () => `${BASE_PATH}/pulso_finance_exceptions`,
+  financeException: (id: string) => `${BASE_PATH}/pulso_finance_exceptions/${id}`,
+  financeReferences: () => `${BASE_PATH}/pulso_finance_references`,
+  financeReference: (id: string) => `${BASE_PATH}/pulso_finance_references/${id}`,
+  financeCursors: () => `${BASE_PATH}/pulso_finance_cursors`,
+  financeCursor: (id: string) => `${BASE_PATH}/pulso_finance_cursors/${id}`,
+
   events: () => `${BASE_PATH}/pulso_events`,
   event: (id: string) => `${BASE_PATH}/pulso_events/${id}`,
 

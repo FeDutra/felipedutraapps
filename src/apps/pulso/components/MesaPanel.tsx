@@ -11,7 +11,7 @@ import { X, Copy, Download, Edit3, Save, ChevronRight, Square, Volume2 } from 'l
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 export interface MesaArtifact {
-  kind?: 'response'|'portable-package';
+  kind?: 'response'|'portable-package'|'finance-reference';
   id: string;
   title: string;
   content: string;
