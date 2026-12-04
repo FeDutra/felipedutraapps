@@ -33,6 +33,18 @@ test('accompaniment renders output attachments and reconciles steering to its pa
   assert.match(view,/<MessageAttachments attachments=\{activity\.attachments\}/);
 });
 
+test('attachment groups keep ordered selection, navigable preview and byte-backed downloads',()=>{
+  const view=read('components/chat/MessageAttachments.tsx');
+  assert.match(view,/conjunto ordenado/);
+  assert.match(view,/selected:\[\.\.\.selected\],current/);
+  assert.match(view,/event\.key===['"]ArrowLeft['"]/);
+  assert.match(view,/event\.key===['"]ArrowRight['"]/);
+  assert.match(view,/await fetch\(attachment\.resolvedUrl/);
+  assert.match(view,/URL\.createObjectURL\(blob\)/);
+  assert.match(view,/baixar todos/);
+  assert.match(view,/downloads separados/);
+});
+
 test('EIXO exact target keeps canonical task-to-project selection and rejects missing IDs',()=>{
   const bench=read('components/EixoControlBench.tsx');
   assert.match(bench,/targetTask\?\.project_id\|\|requestedTarget\.projectId/);
