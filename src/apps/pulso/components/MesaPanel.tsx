@@ -12,12 +12,13 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {studioFileUrl,type StudioSource} from '../services/studioLibrary';
 
 export interface MesaArtifact {
-  kind?: 'response'|'portable-package'|'finance-reference'|'studio-source';
+  kind?: 'response'|'portable-package'|'finance-reference'|'studio-source'|'bench-object';
   id: string;
   title: string;
   content: string;
   contextId?: string;
   studioSource?: StudioSource;
+  benchObject?:{bench:'trama'|'vinculo'|'vetor';sourceId:string;contextId:string;ambiente:'principal'|'business'|'self'|'studio'|'home'|'out'};
 }
 
 function StudioSourceMesa({source}:{source:StudioSource}) {
