@@ -2776,7 +2776,7 @@ function LivePageContent() {
     if (identifier.includes('trabalho')) return '▦';
     if (identifier.includes('criacao') || identifier.includes('criação')) return '✦';
     if (identifier.includes('estudo')) return '◈';
-    if (identifier.includes('habitos') || identifier.includes('hábitos')) return '〰';
+    if (identifier.includes('habitos') || identifier.includes('hábitos')) return '∿';
     if (identifier.includes('saude') || identifier.includes('saúd')) return '✚';
     if (identifier.includes('dinheiro')) return '◌';
     if (identifier.includes('pessoas')) return '⟡';
@@ -7272,7 +7272,7 @@ ${data.transcription}`, {
               window.dispatchEvent(new CustomEvent('pulso-theme-change', { detail: next }));
             }}
             className="text-xs font-light tracking-widest text-[#fbf9f5]/80 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
-            data-mobile-secondary="true" title="Alternar Cor"
+            aria-label="alternar cor" title="Alternar Cor"
           >
             [ ⏀ ]
           </button>

@@ -67,3 +67,11 @@ test('mobile conversation list uses compact area and session rhythm',()=>{
   assert.match(page,/flex flex-col gap-0\.5 pl-6 pb-1/);
   assert.match(page,/w-full min-h-8 py-0 text-left/);
 });
+
+test('mobile keeps direct theme access and habit glyph has no emoji presentation',()=>{
+  const page=read('pages/LivePage.tsx');
+  assert.match(page,/aria-label="alternar cor"/);
+  assert.doesNotMatch(page,/data-mobile-secondary="true" title="Alternar Cor"/);
+  assert.match(page,/hábitos'\)\) return '∿'/);
+  assert.equal(/\p{Emoji}/u.test('∿'),false);
+});

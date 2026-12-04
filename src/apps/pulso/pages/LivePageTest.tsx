@@ -1189,7 +1189,7 @@ export default function LivePage() {
     if (identifier.includes('trabalho')) return '▦';
     if (identifier.includes('criacao') || identifier.includes('criação')) return '✦';
     if (identifier.includes('estudo')) return '◈';
-    if (identifier.includes('habitos') || identifier.includes('hábitos')) return '〰';
+    if (identifier.includes('habitos') || identifier.includes('hábitos')) return '∿';
     if (identifier.includes('saude') || identifier.includes('saúd')) return '✚';
     if (identifier.includes('dinheiro')) return '◌';
     if (identifier.includes('pessoas')) return '⟡';
