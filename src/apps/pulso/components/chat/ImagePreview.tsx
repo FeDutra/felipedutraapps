@@ -12,7 +12,9 @@ export function ImagePreview({url,name}:{url:string;name:string}) {
   const gesture=React.useRef<{distance:number;zoom:number}|null>(null);
   const clamp=(value:number)=>Math.min(6,Math.max(1,value));
   const changeZoom=(value:number)=>{const next=clamp(value);setZoom(next);if(next===1)setPan({x:0,y:0});};
-  React.useEffect(()=>{setZoom(1);setPan({x:0,y:0});setFailed(false);points.current.clear();gesture.current=null;},[url]);
+  // The parent key resets a different file. A fetched blob replacing this
+  // file's remote URL must not erase an in-progress zoom or drag.
+  React.useEffect(()=>{setFailed(false);},[url]);
   return <div className="flex h-full min-h-0 w-full flex-col" data-image-preview data-image-zoom={zoom}>
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" style={{touchAction:'none',cursor:zoom>1?'grab':'zoom-in'}}
       onDoubleClick={event=>{event.preventDefault();changeZoom(zoom===1?2:1);}}
