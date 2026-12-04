@@ -981,6 +981,37 @@ Baseline 698d5728. Reverter somente MessageRenderer.tsx e regras pulso-chat-mark
 
 Core convergência v1 é decisão/documentação: não troca runtime. Reverter a documentação não reativa serviços; nenhum corte de execução realizado nesta rodada.
 
+## Release web + apps · anexos, acompanhamento e integrações · 03/12/2026
+
+Baseline de fonte: `1117963ff6000377cd89873c50360fdceac6aabc`
+(`origin/main` após `git fetch --prune origin`). Trabalho isolado em
+`release/pulso-attachments-chat-20261203`; a candidata compartilhada
+`47df78bd` permanece somente como fonte de comparação e não será publicada.
+
+Antes de promover:
+
+1. registrar o release Hosting vigente, SHA, configuração efetiva e hashes do
+   artefato nativo instalado em cada Mac;
+2. preservar cada bundle instalado em backup datado, sem mover Application
+   Support, preferências, Chaves, dados ou rascunhos;
+3. aceitar somente artefato CI cujo `headSha` corresponda ao SHA final desta
+   linha e conferir manifesto, arquitetura, assinatura, sidecars e recursos;
+4. manter web, iMac/MacBook Pro Intel e Air arm64 como destinos independentes.
+
+Reversão:
+
+1. web: restaurar o release Hosting registrado imediatamente antes da promoção
+   ou recompilar o baseline acima se o rollback exigir fonte;
+2. apps: encerrar apenas a PULSO após janela anunciada, restaurar atomicamente o
+   backup correspondente à máquina e relançar; não apagar dados locais;
+3. adapter/runtime: restaurar o arquivo e a unidade/configuração preservados
+   antes da alteração, somente se essa camada tiver sido promovida, e verificar
+   PID, origem, autenticação e consumidores após o retorno;
+4. Firestore/Storage: preservar pedidos e anexos já materializados; esta release
+   não autoriza limpeza retroativa nem reexecução de efeitos de cliente;
+5. confirmar no consumidor real que chat, anexos, intervenção, navegação, voz e
+   rascunhos voltaram ao estado anterior antes de encerrar a reversão.
+
 
 ## Candidata 0.1.5 · 01/12/2026
 Baseline web 58efeaef e desktop 698d5728. Antes de instalação, preservar o bundle atual fora de /Applications com assinatura e hash. Voltar por troca atômica do bundle, sem remover Application Support, preferências, keychains ou bancos. Nenhuma migração de dados neste corte. Preparação da fonte é reversível por git revert do commit desta candidata.
