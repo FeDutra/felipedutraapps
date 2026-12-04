@@ -36,6 +36,15 @@ function createEngine({dir=ROOT,remote,cloud}={}){
    const p=await api('projects','POST',{name:x.name.trim(),description:String(x.description||'').slice(0,10000)},x.requestId);
    put(p.id,'project',{ambiente:context(x.ambiente),demo:!!x.demo,sourceRef:String(x.sourceRef||'').slice(0,500),createdBy:OWNER});return {id:p.id};
   }
+  if(x.action==='promoteInitiative'){
+   const p=meta(id(x.projectId));if(p.createdBy!==OWNER)throw Error('projeto fora do escopo');
+   if(typeof x.title!=='string'||!x.title.trim()||x.title.length>240)throw Error('informe o título da iniciativa');
+   if(!x.sourceRef||typeof x.sourceRef!=='object'||!String(x.sourceRef.sourceId||'').trim()||!String(x.sourceRef.eventId||'').trim()||!String(x.sourceRef.nativeId||'').trim()||!String(x.sourceRef.revision||'').trim())throw Error('fonte da iniciativa incompleta');
+   const ctx=contextId(x.contextId),agent=AGENTS.includes(x.agentId)?x.agentId:'engenharia-produto';
+   const description=[String(x.description||'').slice(0,9000),`\n\nOrigem monitorada: ${x.sourceRef.sourceId} · ${x.sourceRef.nativeId} · revisão ${x.sourceRef.revision} · evento ${x.sourceRef.eventId}`].join('').trim();
+   const result=await api('tasks','POST',{title:x.title.trim(),description,project_id:x.projectId,priority:Number(x.priority)||3,due:null,recurrence:null,blocked_by:[]},'initiative_'+hash([x.projectId,x.sourceRef.sourceId,x.sourceRef.nativeId,x.sourceRef.revision]));
+   put(result.id,'task',{agentId:agent,projectId:x.projectId,ambiente:p.ambiente,demo:p.demo,executionClass:'summary',schedulerError:null,stage:'open',autoRun:false,createdBy:OWNER,contextId:ctx,revisionAt:Date.now(),initiative:{...x.sourceRef,dedupeKey:String(x.dedupeKey||'')}});return task(result.id);
+  }
   if(x.action==='saveTask'){
    const creating=!x.taskId;let old,m;
    if(!creating){old=await task(x.taskId);m=old.pulso;if(old.revision!==x.revision)throw Error('a tarefa mudou · atualize antes de salvar; seu rascunho está preservado');if(m.requestId){const d=(await requestDoc(m.requestId).get()).data();if(!['success','completed','failed','error','cancelled','timeout'].includes(d?.status))throw Error('tarefa em execução · espere o retorno antes de editar');}}
