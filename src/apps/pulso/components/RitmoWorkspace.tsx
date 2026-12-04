@@ -21,9 +21,9 @@ import {RitmoEditor} from './RitmoEditor';
 import type {AmbienteView} from '../lib/ambientes';
 import type {MesaArtifact} from './MesaPanel';
 const action='bg-transparent border-none p-0 text-xs font-light tracking-wider text-white/65 hover:text-white disabled:opacity-25 focus-visible:outline focus-visible:outline-white/60 cursor-pointer';
-interface Props{ambiente?:AmbienteView;onQueueEdit?:WorkspaceQueue;onReadEdit?:WorkspaceRead;contextId:string;mesaVisible:boolean;expanded?:boolean;onRegisterLeave?:(guard:null|(()=>Promise<boolean>))=>void;onClose:()=>void;onExpand:()=>void;onOpenResult:(artifact:MesaArtifact)=>void;onPrepareRequest:(prompt:string)=>void;onQueueExport?:(prompt:string,target:{ownerId:string;contextId:string;projectId:string;revision:string})=>Promise<string>;}
+interface Props{ambiente?:AmbienteView;onQueueEdit?:WorkspaceQueue;onReadEdit?:WorkspaceRead;requestedSource?:{id:string;nonce:string};contextId:string;mesaVisible:boolean;expanded?:boolean;onRegisterLeave?:(guard:null|(()=>Promise<boolean>))=>void;onClose:()=>void;onExpand:()=>void;onOpenResult:(artifact:MesaArtifact)=>void;onPrepareRequest:(prompt:string)=>void;onQueueExport?:(prompt:string,target:{ownerId:string;contextId:string;projectId:string;revision:string})=>Promise<string>;}
 function download(blob:Blob,name:string){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);}
-export function RitmoWorkspace({contextId,ambiente='studio',expanded=false,onRegisterLeave,onClose,onExpand,onQueueExport,onQueueEdit,onReadEdit}:Props){
+export function RitmoWorkspace({contextId,ambiente='studio',expanded=false,onRegisterLeave,onClose,onExpand,onQueueExport,onQueueEdit,onReadEdit,requestedSource}:Props){
  const localEditConnected=!!onQueueEdit&&!!onReadEdit;
  const [scope,setScope]=useState<RitmoScope|null>(null),[projects,setProjects]=useState<RitmoProject[]>([]),[folders,setFolders]=useState<RitmoFolder[]>([]),[folder,setFolder]=useState<RitmoFolder|null>(null),[project,setProject]=useState<RitmoProject|null>(null),[document,setDocument]=useState<RitmoDocument|null>(null);
  const [libraryModels,setLibraryModels]=useState(false),[query,setQuery]=useState(''),[name,setName]=useState(''),[newFolder,setNewFolder]=useState(false),[loading,setLoading]=useState(true),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false),[status,setStatus]=useState(''),[accountChanged,setAccountChanged]=useState(false);
@@ -76,7 +76,7 @@ export function RitmoWorkspace({contextId,ambiente='studio',expanded=false,onReg
  if(accountChanged)return <section className="h-full p-6 pulso-surface-glass text-white/60"><p>A conta mudou. Feche esta bancada para preservar a separação dos acervos.</p><button className={action} onClick={onClose}>[ fechar ]</button></section>;
  return <section aria-label="área RITMO" className="h-full w-full flex flex-col text-[#fbf9f5] pulso-surface-glass overflow-hidden">
   <MiniappHeader glyph={identity.glyph} name={identity.name} description="projetos, mídia e montagens" contextLabel={'PULSO · '+ambiente.toUpperCase()} onClose={()=>void (async()=>{if(await leave())onClose();})()}><MiniappExpand name="RITMO" expanded={expanded} onExpand={onExpand}/></MiniappHeader>
-  <ProductionBench name="RITMO" library={<><StudioSourceLibrary contextId={contextId} app="ritmo" onWork={openRealSource}/>
+  <ProductionBench name="RITMO" library={<><StudioSourceLibrary contextId={contextId} app="ritmo" onWork={openRealSource} requestedSource={requestedSource}/>
    <input aria-label="buscar projetos RITMO" value={query} onChange={e=>setQuery(e.target.value)} placeholder="buscar projetos" className="w-full bg-transparent border-b border-white/10 py-2 text-xs outline-none"/>
    <button className="production-control" disabled={busy||loading||!scope} onClick={()=>void create()}><Plus size={13}/>novo vídeo</button>
    <button className="production-control" onClick={()=>setNewFolder(v=>!v)}><FolderOpen size={13}/>nova pasta</button>

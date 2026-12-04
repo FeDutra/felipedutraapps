@@ -9,13 +9,24 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { X, Copy, Download, Edit3, Save, ChevronRight, Square, Volume2 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {studioFileUrl,type StudioSource} from '../services/studioLibrary';
 
 export interface MesaArtifact {
-  kind?: 'response'|'portable-package'|'finance-reference';
+  kind?: 'response'|'portable-package'|'finance-reference'|'studio-source';
   id: string;
   title: string;
   content: string;
   contextId?: string;
+  studioSource?: StudioSource;
+}
+
+function StudioSourceMesa({source}:{source:StudioSource}) {
+  const url=studioFileUrl(source);
+  const image=source.files.find(file=>file.name===source.preview)?.mime.startsWith('image/');
+  return <section aria-label={'prévia exata · '+source.title} className="h-full flex flex-col gap-5">
+    <div className="flex-1 min-h-0 overflow-hidden">{source.mode==='audio'?<audio controls src={url} className="w-full"/>:source.mode==='video'?<video controls src={url} className="w-full h-full object-contain"/>:image?<img alt={source.title} src={url} className="w-full h-full object-contain"/>:<iframe title={'prévia '+source.title} sandbox="allow-scripts" src={url} className="w-full h-full border-0 bg-white"/>}</div>
+    <footer className="text-xs flex flex-wrap gap-5 items-center"><span className="opacity-55">{source.source}{source.note?' · '+source.note:''}</span>{source.files.map(file=><a key={file.name} download href={studioFileUrl(source,file.name)+(source.accessKey?'&':'?')+'download=1'}>baixar · {file.name}</a>)}</footer>
+  </section>;
 }
 
 interface MesaPanelProps {
@@ -161,7 +172,7 @@ export function MesaPanel({
               </button>
             )}
 
-            {!editorContent && !review && !ritmoPreview && (!isEditing ? (
+            {!editorContent && !artifact.studioSource && !review && !ritmoPreview && (!isEditing ? (
               <button 
                 onClick={() => setIsEditing(true)}
                 className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
@@ -178,22 +189,22 @@ export function MesaPanel({
               </button>
             ))}
 
-            <button 
+            {!artifact.studioSource&&<button
               onClick={handleCopy}
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
               title="Copiar Markdown"
             >
               <Copy size={14} className={isCopied ? 'text-green-400' : ''} />
-            </button>
+            </button>}
             
-            {downloadControl ?? <button
+            {!artifact.studioSource&&(downloadControl ?? <button
               disabled={!!ritmoPreview}
               onClick={handleDownload}
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
               title="Baixar .md"
             >
               <Download size={14} />
-            </button>}
+            </button>)}
             {headerActions}
 
             {onToggleCollapse && (
@@ -220,7 +231,7 @@ export function MesaPanel({
 
         {/* Content */}
         <div className={editorContent ? "flex-1 min-h-0 overflow-hidden" : "flex-1 overflow-y-auto no-scrollbar p-8"}>
-          {editorContent ?? (!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
+          {editorContent ?? (artifact.studioSource?<StudioSourceMesa source={artifact.studioSource}/>:!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
             <textarea
               value={editedContent}
               onChange={(e) => setEditedContent(e.target.value)}

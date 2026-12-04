@@ -61,6 +61,9 @@ export const firestorePaths = {
   financeCursors: () => `${BASE_PATH}/pulso_finance_cursors`,
   financeCursor: (id: string) => `${BASE_PATH}/pulso_finance_cursors/${id}`,
 
+  adminRecords: () => `${BASE_PATH}/pulso_admin_records`,
+  adminRecord: (id: string) => `${BASE_PATH}/pulso_admin_records/${id}`,
+
   events: () => `${BASE_PATH}/pulso_events`,
   event: (id: string) => `${BASE_PATH}/pulso_events/${id}`,
 

@@ -52,3 +52,18 @@ test('EIXO exact target keeps canonical task-to-project selection and rejects mi
   assert.match(bench,/tarefa não localizada · seleção atual preservada/);
   assert.match(bench,/uniqueById/);
 });
+
+test('agent dock remains actionable before conversation history resolves',()=>{
+  const landing=read('components/AmbienteLanding.tsx');
+  const page=read('pages/LivePage.tsx');
+  assert.doesNotMatch(landing,/disabled=\{!ready\}/);
+  assert.match(page,/contextId:'pulso_'\+ambienteView/);
+  assert.match(page,/openclawSessionKey:'agent:main:pulso:pulso_'\+ambienteView/);
+});
+
+test('mobile conversation list uses compact area and session rhythm',()=>{
+  const page=read('pages/LivePage.tsx');
+  assert.match(page,/max-w-\[240px\][\s\S]*flex flex-col gap-4 overflow-y-auto/);
+  assert.match(page,/flex flex-col gap-0\.5 pl-6 pb-1/);
+  assert.match(page,/w-full min-h-8 py-0 text-left/);
+});

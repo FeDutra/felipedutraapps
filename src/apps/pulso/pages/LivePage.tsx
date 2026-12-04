@@ -56,6 +56,7 @@ import { MesaPanel } from '../components/MesaPanel';
 import type { MesaArtifact } from '../components/MesaPanel';
 import { TramaWorkspace } from '../components/TramaWorkspace';
 import { OperationsWorkspace } from '../components/OperationsWorkspace';
+import { PrumoWorkspace } from '../components/PrumoWorkspace';
 import { EixoWorkspace } from '../components/EixoWorkspace';
 import { BrowserMesaPanel } from '../components/BrowserMesaPanel';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -726,7 +727,7 @@ function SortableAreaRowMobile({ areaId, children }: SortableAreaRowMobileProps)
     opacity: isDragging ? 0.35 : 1,
   };
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="flex flex-col gap-2.5">
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="flex flex-col gap-1">
       {children}
     </div>
   );
@@ -756,7 +757,7 @@ function SortableChatItemMobile({ ctx, areaId, isContextActive, isUnread, onSele
       style={style}
       {...attributes}
       {...listeners}
-      className={`w-full py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.14em] uppercase font-sans transition-colors truncate ${
+      className={`w-full min-h-8 py-0 text-left bg-transparent border-none outline-none text-[9px] leading-tight tracking-[0.14em] uppercase font-sans transition-colors truncate ${
         isContextActive ? 'text-white/90' : isUnread ? 'pulso-unread animate-pulse' : 'text-[#fbf9f5]/35'
       }`}
       onClick={onSelect}
@@ -2155,6 +2156,7 @@ function LivePageContent() {
 
   const [formaHandoff,setFormaHandoff] = React.useState<CreationHandoff|null>(null);
   const [formaRequestedSource,setFormaRequestedSource] = React.useState<{id:string;nonce:string}|undefined>();
+  const [studioRequestedSource,setStudioRequestedSource] = React.useState<{app:'verbo'|'ritmo'|'eco';id:string;nonce:string}|undefined>();
   const readFormaRequest = React.useCallback(async (id:string) => String((await requestsService.getRequest(id,{server:true}))?.status || ''),[]);
   const [activeContextNode, setActiveContextNode] = useNavigationState<PulsoContextNode>(LOADING_PLACEHOLDER_NODE);
   const activeContextNodeRef = React.useRef(activeContextNode);
@@ -6979,7 +6981,7 @@ ${data.transcription}`, {
       setActiveMiniapp(null);setMiniappBinding(null);setVerboRequestedProject(undefined);
       setIsTramaOpen(false);setIsEixoOpen(false);setIsArcaOpen(false);
       setIsMesaOpen(false);setIsMesaCollapsed(true);setActiveMesaArtifact(null);setIsBrowserOpen(false);setIsBrowserCollapsed(false);
-      setFormaHandoff(null);setFormaRequestedSource(undefined);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
+      setFormaHandoff(null);setFormaRequestedSource(undefined);setStudioRequestedSource(undefined);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
       setIsEngineeringActive(false);setIsAtelieActive(false);setIsEstudioActive(false);
       setStudioHomeRequested(true);setAgentDockRequested(true);
       if(presenceMode)exitPresenceMode();
@@ -6996,7 +6998,7 @@ ${data.transcription}`, {
   React.useEffect(()=>{const request=(event:Event)=>{const d=(event as CustomEvent).detail;const node=allContextNodes.find(n=>n.contextId===d?.contextId);if(!node||typeof d.text!=='string')return;const next=[draftsByContextRef.current[node.contextId]||'',d.text].filter(Boolean).join('\n\n');persistDraft(node.contextId,next);selectChatForWriting(node);setInputMessage(next);currentTextRef.current=next;setLiveExpanded(true);};window.addEventListener('pulso:request-context-edit',request);return()=>window.removeEventListener('pulso:request-context-edit',request);},[allContextNodes,selectChatForWriting]);
 
   async function preserveWorkspace(){
-    const guard=activeMiniapp==='forma'?formaLeaveGuard.current:activeMiniapp==='eco'?ecoLeaveGuard.current:activeMiniapp==='verbo'?verboLeaveGuard.current:activeMiniapp==='ritmo'?ritmoLeaveGuard.current:isTramaOpen?tramaLeaveGuard.current:isEixoOpen?eixoLeaveGuard.current:(pendingBench==='vinculo'||pendingBench==='vetor')?operationsLeaveGuard.current:null;
+    const guard=activeMiniapp==='forma'?formaLeaveGuard.current:activeMiniapp==='eco'?ecoLeaveGuard.current:activeMiniapp==='verbo'?verboLeaveGuard.current:activeMiniapp==='ritmo'?ritmoLeaveGuard.current:isTramaOpen?tramaLeaveGuard.current:isEixoOpen?eixoLeaveGuard.current:(pendingBench==='vinculo'||pendingBench==='vetor'||pendingBench==='prumo')?operationsLeaveGuard.current:null;
     if(guard&&!await guard()){setToastMessage('não consegui preservar a edição · a bancada permanece aberta');return false;}return true;
   }
   function toggleLive(open:boolean){
@@ -7011,13 +7013,14 @@ ${data.transcription}`, {
     else liveToggleRef.current?.focus({preventScroll:true});
   },[liveExpanded]);
   async function chooseBench(id:DockBenchId,sourceNode=activeContextNode):Promise<boolean>{
+    if(sourceNode.contextId===LOADING_PLACEHOLDER_NODE.contextId){const areaId=ambienteView==='business'?'area_trabalho':ambienteView==='studio'?'area_criacao':ambienteView==='self'?'area_eu':ambienteView==='home'?'area_casa':'area_livre';sourceNode={...LOADING_PLACEHOLDER_NODE,...initialAmbienteMembership(ambienteView),areaId,contextId:'pulso_'+ambienteView,openclawSessionKey:'agent:main:pulso:pulso_'+ambienteView,label:AMBIENTE_LABELS[ambienteView].toLowerCase()};}
     setEixoRequestedTarget(undefined);
     if(['forma','verbo','eco','ritmo'].includes(id)){await chooseMiniapp(id as PulsoMiniapp,true,sourceNode);return true;}
     if(!await preserveWorkspace())return false;
     const same=(id==='eixo'&&isEixoOpen)||(id==='trama'&&isTramaOpen)||id===pendingBench;
     if(!same)setWorkspaceNode({...sourceNode});
     setActiveMiniapp(null);setMiniappBinding(null);setIsEixoOpen(id==='eixo');setIsTramaOpen(id==='trama');
-    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
+    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
   async function openEixoTarget(target:EixoTarget){
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
@@ -7042,13 +7045,14 @@ ${data.transcription}`, {
       if(target.sourceId&&target.bench==='lastro'){const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid),destination=reference.scope==='business'?'business':'self';if(destination!==ambienteView&&!await changeAmbiente(destination))throw Error('troca de ambiente interrompida');setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});}
       else if(target.sourceId){const sources=await listStudioSources(sourceNode.contextId);if(!sources.some(s=>s.id===target.sourceId&&s.app===target.bench))throw Error('entrega não localizada neste contexto · nenhum destino genérico foi aberto');}
       if(target.bench==='forma')setFormaRequestedSource(target.sourceId?{id:target.sourceId,nonce:crypto.randomUUID()}:undefined);
+      if(target.sourceId&&['verbo','ritmo','eco'].includes(target.bench))setStudioRequestedSource({app:target.bench as 'verbo'|'ritmo'|'eco',id:target.sourceId,nonce:crypto.randomUUID()});
       if(!await chooseBench(target.bench,sourceNode))return;
     }
     navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(false);});
   }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
   React.useEffect(()=>{const open=(e:Event)=>{void presenceDestinationHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:presence-destination',open);return()=>window.removeEventListener('pulso:presence-destination',open)},[]);
-  const exactPreviewHandler=React.useRef(async(target:PresenceDestination&{contextId?:string})=>{if(target.type!=='bench'||target.bench!=='lastro'||!target.sourceId)throw Error('prévia exata ainda não integrada para este destino');const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid);setActiveMesaArtifact({kind:'finance-reference',id:target.sourceId,title:target.label,content:'Objeto financeiro canônico.',contextId:target.contextId});setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});setIsMesaOpen(true);setIsMesaCollapsed(false);});
+  const exactPreviewHandler=React.useRef(async(target:PresenceDestination&{contextId?:string})=>{if(target.type!=='bench'||!target.sourceId)throw Error('prévia exata ainda não integrada para este destino');if(target.bench==='lastro'){const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid);setActiveMesaArtifact({kind:'finance-reference',id:target.sourceId,title:target.label,content:'Objeto financeiro canônico.',contextId:target.contextId});setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});}else if(['forma','verbo','ritmo','eco'].includes(target.bench)){if(!target.contextId)throw Error('contexto da entrega ausente');const source=(await listStudioSources(target.contextId)).find(item=>item.id===target.sourceId&&item.app===target.bench);if(!source)throw Error('entrega não localizada neste contexto');setActiveMesaArtifact({kind:'studio-source',id:source.id,title:source.title,content:'',contextId:target.contextId,studioSource:source});}else throw Error('prévia exata ainda não integrada para este destino');setIsMesaOpen(true);setIsMesaCollapsed(false);});
   React.useEffect(()=>{const open=(e:Event)=>{void exactPreviewHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:exact-delivery-preview',open);return()=>window.removeEventListener('pulso:exact-delivery-preview',open);},[setIsMesaOpen,setIsMesaCollapsed]);
   const eixoTargetHandler=React.useRef(openEixoTarget);eixoTargetHandler.current=openEixoTarget;
   React.useEffect(()=>{const open=(e:Event)=>{void eixoTargetHandler.current((e as CustomEvent<EixoTarget>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:open-eixo-target',open);return()=>window.removeEventListener('pulso:open-eixo-target',open)},[]);
@@ -7057,7 +7061,7 @@ ${data.transcription}`, {
     const target=benchContextNode,previous=draftsByContextRef.current[target.contextId]??safeStorageGet(draftStorageKey(target.contextId))??'';
     const next=[previous.trim(),text].filter(Boolean).join('\n\n');persistDraft(target.contextId,next);selectChatForWriting(target);setInputMessage(next);currentTextRef.current=next;textareaRef.current?.focus();
   }
-  const pendingIdentity=pendingBench&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
+  const pendingIdentity=pendingBench&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&pendingBench!=='prumo'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
   const pendingConversation=pendingIdentity?allContextNodes.find(n=>n.areaId===benchContextNode.areaId&&n.openclawSessionKey?.startsWith('agent:'+pendingIdentity.agentId+':')):undefined;
 
   const mobileLiveOrb=windowWidth<768&&!immersivePresence&&liveExpanded&&!compactPresence&&!isWorkspaceMode;
@@ -8249,8 +8253,9 @@ ${data.transcription}`, {
       )}
 
       
-          <div aria-hidden={!isStudioHome||liveExpanded||!agentDockRequested} inert={!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} ready={activeContextNode.contextId!==LOADING_PLACEHOLDER_NODE.contextId} onChoose={id=>void chooseBench(id)}/></div>
+          <div aria-hidden={!isStudioHome||liveExpanded||!agentDockRequested} inert={!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} onChoose={id=>void chooseBench(id)}/></div>
           {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
+          {pendingBench==='prumo'&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace key={benchContextNode.contextId+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave}/></div>}
           {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} requestedReference={lastroRequestedReference} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
           {pendingIdentity&&<section aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">
             <h1 className="text-xl tracking-widest"><AgentGlyph glyph={pendingIdentity.glyph}/> {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
@@ -8276,14 +8281,14 @@ ${data.transcription}`, {
           </div>}
 
           {isVerboOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${verboExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
-            <VerboWorkspace requestedProject={verboRequestedProject} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
+            <VerboWorkspace requestedProject={verboRequestedProject} requestedSource={studioRequestedSource?.app==='verbo'?studioRequestedSource:undefined} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
               onExpand={()=>{setVerboExpanded(v=>!v);setIsMesaCollapsed(true);}} onClose={()=>{setVerboRequestedProject(undefined);setActiveMiniapp(null);}}
               onPrepareRequest={prepareBenchConversation}
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
           </div>}
 
           {isRitmoOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ritmoExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
-            <RitmoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} mesaVisible={isMesaOpen && !isMesaCollapsed}
+            <RitmoWorkspace ambiente={ambienteView} requestedSource={studioRequestedSource?.app==='ritmo'?studioRequestedSource:undefined} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} mesaVisible={isMesaOpen && !isMesaCollapsed}
               onQueueExport={async(prompt,target)=>{
                 if(authService.getCurrentUser()?.uid!==target.ownerId||benchContextNode.contextId!==target.contextId||!bindingMatches('ritmo',miniappBinding,target.contextId)||miniappBinding?.projectId!==target.projectId)throw Error('o contexto da conversa mudou · reabra a montagem para exportar');
                 if(process.env.NEXT_PUBLIC_PULSO_PREVIEW==='1')throw Error('esta prévia não executa pedidos reais');
@@ -8299,7 +8304,7 @@ ${data.transcription}`, {
           </div>}
 
           {activeMiniapp==='eco' && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ecoExpanded?'right-0 md:right-6':MINIAPP_SIDE_PANEL}`}>
-            <EcoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ecoContextId} contextId={ecoContextId} expanded={ecoExpanded} onRegisterLeave={registerEcoLeave} onClose={()=>setActiveMiniapp(null)} onExpand={()=>{setEcoExpanded(v=>!v);setIsMesaCollapsed(true);}}/>
+            <EcoWorkspace ambiente={ambienteView} requestedSource={studioRequestedSource?.app==='eco'?studioRequestedSource:undefined} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ecoContextId} contextId={ecoContextId} expanded={ecoExpanded} onRegisterLeave={registerEcoLeave} onClose={()=>setActiveMiniapp(null)} onExpand={()=>{setEcoExpanded(v=>!v);setIsMesaCollapsed(true);}}/>
           </div>}
 
           {/* Mesa Panel (Split Screen) - Global Right Half */}
@@ -8459,7 +8464,7 @@ ${data.transcription}`, {
               </button>
             </div>
 
-            <div className="flex flex-col gap-6 overflow-y-auto overscroll-contain no-scrollbar max-h-[calc(100dvh-10rem)]">
+            <div className="flex flex-col gap-4 overflow-y-auto overscroll-contain no-scrollbar max-h-[calc(100dvh-10rem)]">
               <DndContext id="pulso-area-mobile" sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancelOrEnd}>
                 <SortableContext items={dynamicAreas.map(a => a.id)} strategy={verticalListSortingStrategy}>
               {dynamicAreas.map((area) => {
@@ -8507,7 +8512,7 @@ ${data.transcription}`, {
                     </div>
 
                     {isExpanded && (
-                      <div className="flex flex-col gap-3 pl-6 pb-1 animate-fade-in">
+                      <div className="flex flex-col gap-0.5 pl-6 pb-1 animate-fade-in">
                         <SortableContext items={areaContexts.map(c => c.contextId)} strategy={verticalListSortingStrategy}>
                           {areaContexts.map((ctx) => (
                             <SortableChatItemMobile

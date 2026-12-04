@@ -41,6 +41,6 @@ export function presenceResult(text:string,explicitDocument=false){
 export function deliveryDestinationError(target:PresenceDestination):string|null{
  if(target.type==='project')return null;
  if(!target.sourceId)return 'destino exato não informado · acesso à entrega pendente';
- if(!['forma','lastro'].includes(target.bench))return 'abertura desta entrega ainda não integrada · bancada genérica não será aberta';
+ if(!['forma','verbo','ritmo','eco','lastro'].includes(target.bench))return 'abertura desta entrega ainda não integrada · bancada genérica não será aberta';
  return null;
 }
