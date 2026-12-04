@@ -18,3 +18,11 @@ No nativo f57192a9, o botão download era um link HTTP com atributo download. O 
 ## Reversão
 
 Baseline 64725017d8507f4f9f4d00482c5797b30e9b96dd. Reverter o commit desta correção na mesma linha de release; não tocar registros de conversa. Nenhuma migração, credencial ou configuração de acesso mudou. Artefato web não atualiza aplicativo instalado.
+
+## Salvamento macOS
+
+`attachment_save_original` recebe somente nome-base e bytes (até 64 MB). NSSavePanel roda na thread principal dentro do processo assinado. Só depois da escolha humana a API NSData escreve atomicamente na URL concedida pelo painel; leitura de confirmação compara os bytes. Cancelar não salva, não abre WEB e não dispara fallback. Uma guarda impede duas janelas simultâneas. Não há argumento de caminho arbitrário, shell, AppleScript ou bookmark persistente.
+
+O entitlement adicionado é apenas `com.apple.security.files.user-selected.read-write`; sandbox permanece ativo. As dependências diretas objc2/AppKit/Foundation já estavam travadas no Cargo.lock. No Tauri os bytes chegam pelo plugin HTTP existente, evitando depender de CORS de tauri.localhost. Na web, fetch/download/compartilhamento continuam iguais. O recibo de runtime informa salvo apenas após escrita verificada; bridge antiga/ausente falha visivelmente em vez de simular download.
+
+Build e teste físico do macOS continuam necessários. Reversão: reverter este commit nativo e restaurar o bundle assinado anterior. Não retirar sandbox ou instalar permissões amplas para fazê-lo passar.
