@@ -8,14 +8,15 @@ export function ImagePreview({url,name}:{url:string;name:string}) {
   const [zoom,setZoom]=React.useState(1);
   const [pan,setPan]=React.useState({x:0,y:0});
   const [failed,setFailed]=React.useState(false);
+  const [loaded,setLoaded]=React.useState(false);
   const points=React.useRef(new Map<number,{x:number;y:number}>());
   const gesture=React.useRef<{distance:number;zoom:number}|null>(null);
   const clamp=(value:number)=>Math.min(6,Math.max(1,value));
   const changeZoom=(value:number)=>{const next=clamp(value);setZoom(next);if(next===1)setPan({x:0,y:0});};
   // The parent key resets a different file. A fetched blob replacing this
   // file's remote URL must not erase an in-progress zoom or drag.
-  React.useEffect(()=>{setFailed(false);},[url]);
-  return <div className="flex h-full min-h-0 w-full flex-col" data-image-preview data-image-zoom={zoom}>
+  React.useEffect(()=>{setFailed(false);setLoaded(false);},[url]);
+  return <div className="flex h-full min-h-0 w-full flex-col" data-image-preview data-image-loaded={loaded} data-image-zoom={zoom}>
     <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden" style={{touchAction:'none',cursor:zoom>1?'grab':'zoom-in'}}
       onDoubleClick={event=>{event.preventDefault();changeZoom(zoom===1?2:1);}}
       onWheel={event=>{event.stopPropagation();changeZoom(zoom*(event.deltaY<0?1.15:1/1.15));}}
@@ -24,12 +25,13 @@ export function ImagePreview({url,name}:{url:string;name:string}) {
       onPointerUp={event=>{points.current.delete(event.pointerId);gesture.current=null;}}
       onPointerCancel={event=>{points.current.delete(event.pointerId);gesture.current=null;}}
       onLostPointerCapture={event=>{points.current.delete(event.pointerId);gesture.current=null;}}>
-      {failed?<p role="alert" className="text-sm">não foi possível exibir a imagem</p>:<img src={url} alt={name} draggable={false} onError={()=>setFailed(true)} className="max-h-full max-w-full select-none object-contain" style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>}
+      {!failed&&!loaded&&<p role="status" className="absolute text-sm opacity-60">carregando imagem…</p>}
+      {failed?<p role="alert" className="text-sm">não foi possível exibir a imagem</p>:<img src={url} alt={name} draggable={false} onLoad={()=>setLoaded(true)} onError={()=>setFailed(true)} className="h-full w-full select-none object-contain" style={{transform:`translate(${pan.x}px, ${pan.y}px) scale(${zoom})`}}/>}
     </div>
     <nav aria-label="zoom da imagem" className="flex shrink-0 items-center justify-center gap-3 text-xs">
-      <button type="button" aria-label="diminuir imagem" disabled={zoom<=1} onClick={()=>changeZoom(zoom/1.5)} className="flex min-h-11 min-w-11 items-center justify-center disabled:opacity-30"><Minus size={18}/></button>
+      <button type="button" aria-label="diminuir imagem" disabled={!loaded||zoom<=1} onClick={()=>changeZoom(zoom/1.5)} className="flex min-h-11 min-w-11 items-center justify-center disabled:opacity-30"><Minus size={18}/></button>
       <span className="min-w-12 text-center" aria-live="polite">{Math.round(zoom*100)}%</span>
-      <button type="button" aria-label="ampliar imagem" disabled={zoom>=6} onClick={()=>changeZoom(zoom*1.5)} className="flex min-h-11 min-w-11 items-center justify-center disabled:opacity-30"><Plus size={18}/></button>
+      <button type="button" aria-label="ampliar imagem" disabled={!loaded||zoom>=6} onClick={()=>changeZoom(zoom*1.5)} className="flex min-h-11 min-w-11 items-center justify-center disabled:opacity-30"><Plus size={18}/></button>
       <button type="button" aria-label="ajustar imagem à tela" onClick={()=>changeZoom(1)} className="flex min-h-11 min-w-11 items-center justify-center"><RotateCcw size={16}/></button>
     </nav>
   </div>;

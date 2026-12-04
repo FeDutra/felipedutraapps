@@ -141,7 +141,7 @@ function AttachmentItem({attachment,groupCount,selected,onToggle,onOpen,onResolv
   return <article className="relative min-w-0 border-b border-white/10 pb-2" data-attachment-id={attachment.id}>
     {groupCount>1&&<button type="button" aria-label={selected?`remover ${attachment.name} da seleção`:`selecionar ${attachment.name}`} aria-pressed={selected} onClick={onToggle} className="absolute right-0 top-0 z-10 p-1 text-white/50 hover:text-white">{selected?<CheckSquare size={14}/>:<Square size={14}/>}</button>}
     <button type="button" onClick={open} disabled={!url||failed} className={`flex w-full min-w-0 gap-2 bg-transparent py-1 text-left disabled:opacity-40 ${kind==='image'?'flex-col items-start':'items-center pr-7'}`} title={`Visualizar ${attachment.name}`}>
-      {kind==='image'&&url?<img src={url} alt={attachment.name} loading="lazy" className="max-h-64 max-w-full object-contain"/>:kind==='pdf'?<FileText size={20} className="shrink-0 text-[#b8283e]"/>:<Paperclip size={18} className="shrink-0 text-white/40"/>}
+      {kind==='image'&&url?<img src={url} alt={attachment.name} width={320} height={240} loading="lazy" className="h-auto max-h-64 max-w-full object-contain"/>:kind==='pdf'?<FileText size={20} className="shrink-0 text-[#b8283e]"/>:<Paperclip size={18} className="shrink-0 text-white/40"/>}
       <span className="min-w-0"><span className="block truncate text-[10px] text-[#fbf9f5]/70">{attachment.name}</span><span className="block text-[9px] uppercase tracking-widest text-[#fbf9f5]/35">{failed?'indisponível':url?`${kind}${formatSize(attachment.sizeBytes)?` · ${formatSize(attachment.sizeBytes)}`:''}`:'carregando'}</span></span>
     </button>
   </article>;

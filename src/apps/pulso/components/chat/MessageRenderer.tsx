@@ -147,7 +147,7 @@ const TextBlockRenderer = ({ content, attachments, onImage }: { content: string;
       img: ({src,alt}) => {
         if(typeof src!=='string'||known.has(attachmentUrlIdentity(src)))return null;
         const attachment={id:attachmentUrlIdentity(src),name:alt||imageAttachmentFromUrl(src)?.name||'imagem',url:src,type:'image'};
-        return <button type="button" onClick={event=>{event.preventDefault();event.stopPropagation();onImage(attachment);}} title={`Visualizar ${attachment.name}`} className="inline-flex max-w-full cursor-zoom-in"><img src={src} alt={alt||'imagem'} loading="lazy" className="max-h-64 max-w-full object-contain"/></button>;
+        return <button type="button" onClick={event=>{event.preventDefault();event.stopPropagation();onImage(attachment);}} title={`Visualizar ${attachment.name}`} className="inline-flex max-w-full cursor-zoom-in"><img src={src} alt={alt||'imagem'} width={320} height={240} loading="lazy" className="h-auto max-h-64 max-w-full object-contain"/></button>;
       },
       a: ({href,children,node}) => {
         // Linked images are media, not navigation; no ancestor anchor may reach
