@@ -9,6 +9,7 @@ import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport'
 
 import LastroWorkspace from '../components/finance/LastroWorkspace';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
+import {exactDeliveryTargetError,type AutoClipExactTarget,type CorvoExactTarget,type ExactDeliveryTarget} from '../lib/exactDelivery';
 import {PresenceCanvas} from '../components/PresenceCanvas';
 import {type EixoTarget} from '../components/ContextProjectLinks';
 import {ReminderBanner,type ReminderNotice} from '../components/ReminderBanner';
@@ -1707,6 +1708,8 @@ function LivePageContent() {
   const [livePieceReference,setLivePieceReference]=React.useState<MiniappBinding|null>(null);
   const [pendingBench,setPendingBench]=useNavigationState<DockBenchId|null>(null);
   const [prumoRequestedMeeting,setPrumoRequestedMeeting]=React.useState<string|undefined>();
+  const [prumoRequestedCorvo,setPrumoRequestedCorvo]=React.useState<(CorvoExactTarget&{nonce:string})|undefined>();
+  const [ritmoRequestedAutoClip,setRitmoRequestedAutoClip]=React.useState<(AutoClipExactTarget&{nonce:string})|undefined>();
   const [workspaceNode,setWorkspaceNode]=useNavigationState<PulsoContextNode|null>(null);
   const liveLayerRef=React.useRef<HTMLDivElement>(null);
   const liveToggleRef=React.useRef<HTMLButtonElement>(null);
@@ -2152,7 +2155,7 @@ function LivePageContent() {
   const setIsFormaOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='forma'):next;return open?'forma':current==='forma'?null:current;}),[]);
   const setIsRitmoOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='ritmo'):next;return open?'ritmo':current==='ritmo'?null:current;}),[]);
   const registerRitmoLeave=React.useCallback((guard:null|(()=>Promise<boolean>))=>{ritmoLeaveGuard.current=guard;},[]);
-  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=activeContextNode){if(activeMiniapp===target&&workspaceNode){setStudioHomeRequested(false);setLiveExpanded(false);return;}if(!await preserveWorkspace())return;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));}
+  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=activeContextNode){if(activeMiniapp===target&&workspaceNode?.contextId===contextNode.contextId){setStudioHomeRequested(false);setLiveExpanded(false);return;}if(!await preserveWorkspace())return;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));}
 
   const [ritmoContextId,setRitmoContextId] = React.useState('');
 
@@ -5841,7 +5844,7 @@ function LivePageContent() {
               updatedAt: new Date(),
             }, { merge: true });
 
-            console.log('[MEETING] Transcrição recebida. Encaminhando para análise contextual da Lótus.', data);
+            console.log('[MEETING] Transcrição recebida. Encaminhando para análise contextual da Lótus.', {sessionId:sId,chars:String(data.transcription).length});
             setToastMessage('analisando contexto e próximos passos...');
 
             const analysisRequest=await handleSendMessage(`REUNIÃO ENCERRADA — PROCESSAMENTO CONTEXTUAL
@@ -7004,6 +7007,7 @@ ${data.transcription}`, {
   },[liveExpanded]);
   async function chooseBench(id:DockBenchId,sourceNode=activeContextNode):Promise<boolean>{
     setEixoRequestedTarget(undefined);
+    setRitmoRequestedAutoClip(undefined);setPrumoRequestedCorvo(undefined);
     if(['forma','verbo','eco','ritmo'].includes(id)){await chooseMiniapp(id as PulsoMiniapp,true,sourceNode);return true;}
     if(!await preserveWorkspace())return false;
     const same=(id==='eixo'&&isEixoOpen)||(id==='trama'&&isTramaOpen)||id===pendingBench;
@@ -7038,8 +7042,19 @@ ${data.transcription}`, {
     }
     navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
   }
+  async function navigateExactDelivery(target:ExactDeliveryTarget){
+    const error=exactDeliveryTargetError(target);if(error)throw Error(error);
+    const sourceNode=allContextNodes.find(node=>node.contextId===target.contextId);
+    if(!sourceNode)throw Error('conversa da entrega não localizada · nenhum destino genérico foi aberto');
+    if(!await chooseBench(target.bench,sourceNode))throw Error('a bancada não pôde ser aberta · trabalho preservado');
+    if(target.kind==='autoclip')setRitmoRequestedAutoClip({...target,nonce:crypto.randomUUID()});
+    else {setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo({...target,nonce:crypto.randomUUID()});}
+    setIsMesaCollapsed(true);navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
+  }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
   React.useEffect(()=>{const open=(e:Event)=>{void presenceDestinationHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:presence-destination',open);return()=>window.removeEventListener('pulso:presence-destination',open)},[]);
+  const exactDeliveryHandler=React.useRef(navigateExactDelivery);exactDeliveryHandler.current=navigateExactDelivery;
+  React.useEffect(()=>{const open=(event:Event)=>{void exactDeliveryHandler.current((event as CustomEvent<ExactDeliveryTarget>).detail).catch(reason=>setToastMessage(reason instanceof Error?reason.message:String(reason)));};window.addEventListener('pulso:open-exact-delivery',open);return()=>window.removeEventListener('pulso:open-exact-delivery',open);},[]);
   React.useEffect(()=>{const open=(event:Event)=>{const detail=(event as CustomEvent<{contextId:string;meetingId:string}>).detail;const node=allContextNodes.find(item=>item.contextId===detail?.contextId);if(!node||!detail?.meetingId)return;setPrumoRequestedMeeting(detail.meetingId);void chooseBench('prumo',node);};window.addEventListener('pulso:open-prumo-meeting',open);return()=>window.removeEventListener('pulso:open-prumo-meeting',open);},[allContextNodes]);
   const eixoTargetHandler=React.useRef(openEixoTarget);eixoTargetHandler.current=openEixoTarget;
   React.useEffect(()=>{const open=(e:Event)=>{void eixoTargetHandler.current((e as CustomEvent<EixoTarget>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:open-eixo-target',open);return()=>window.removeEventListener('pulso:open-eixo-target',open)},[]);
@@ -8244,7 +8259,7 @@ ${data.transcription}`, {
           <div aria-hidden={!isStudioHome||liveExpanded||!agentDockRequested} inert={!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} ready={activeContextNode.contextId!==LOADING_PLACEHOLDER_NODE.contextId} onChoose={id=>void chooseBench(id)}/></div>
           {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
           {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
-          {pendingBench==='prumo'&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace key={benchContextNode.contextId+':'+(prumoRequestedMeeting||'setup')} contextId={benchContextNode.contextId} ambiente={ambienteView} requestedMeetingId={prumoRequestedMeeting} onClose={()=>{setPrumoRequestedMeeting(undefined);setPendingBench(null);}} onPrepareRequest={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
+          {pendingBench==='prumo'&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace key={benchContextNode.contextId+':'+(prumoRequestedMeeting||'setup')} contextId={benchContextNode.contextId} ambiente={ambienteView} requestedMeetingId={prumoRequestedMeeting} requestedCorvo={prumoRequestedCorvo} onClose={()=>{setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo(undefined);setPendingBench(null);}} onPrepareRequest={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
           {pendingIdentity&&<section aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">
             <h1 className="text-xl tracking-widest"><AgentGlyph glyph={pendingIdentity.glyph}/> {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
             {pendingConversation?<button className="text-xs" onClick={()=>{selectChatForWriting(pendingConversation);toggleLive(true);}}>abrir conversa com {pendingIdentity.name}</button>:<p className="text-xs text-white/40">sem conversa deste ofício vinculada à área atual</p>}
@@ -8276,7 +8291,7 @@ ${data.transcription}`, {
           </div>}
 
           {isRitmoOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ritmoExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
-            <RitmoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} mesaVisible={isMesaOpen && !isMesaCollapsed}
+            <RitmoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} requestedAutoClip={ritmoRequestedAutoClip} mesaVisible={isMesaOpen && !isMesaCollapsed}
               onQueueExport={async(prompt,target)=>{
                 if(authService.getCurrentUser()?.uid!==target.ownerId||benchContextNode.contextId!==target.contextId||!bindingMatches('ritmo',miniappBinding,target.contextId)||miniappBinding?.projectId!==target.projectId)throw Error('o contexto da conversa mudou · reabra a montagem para exportar');
                 if(process.env.NEXT_PUBLIC_PULSO_PREVIEW==='1')throw Error('esta prévia não executa pedidos reais');
@@ -8286,7 +8301,7 @@ ${data.transcription}`, {
                 setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',text:'RITMO · exportar montagem salva em MP4',timestamp:new Date(),contextId:target.contextId}]);
                 return request.id;
               }}
-              onClose={()=>setIsRitmoOpen(false)} expanded={ritmoExpanded} onRegisterLeave={registerRitmoLeave} onExpand={()=>{setRitmoExpanded(v=>!v);setIsMesaCollapsed(true);}}
+              onClose={()=>{setRitmoRequestedAutoClip(undefined);setIsRitmoOpen(false);}} expanded={ritmoExpanded} onRegisterLeave={registerRitmoLeave} onExpand={()=>{setRitmoExpanded(v=>!v);setIsMesaCollapsed(true);}}
               onPrepareRequest={prepareBenchConversation}
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
           </div>}

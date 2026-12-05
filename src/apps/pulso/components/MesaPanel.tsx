@@ -3,7 +3,9 @@ import {navigationIsCommitting} from '../lib/navigationMotion';
 import { parseRitmoPreview } from '../lib/ritmo';
 import { RitmoPreview } from './RitmoPreview';
 import {AutoClipMesa} from './AutoClipPanel';
+import {CorvoMesa} from './CorvoResult';
 import {MeetingMesa} from './MeetingResultCard';
+import {parseExactDeliveryArtifact} from '../lib/exactDelivery';
 import { parseMiniappDocument, miniappSource, type RevisionRequest } from '../lib/miniappReview';
 import { MiniappReview, type MiniappReviewProps } from './MiniappReview';
 import React, { useState, useEffect } from 'react';
@@ -91,7 +93,7 @@ export function MesaPanel({
   if (!isOpen || !artifact) return null;
 
   const ritmoPreview = parseRitmoPreview(artifact.content);
-  const autoClipMatch=artifact.content.trim().match(/^<pulso-autoclip context-id="([A-Za-z0-9_.:-]{1,160})" project-id="([A-Za-z0-9_.:-]{1,160})" object-id="([A-Za-z0-9_.:-]{1,160})" revision="([0-9]+)" \/>$/);
+  const exactDelivery=parseExactDeliveryArtifact(artifact.content);
   const meetingMatch=artifact.content.trim().match(/^<pulso-meeting context-id="([A-Za-z0-9_.:-]{1,160})" meeting-id="([A-Za-z0-9_.:-]{1,160})" \/>$/);
   let review = miniappReview;
   let previewError = remoteError;
@@ -224,7 +226,7 @@ export function MesaPanel({
 
         {/* Content */}
         <div className={editorContent ? "flex-1 min-h-0 overflow-hidden" : "flex-1 overflow-y-auto no-scrollbar p-8"}>
-          {editorContent ?? (!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : meetingMatch ? <MeetingMesa key={artifact.id} contextId={meetingMatch[1]} meetingId={meetingMatch[2]}/> : autoClipMatch ? <AutoClipMesa key={artifact.id} contextId={autoClipMatch[1]} projectId={autoClipMatch[2]} objectId={autoClipMatch[3]}/> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
+          {editorContent ?? (!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : meetingMatch ? <MeetingMesa key={artifact.id} contextId={meetingMatch[1]} meetingId={meetingMatch[2]}/> : exactDelivery?.kind==='autoclip' ? <AutoClipMesa key={artifact.id} contextId={exactDelivery.contextId} projectId={exactDelivery.projectId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : exactDelivery?.kind==='corvo' ? <CorvoMesa key={artifact.id} contextId={exactDelivery.contextId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
             <textarea
               value={editedContent}
               onChange={(e) => setEditedContent(e.target.value)}

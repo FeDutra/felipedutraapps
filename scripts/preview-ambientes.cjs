@@ -25,6 +25,7 @@ const handleLastro = require('./lastro-api.cjs').handle;
 const handleAutoClip = require('./autoclip-api.cjs').createAutoClipApi();
 const handleCorvo = require('./corvo-api.cjs').createCorvoApi();
 const handleMeetily = require('./meetily-api.cjs').createMeetilyApi();
+const {BUSINESS_PREVIEW_CSP}=require('./preview-security.cjs');
 const realBusiness = process.env.PULSO_BUSINESS_WEB === '1';
 const port = Number(process.env.PORT || 3108);
 const internalPort = Number(process.env.PULSO_PREVIEW_INTERNAL_PORT || 33108);
@@ -97,7 +98,7 @@ const proxy = http.createServer(async (request, response) => {
   const upstream = http.request({ hostname: '127.0.0.1', port: internalPort, path: requestUrl.pathname + requestUrl.search, method: request.method, headers: {...request.headers, host:`127.0.0.1:${internalPort}`, 'x-forwarded-host':request.headers.host} }, result => {
     response.writeHead(result.statusCode, {
       ...result.headers,
-      'content-security-policy': realBusiness ? "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com wss://72-62-105-195.nip.io/live-voice/live https://72-62-105-195.nip.io/tts/v1/audio/speech https://srv1499601.tailb70e29.ts.net:8443; frame-src 'self' https://*.firebaseapp.com https://srv1499601.tailb70e29.ts.net:8443;" : `connect-src 'self';`,
+      'content-security-policy': realBusiness ? BUSINESS_PREVIEW_CSP : `connect-src 'self';`,
       'cache-control': 'no-store',
       'x-pulso-preview': 'isolated-local-data',
     });

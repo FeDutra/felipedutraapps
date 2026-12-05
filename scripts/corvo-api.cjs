@@ -8,20 +8,21 @@ let active=false;
 function setupFile(){return path.join(ROOT,'setup.json');}
 function readSetup(){return fs.existsSync(setupFile())?JSON.parse(fs.readFileSync(setupFile(),'utf8')):{enabled:false,mode:'simulation',provider:'fake',realCertification:'not_configured'};}
 function manifestFile(objectId){return path.join(ROOT,'objects',common.safeId(objectId,'objectId')+'.json');}
-function publicRecord(value){return value?{...value,files:Object.fromEntries(Object.entries(value.files||{}).map(([kind,item])=>[kind,{...item,path:undefined,url:'/api/miniapps/corvo/files/'+encodeURIComponent(value.objectId)+'/'+kind+'?access='+encodeURIComponent(value.access)}]))}:null;}
+function publicRecord(value){return value?{...value,files:Object.fromEntries(Object.entries(value.files||{}).map(([kind,item])=>[kind,{...item,path:undefined,url:'/api/miniapps/corvo/files/'+encodeURIComponent(value.contextId)+'/'+encodeURIComponent(value.objectId)+'/'+encodeURIComponent(value.revision)+'/'+kind+'?access='+encodeURIComponent(value.access)}]))}:null;}
 function createCorvoApi(){
  return async function handle(req,res,pathname){
   if(!pathname.startsWith('/api/miniapps/corvo'))return false;
   try{
-   const fileMatch=pathname.match(/^\/api\/miniapps\/corvo\/files\/(sim-[a-f0-9]{32})\/(xml|pdf)$/);
+   const fileMatch=pathname.match(/^\/api\/miniapps\/corvo\/files\/([^/]+)\/(sim-[a-f0-9]{32})\/([0-9]+)\/(xml|pdf)$/);
    if(fileMatch){
     if(req.method!=='GET'&&req.method!=='HEAD')throw Object.assign(Error('method_not_allowed'),{status:405});
-    const record=fs.existsSync(manifestFile(fileMatch[1]))?JSON.parse(fs.readFileSync(manifestFile(fileMatch[1]),'utf8')):null;
+    const contextId=common.safeId(decodeURIComponent(fileMatch[1]),'contextId'),objectId=common.safeId(fileMatch[2],'objectId'),revision=Number(fileMatch[3]);
+    const record=fs.existsSync(manifestFile(objectId))?JSON.parse(fs.readFileSync(manifestFile(objectId),'utf8')):null;
     const access=new URL(req.url,'http://candidate.local').searchParams.get('access');
-    if(!record||!access||access!==record.access)throw Object.assign(Error('file_grant_invalid'),{status:403});
-    const item=record.files[fileMatch[2]],target=path.resolve(PILOT,'state',item.relativePath);
+    if(!record||record.contextId!==contextId||record.revision!==revision||!access||access!==record.access)throw Object.assign(Error('file_grant_invalid'),{status:403});
+    const item=record.files[fileMatch[4]],target=path.resolve(PILOT,'state',item.relativePath);
     if(!target.startsWith(path.resolve(PILOT,'state')+path.sep)||!fs.existsSync(target))throw Object.assign(Error('file_not_found'),{status:404});
-    res.writeHead(200,{'content-type':fileMatch[2]==='pdf'?'application/pdf':'application/xml','content-length':fs.statSync(target).size,'cache-control':'private, no-store','content-disposition':fileMatch[2]==='pdf'?'inline':'attachment; filename="'+record.objectId+'.xml"'});
+    res.writeHead(200,{'content-type':fileMatch[4]==='pdf'?'application/pdf':'application/xml','content-length':fs.statSync(target).size,'cache-control':'private, no-store','content-disposition':fileMatch[4]==='pdf'?'inline':'attachment; filename="'+record.objectId+'.xml"'});
     if(req.method==='HEAD'){res.end();return true;}fs.createReadStream(target).pipe(res);return true;
    }
    await common.verifyOwner(req,'corvo-api');
@@ -54,8 +55,10 @@ function createCorvoApi(){
    }
    if(pathname==='/api/miniapps/corvo/object'){
     if(req.method!=='GET')throw Object.assign(Error('method_not_allowed'),{status:405});
-    const objectId=common.safeId(new URL(req.url,'http://candidate.local').searchParams.get('objectId'),'objectId');
-    if(!fs.existsSync(manifestFile(objectId)))throw Object.assign(Error('object_not_found'),{status:404});common.send(res,200,publicRecord(JSON.parse(fs.readFileSync(manifestFile(objectId),'utf8'))));return true;
+    const url=new URL(req.url,'http://candidate.local'),contextId=common.safeId(url.searchParams.get('contextId'),'contextId'),objectId=common.safeId(url.searchParams.get('objectId'),'objectId'),revision=Number(url.searchParams.get('revision'));
+    if(!Number.isSafeInteger(revision)||revision<1)throw Object.assign(Error('invalid_revision'),{status:400});
+    const record=fs.existsSync(manifestFile(objectId))?JSON.parse(fs.readFileSync(manifestFile(objectId),'utf8')):null;
+    if(!record)throw Object.assign(Error('object_not_found'),{status:404});if(record.contextId!==contextId)throw Object.assign(Error('object_scope_mismatch'),{status:403});if(record.revision!==revision)throw Object.assign(Error('revision_conflict'),{status:409});common.send(res,200,publicRecord(record));return true;
    }
    throw Object.assign(Error('route_not_found'),{status:404});
   }catch(error){const failure=common.publicError(error);common.send(res,failure.status,{error:failure.error});return true;}

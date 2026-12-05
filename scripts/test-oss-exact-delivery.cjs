@@ -1,0 +1,70 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const ts=require('typescript');
+
+const root=path.resolve(__dirname,'..');
+function loadTypeScript(file){
+ const module={exports:{}};
+ const source=fs.readFileSync(file,'utf8');
+ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ new Function('require','module','exports',compiled)(require,module,module.exports);
+ return module.exports;
+}
+const delivery=loadTypeScript(path.join(root,'src/apps/pulso/lib/exactDelivery.ts'));
+const autoclip={kind:'autoclip',bench:'ritmo',contextId:'pulso_business',projectId:'ace00001-0000-4000-8000-000000000001',objectId:'autoclip-object-01',revision:2};
+const corvo={kind:'corvo',bench:'prumo',contextId:'pulso_business',objectId:'sim-0123456789abcdef0123456789abcdef',revision:1};
+
+test('AutoClip e Corvo preservam identidade e revisão ao passar pela MESA',()=>{
+ for(const target of [autoclip,corvo]){
+  assert.equal(delivery.exactDeliveryTargetError(target),null);
+  assert.deepEqual(delivery.parseExactDeliveryArtifact(delivery.exactDeliveryArtifact(target)),target);
+ }
+ assert.equal(delivery.parseExactDeliveryArtifact('<pulso-corvo context-id="pulso_business" object-id="sim-0123456789abcdef0123456789abcdef" revision="0" />'),null);
+});
+
+test('o evento comum entrega os dois objetos sem navegar para central genérica',()=>{
+ const events=[];
+ const previousWindow=global.window,previousCustomEvent=global.CustomEvent;
+ global.CustomEvent=previousCustomEvent||class CustomEvent{constructor(type,init){this.type=type;this.detail=init.detail;}};
+ global.window={dispatchEvent:event=>{events.push(event);return true;}};
+ try{delivery.openExactDelivery(autoclip);delivery.openExactDelivery(corvo);}
+ finally{global.window=previousWindow;global.CustomEvent=previousCustomEvent;}
+ assert.deepEqual(events.map(event=>[event.type,event.detail]),[['pulso:open-exact-delivery',autoclip],['pulso:open-exact-delivery',corvo]]);
+});
+
+test('as duas MESAS e bancadas expõem ida e volta no mesmo contrato',()=>{
+ const files={
+  auto:fs.readFileSync(path.join(root,'src/apps/pulso/components/AutoClipPanel.tsx'),'utf8'),
+  corvo:fs.readFileSync(path.join(root,'src/apps/pulso/components/CorvoResult.tsx'),'utf8'),
+  prumo:fs.readFileSync(path.join(root,'src/apps/pulso/components/PrumoWorkspace.tsx'),'utf8'),
+  ritmo:fs.readFileSync(path.join(root,'src/apps/pulso/components/RitmoWorkspace.tsx'),'utf8'),
+  mesa:fs.readFileSync(path.join(root,'src/apps/pulso/components/MesaPanel.tsx'),'utf8'),
+  live:fs.readFileSync(path.join(root,'src/apps/pulso/pages/LivePage.tsx'),'utf8'),
+ };
+ assert.match(files.auto,/VER NA MESA/);assert.match(files.auto,/ABRIR NO RITMO/);
+ assert.match(files.corvo,/ABRIR NA PRUMO/);assert.match(files.prumo,/VER NA MESA/);
+ assert.match(files.ritmo,/requestedAutoClip/);assert.match(files.prumo,/requestedCorvo/);
+ assert.match(files.mesa,/parseExactDeliveryArtifact/);
+ assert.match(files.live,/pulso:open-exact-delivery/);
+ assert.match(files.live,/nenhum destino genérico foi aberto/);
+});
+
+test('a leitura Corvo exige dona, contexto, objeto e revisão',()=>{
+ const api=fs.readFileSync(path.join(root,'scripts/corvo-api.cjs'),'utf8');
+ assert.ok(api.indexOf("await common.verifyOwner(req,'corvo-api')")<api.indexOf("pathname==='/api/miniapps/corvo/object'"));
+ assert.match(api,/searchParams\.get\('contextId'\)/);
+ assert.match(api,/searchParams\.get\('objectId'\)/);
+ assert.match(api,/searchParams\.get\('revision'\)/);
+ assert.match(api,/object_scope_mismatch/);
+ assert.match(api,/revision_conflict/);
+});
+
+test('logs de reunião guardam somente identidade e contagem',()=>{
+ for(const name of ['LivePage.tsx','LivePageTest.tsx']){
+  const source=fs.readFileSync(path.join(root,'src/apps/pulso/pages',name),'utf8');
+  assert.doesNotMatch(source,/Transcrição[^\n]*,\s*data\s*\)/);
+ }
+});
