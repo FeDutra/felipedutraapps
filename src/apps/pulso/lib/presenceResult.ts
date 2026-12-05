@@ -34,7 +34,7 @@ export function presenceResult(text:string,explicitDocument=false){
  // A link-only legacy pulso-doc is an envelope, not a document worth an extra click.
  const remainder=body.replace(/\[[^\]]+\]\(https?:\/\/[^\s]+\)/g,'').replace(/https?:\/\/[^\s<>]+/g,'').replace(/[\s*#_`.,:;!—-]/g,'');
  const isDocument=visual||((!!document||explicitDocument)&&!(links.length&&remainder.length===0));
- return {kind:isDocument?'document':destinations.length?'navigation':links.length?'link':'message',links,destinations,summary:body.replace(/<[^>]+>/g,'').replace(/!\[[^\]]*\]\([^)]+\)/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[#*`_]/g,'').replace(/\s+/g,' ').trim().slice(0,140)} as const;
+ return {kind:isDocument?'document':destinations.length||/<pulso-chatbotx\s+context-id=/.test(body)?'navigation':links.length?'link':'message',links,destinations,summary:body.replace(/<[^>]+>/g,'').replace(/!\[[^\]]*\]\([^)]+\)/g,'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/[#*`_]/g,'').replace(/\s+/g,' ').trim().slice(0,140)} as const;
 }
 
 /** Delivery controls must not silently degrade into ordinary dock navigation. */

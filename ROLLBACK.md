@@ -1012,3 +1012,7 @@ MESA e sessão04/12: backup pré-patch em artifacts/pulso-mesa-session-20261204/
 ## Integração OSS AutoClip, Corvo e Meetily · 05/12/2026
 
 Escopo restrito à candidata privada. Snapshot completo anterior: `/root/.openclaw/workspace/artifacts/pulso-oss-integration-20261205/implementation/baseline-source-complete.tar.gz`; patch anterior: `baseline-working-tree.patch`. Para reverter a execução, parar somente `pulso-candidate-3115.service` e recriá-lo com `WorkingDirectory=/root/projects/worktrees/pulso-lastro-prumo-20261201`, preservando as mesmas portas, origem, autenticação e configuração LASTRO. Não apagar `.preview-private`: contém brutos recuperáveis e objetos de teste. Reversão de código deve retirar somente o commit desta integração; não restaurar arquivos inteiros sobre deltas anteriores. Nenhum main, Hosting, app instalado, credencial, nota fiscal real ou envio externo pertence a este corte.
+
+## ChatbotX Community · 05/12/2026
+
+Corte isolado sobre a candidata 9e36dd4c; sem alterações de schema ou dados dos motores existentes. Para reverter superfície/adaptador, retornar runner e frontend ao SHA anterior à integração ChatbotX, preservando o diretório privado `/root/.openclaw/private/pulso-chatbotx` e volumes do motor. Não apagar rascunhos, journal ou credenciais. Nenhum envio/ativação social foi incluído. Não reverter os commits de AutoClip/Corvo/Meetily incorporados no merge. Infraestrutura do motor tem recibo/rollback próprio sob coordenação Lótus.

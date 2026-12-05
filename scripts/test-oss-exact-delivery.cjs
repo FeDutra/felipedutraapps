@@ -68,3 +68,10 @@ test('logs de reunião guardam somente identidade e contagem',()=>{
   assert.doesNotMatch(source,/Transcrição[^\n]*,\s*data\s*\)/);
  }
 });
+
+test('ChatbotX compartilha entrega exata sem perder contexto ou revisão hash',()=>{
+ const target={kind:'chatbotx',bench:'vinculo',contextId:'pulso_business',objectId:'123456789',revision:'a'.repeat(64)};
+ assert.deepEqual(delivery.parseExactDeliveryArtifact(delivery.exactDeliveryArtifact(target)),target);
+ assert.equal(delivery.exactDeliveryTargetError({...target,revision:'1'}),'referência ChatbotX inválida');
+ assert.equal(delivery.exactDeliveryTargetError({...target,bench:'prumo'}),'referência ChatbotX inválida');
+});

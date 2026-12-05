@@ -1,11 +1,13 @@
 export type AutoClipExactTarget={kind:'autoclip';bench:'ritmo';contextId:string;projectId:string;objectId:string;revision:number};
 export type CorvoExactTarget={kind:'corvo';bench:'prumo';contextId:string;objectId:string;revision:number};
-export type ExactDeliveryTarget=AutoClipExactTarget|CorvoExactTarget;
+export type ChatbotxExactTarget={kind:'chatbotx';bench:'vinculo';contextId:string;objectId:string;revision:string};
+export type ExactDeliveryTarget=AutoClipExactTarget|CorvoExactTarget|ChatbotxExactTarget;
 
 const ID=/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/;
 
 export function exactDeliveryTargetError(target:ExactDeliveryTarget):string|null{
  if(!ID.test(target.contextId)||!ID.test(target.objectId))return 'referência de entrega inválida';
+ if(target.kind==='chatbotx')return target.bench==='vinculo'&&/^[a-zA-Z0-9_-]{1,120}$/.test(target.contextId)&&/^\d{1,24}$/.test(target.objectId)&&/^[a-f0-9]{64}$/.test(target.revision)?null:'referência ChatbotX inválida';
  if(!Number.isSafeInteger(target.revision)||target.revision<1)return 'revisão da entrega inválida';
  if(target.kind==='autoclip'&&(target.bench!=='ritmo'||!ID.test(target.projectId)))return 'referência AutoClip inválida';
  if(target.kind==='corvo'&&target.bench!=='prumo')return 'referência Corvo inválida';
@@ -14,6 +16,7 @@ export function exactDeliveryTargetError(target:ExactDeliveryTarget):string|null
 
 export function exactDeliveryArtifact(target:ExactDeliveryTarget):string{
  const error=exactDeliveryTargetError(target);if(error)throw Error(error);
+ if(target.kind==='chatbotx')return `<pulso-chatbotx context-id="${target.contextId}" flow-id="${target.objectId}" revision="${target.revision}" />`;
  return target.kind==='autoclip'
   ? `<pulso-autoclip context-id="${target.contextId}" project-id="${target.projectId}" object-id="${target.objectId}" revision="${target.revision}" />`
   : `<pulso-corvo context-id="${target.contextId}" object-id="${target.objectId}" revision="${target.revision}" />`;
@@ -21,6 +24,8 @@ export function exactDeliveryArtifact(target:ExactDeliveryTarget):string{
 
 export function parseExactDeliveryArtifact(content:string):ExactDeliveryTarget|null{
  const raw=content.trim();
+ const chatbotx=raw.match(/^<pulso-chatbotx context-id="([a-zA-Z0-9_-]{1,120})" flow-id="(\d{1,24})" revision="([a-f0-9]{64})" \/>$/);
+ if(chatbotx)return {kind:'chatbotx',bench:'vinculo',contextId:chatbotx[1],objectId:chatbotx[2],revision:chatbotx[3]};
  const autoclip=raw.match(/^<pulso-autoclip context-id="([A-Za-z0-9_.:-]{1,160})" project-id="([A-Za-z0-9_.:-]{1,160})" object-id="([A-Za-z0-9_.:-]{1,160})" revision="([0-9]+)" \/>$/);
  const corvo=raw.match(/^<pulso-corvo context-id="([A-Za-z0-9_.:-]{1,160})" object-id="([A-Za-z0-9_.:-]{1,160})" revision="([0-9]+)" \/>$/);
  const target:ExactDeliveryTarget|null=autoclip

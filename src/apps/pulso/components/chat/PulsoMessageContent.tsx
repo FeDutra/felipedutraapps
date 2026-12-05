@@ -3,6 +3,8 @@
 import React from 'react';
 import { toRenderableConversationText } from '../../lib/conversationText';
 import { ContextProjectLinks } from '../ContextProjectLinks';
+import {ChatbotxDelivery} from '../ChatbotxDelivery';
+import {chatbotxTargets,CHATBOTX_DELIVERY_PATTERN} from '../../lib/chatbotx';
 import { FileText } from 'lucide-react';
 import type { MesaArtifact } from '../MesaPanel';
 import { PulsoQuestionCard } from './PulsoQuestionCard';
@@ -27,12 +29,14 @@ export function PulsoMessageContent({ text, sender, contextId, onOpenMesa }: Pul
   const question = React.useMemo(() => sender === 'lotus' ? displayText.match(/<pulso-question id="(question_[a-f0-9]{32})"(?:\s*\/>|>([\s\S]*?)<\/pulso-question>)/) : null, [displayText, sender]);
   const eixoTargets = React.useMemo(() => sender === 'lotus' ? eixoDestinations(displayText) : [], [displayText,sender]);
   const destinations=React.useMemo(()=>sender==='lotus'?presenceDestinations(displayText).filter(t=>t.type==='bench'):[],[displayText,sender]);
+  const chatbotx=React.useMemo(()=>sender==='lotus'?chatbotxTargets(displayText):[],[displayText,sender]);
   const visibleText = question ? displayText.replace(question[0], '').trim() : displayText;
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-3 select-text" data-message-content>
-      {visibleText && <MessageRenderer text={visibleText.replace(PRESENCE_NAV_PATTERN,'').replace(EIXO_DESTINATION_PATTERN,'').trim()} sender={sender} />}
+      {visibleText && <MessageRenderer text={visibleText.replace(PRESENCE_NAV_PATTERN,'').replace(EIXO_DESTINATION_PATTERN,'').replace(CHATBOTX_DELIVERY_PATTERN,'').trim()} sender={sender} />}
       {question && contextId ? <PulsoQuestionCard key={`${contextId}:${question[1]}`} id={question[1]} contextId={contextId}/> : question && <MessageRenderer text={question[2]||'responda no chat'} sender={sender}/>}
       {contextId && eixoTargets.length > 0 && <ContextProjectLinks contextId={contextId} projectIds={[]} targets={eixoTargets} onRequestEdit={text=>window.dispatchEvent(new CustomEvent('pulso:request-context-edit',{detail:{contextId,text}}))}/>}
+      {chatbotx.map(t=><ChatbotxDelivery key={t.contextId+':'+t.flowId} target={t} onOpenMesa={onOpenMesa}/>)}
       {destinations.map((target,index)=>deliveryDestinationError(target)?<span key={index} role="status" className="text-xs opacity-60">{target.label} · {deliveryDestinationError(target)}</span>:<button key={index} type="button" className="text-left text-xs py-2" onClick={(event)=>{event.stopPropagation();window.dispatchEvent(new CustomEvent('pulso:presence-destination',{detail:{...target,contextId}}));}}>{target.label} ↗</button>)}
       {artifact && (
         <button
