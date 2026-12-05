@@ -69,3 +69,18 @@ Provas privadas: /root/proofs/pulso-lastro-prumo-20261201. Laboratório: /root/p
 ## Trabalho restante
 
 Relatórios nativos de DRE/balanço/fluxo ERPNext, conciliação/importação idempotente de banco no novo motor, fiscal brasileiro, isolamento entre dois contratantes reais e novo consentimento Pluggy ainda precisam de implementação/validação. A projeção Pluggy/Notion vigente permanece fonte em uso até corte explícito. A bancada administrativa PRUMO não foi construída; apenas identidade/dock planejado e runtime real.
+
+## Handoff aceito para o próximo build · 03/12/2026
+
+Lótus vinculou ao próximo corte ativo desta candidata o contrato transversal `docs/contexto/PULSO-LASTRO-MOTORES-v1.md`, no workspace principal. O corte deve cobrar:
+
+1. persistência do escopo SELF ou BUSINESS após recarga;
+2. SELF/Sure e BUSINESS/ERPNext identificados com estado operacional verdadeiro;
+3. dados de laboratório separados de dados importados e fatos reconciliados;
+4. troca de escopo sem duplicação, alteração ou reclassificação de movimentos;
+5. fonte e motor declarados em cada rotina;
+6. reabertura do mesmo objeto financeiro sem cópia paralela;
+7. mesma titularidade e estado em desktop e móvel;
+8. testes e prova de uso de persistência, segregação e não duplicação.
+
+O acompanhamento volta ao PRD PULSO `4225166d310581df957dcc12993b9bd3`, à Consolidação PULSO `4225166d31058185a9c2fc0453e843d8`, ao LASTRO e à Lótus. Este aceite não autoriza migração financeira, nova conexão bancária, escrita nos motores, operação fiscal, pagamento ou movimentação de dinheiro.

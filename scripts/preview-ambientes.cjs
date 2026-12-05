@@ -22,6 +22,9 @@ const handleStudioNativeApi = require('./studio-native-api.cjs').createStudioNat
 const handlePresenceKnowledge = require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi();
 const handleWorkIntake = require('./work-intake-api.cjs').createWorkIntakeApi();
 const handleLastro = require('./lastro-api.cjs').handle;
+const handleAutoClip = require('./autoclip-api.cjs').createAutoClipApi();
+const handleCorvo = require('./corvo-api.cjs').createCorvoApi();
+const handleMeetily = require('./meetily-api.cjs').createMeetilyApi();
 const realBusiness = process.env.PULSO_BUSINESS_WEB === '1';
 const port = Number(process.env.PORT || 3108);
 const internalPort = Number(process.env.PULSO_PREVIEW_INTERNAL_PORT || 33108);
@@ -62,6 +65,9 @@ const proxy = http.createServer(async (request, response) => {
   // Canonical-data canary must retain ordinary voice; synthetic previews stay isolated.
   if (realBusiness && await handleStudioLibrary(request,response,pathname)) return;
   if (realBusiness && await handleLastro(request,response,pathname)) return;
+  if (realBusiness && await handleAutoClip(request,response,pathname)) return;
+  if (realBusiness && await handleCorvo(request,response,pathname)) return;
+  if (realBusiness && await handleMeetily(request,response,pathname)) return;
   if (realBusiness && await handleWorkIntake(request,response,pathname)) return;
   if (realBusiness && await handlePresenceKnowledge(request,response,pathname)) return;
   if (realBusiness && await handleVoiceTranscription(request,response,pathname)) return;

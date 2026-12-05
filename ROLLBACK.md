@@ -1003,3 +1003,12 @@ Baseline809c016f. Reverter somente commit de relatório nativo/centros (scripts/
 ## LASTRO vazio · correção de 02/12/2026
 
 Rollback operacional: mover apenas /root/.config/systemd/user/pulso-candidate-3115.service.d/finance-registry.conf para o diretório privado /root/proofs/pulso-lastro-empty-20261202, recarregar o gerenciador de serviços e reiniciar somente pulso-candidate-3115.service. Volta a zero motores; não apagar cadastro, credenciais ou bancos. Backup da unidade anterior e instrução completa no diretório de provas.
+
+### 03/12/2026 · entrega exata Sara
+Restaurar apenas o delta desta rodada usando proof/exact-delivery-sara-v1/rollback; snapshots preservam os deltas anteriores FORMA/LASTRO. Novos módulos: eixoDelivery.ts e scripts/test-exact-delivery.cjs. Resposta anterior preservada em original-response.txt no recibo privado; restauração é alteração do campo openclawResult.responseText do mesmo request, nunca recriação do pedido. Não reverter arquivos inteiros contra HEAD sem preservar trabalhos paralelos.
+
+MESA e sessão04/12: backup pré-patch em artifacts/pulso-mesa-session-20261204/candidate-before no workspace Lótus. Restaurar apenas os hunks source.patch se houver escrita posterior; helper ambienteSession é aditivo. Nenhum serviço ou credencial alterado.
+
+## Integração OSS AutoClip, Corvo e Meetily · 05/12/2026
+
+Escopo restrito à candidata privada. Snapshot completo anterior: `/root/.openclaw/workspace/artifacts/pulso-oss-integration-20261205/implementation/baseline-source-complete.tar.gz`; patch anterior: `baseline-working-tree.patch`. Para reverter a execução, parar somente `pulso-candidate-3115.service` e recriá-lo com `WorkingDirectory=/root/projects/worktrees/pulso-lastro-prumo-20261201`, preservando as mesmas portas, origem, autenticação e configuração LASTRO. Não apagar `.preview-private`: contém brutos recuperáveis e objetos de teste. Reversão de código deve retirar somente o commit desta integração; não restaurar arquivos inteiros sobre deltas anteriores. Nenhum main, Hosting, app instalado, credencial, nota fiscal real ou envio externo pertence a este corte.

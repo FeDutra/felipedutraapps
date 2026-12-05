@@ -51,6 +51,7 @@ export interface LotusSendPayload {
     authProfileId?: string;
   };
   executionTarget?: PulsoExecutionTargetEnvelope;
+  workspaceScope?: string;
 }
 
 export interface SessionModelSwitchPayload {
@@ -166,6 +167,7 @@ export const lotusOpenClawClient = {
       messageId: payload.messageId,
       approvalMode: payload.approvalMode,
       context: payload.context,
+      workspaceScope: payload.workspaceScope,
       contextWindow: payload.contextWindow,
       archived: false,
       priority: "medium" as any,
