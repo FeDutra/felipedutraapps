@@ -2,6 +2,10 @@ import {workbenchFetch as fetch} from '../services/workbenchTransport';
 import {navigationIsCommitting} from '../lib/navigationMotion';
 import { parseRitmoPreview } from '../lib/ritmo';
 import { RitmoPreview } from './RitmoPreview';
+import {AutoClipMesa} from './AutoClipPanel';
+import {CorvoMesa} from './CorvoResult';
+import {MeetingMesa} from './MeetingResultCard';
+import {parseExactDeliveryArtifact} from '../lib/exactDelivery';
 import { parseMiniappDocument, miniappSource, type RevisionRequest } from '../lib/miniappReview';
 import { MiniappReview, type MiniappReviewProps } from './MiniappReview';
 import React, { useState, useEffect } from 'react';
@@ -89,6 +93,8 @@ export function MesaPanel({
   if (!isOpen || !artifact) return null;
 
   const ritmoPreview = parseRitmoPreview(artifact.content);
+  const exactDelivery=parseExactDeliveryArtifact(artifact.content);
+  const meetingMatch=artifact.content.trim().match(/^<pulso-meeting context-id="([A-Za-z0-9_.:-]{1,160})" meeting-id="([A-Za-z0-9_.:-]{1,160})" \/>$/);
   let review = miniappReview;
   let previewError = remoteError;
   try {
@@ -125,10 +131,10 @@ export function MesaPanel({
     <AnimatePresence>
       <motion.div 
         initial={{ opacity: 0, x: reduceMotion ? 0 : 32, filter: reduceMotion ? "none" : "blur(6px)" }}
-        animate={{ opacity: 1, x: 0, filter: reduceMotion ? "none" : "blur(0px)" }}
+        animate={{ opacity: 1, x: 0, filter: reduceMotion ? "none" : "blur(0px)", transitionEnd: {filter: "none"} }}
         exit={{ opacity: 0, x: reduceMotion ? 0 : 32 }}
         transition={{ duration: navigationIsCommitting() || reduceMotion ? 0 : 0.72, ease: [0.16, 1, 0.3, 1] }}
-        className="h-full w-full bg-transparent backdrop-blur-xl flex flex-col relative overflow-hidden"
+        className="pulso-mesa-panel pulso-surface-glass h-full w-full flex flex-col relative overflow-hidden"
       >
         {/* Header */}
         {headerContent ?? <div className="flex items-center justify-between gap-2 px-3 sm:px-6 py-4">
@@ -220,7 +226,7 @@ export function MesaPanel({
 
         {/* Content */}
         <div className={editorContent ? "flex-1 min-h-0 overflow-hidden" : "flex-1 overflow-y-auto no-scrollbar p-8"}>
-          {editorContent ?? (!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
+          {editorContent ?? (!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : meetingMatch ? <MeetingMesa key={artifact.id} contextId={meetingMatch[1]} meetingId={meetingMatch[2]}/> : exactDelivery?.kind==='autoclip' ? <AutoClipMesa key={artifact.id} contextId={exactDelivery.contextId} projectId={exactDelivery.projectId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : exactDelivery?.kind==='corvo' ? <CorvoMesa key={artifact.id} contextId={exactDelivery.contextId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
             <textarea
               value={editedContent}
               onChange={(e) => setEditedContent(e.target.value)}

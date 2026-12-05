@@ -8,6 +8,7 @@ const revision=process.env.PULSO_BUILD_REVISION||require('node:child_process').e
 const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'.preview-private');
 const handlers=[
  require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
+ require('./autoclip-api.cjs').createAutoClipApi(),require('./corvo-api.cjs').createCorvoApi(),require('./meetily-api.cjs').createMeetilyApi(),
  require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),
  require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi(),require('./crm-api.cjs').createCrmApi(),
  require('./mail-connections-api.cjs').createMailConnectionsApi(),require('./vinculo-mail-api.cjs').createVinculoMailApi(),
@@ -31,7 +32,8 @@ const server=http.createServer(async(req,res)=>{
  if(!path.startsWith('/api/'))return send(404,{error:'not_found'});
  // Studio file grants are narrow, short-lived, and checked by that handler itself.
  const studioFile=path.startsWith('/api/miniapps/studio-library/files/');
- if(!studioFile){
+ const grantedFile=(path.startsWith('/api/miniapps/autoclip/files/')||path.startsWith('/api/miniapps/corvo/files/'))&&new URL(req.url,'http://runtime').searchParams.has('access');
+ if(!studioFile&&!grantedFile){
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)return send(401,{error:'session_required'});
   try{const user=await getAuth(app).verifyIdToken(token,true);if(user.email!==OWNER||!user.email_verified)return send(403,{error:'owner_required'});}catch{return send(401,{error:'invalid_session'});}
  }

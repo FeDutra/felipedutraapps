@@ -60,3 +60,31 @@ Provar clique real em cliente autenticado até objeto correto, com material já 
 - v1.0 · 02/12/2026: requisito transversal aprovado; dois casos concretos e critérios de aceite registrados. Substitui o aceite de link genérico da bancada como entrega suficiente, mantendo a regra de não inventar destinos.
 
 - v1.1 · 02/12/2026: Fe reforçou cobertura obrigatória de todas as bancadas presentes e futuras. Contrato na camada compartilhada, inventário pelo registro central e gate de integração por bancada. Implementação transversal permanece pendente.
+
+## v1.2 · correção Sara e guarda comum · 03/12/2026
+
+Fe reportou reincidência: tarefa entregue com acesso apenas ao projeto. Não é aceite ter criado a tarefa e provar só a API. Fonte da candidata permanece pulso-lastro-prumo-20261201, sem promoção aos aplicativos instalados.
+
+Implementação neste corte:
+- `pulso-eixo` aceita `task-id` junto de `project-id`; parser único preserva identidade em chat solo/split/acompanhamento, Presença e projeção de texto/voz.
+- Os dois botões usam a mesma resolução canônica; MESA abre diretamente o editor essencial da tarefa. Seu cabeçalho mantém task-id ao abrir EIXO. EIXO resolve contexto da tarefa na fonte, não o chat de onde foi acionado.
+- Tarefa ausente, projeto errado e projeto removido recusam abertura; nada de fallback para central. Dois objetos no mesmo projeto não são deduplicados pelo ID do projeto.
+- `pulso-nav` de entrega sem objeto não cria botão funcional para central. Guarda compartilhada cobre todos os dez ofícios e mantém dock normal. Referência específica sem consumidor disponível mostra lacuna; não ignora campos.
+- FORMA confere source-id no acervo autorizado antes de navegar. Não homologa revisão fixa nem MESA contextual universal.
+- Resposta existente `req_1796316987615_rtmxiu` corrigida in-place para tarefa `f2cf4791-49fb-8c3c-8889-1c8f63244d1b`, projeto `3d793387-0793-8b60-a082-fae4d82b8b72`; original preservado, sem criar tarefa nova, despacho ou aviso a terceiros.
+
+Cobertura honesta do contrato de entrega na conversa:
+| Consumidor | Identidade específica | MESA/bancada |
+| --- | --- | --- |
+| EIXO | projeto e tarefa na fonte OpenTodo | ambos implementados; prova deste corte registrada em proof/exact-delivery-sara-v1 |
+| FORMA | source-id no acervo do contexto | bancada existente; contrato universal MESA/revisão ainda pendente |
+| TRAMA, VERBO, RITMO, ECO, FORJA, LASTRO, VÍNCULO, VETOR | motores/aberturas internas não equivalem a destino completo na resposta | lacuna explícita; guardas impedem entrega genérica, não implementam os adaptadores |
+
+17 testes de contrato/paridade passaram; lint direcionado limpo; gates de voz/glifos passaram. TypeScript geral mantém diagnósticos fora dos módulos novos; não declarar build verde. Prova renderizada e suas limitações ficam no recibo. Rollback granular preserva os deltas FORMA/LASTRO anteriores; nenhuma instalação, publicação, credencial ou reinício.
+
+## v1.3 · AutoClip e conclusão de reunião · 05/12/2026
+
+- AutoClip preserva um objeto imutável por processamento no RITMO e abre o mesmo objeto/revisão na MESA por `pulso-autoclip`; não publica nem envia mídia.
+- A conclusão de reunião preserva o objeto canônico, acompanha transcrição/resumo e abre o mesmo `meetingId` na MESA ou na PRUMO por `pulso-meeting`.
+- Criar tarefa no EIXO é uma ação explícita e idempotente por escolha; preparar WhatsApp produz somente rascunho privado no compositor. Nenhuma das duas opções dispara envio automático.
+- Captura, ASR e importação são distinguidos: o botão usa PULSO MediaRecorder e rota PULSO; Meetily apenas valida/importa exportação já transcrita, sem retranscrever.

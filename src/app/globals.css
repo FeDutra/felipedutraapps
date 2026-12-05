@@ -1705,3 +1705,14 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
   .pulso-chat-markdown li > p + p,
   .pulso-chat-markdown li > :is(ul, ol) { margin-top: .15em; }
 }
+
+/* MESA lens: stationary ancestors must not retain a blur(0) Backdrop Root.
+   Both browser paths survive CSS optimization; the feather reaches zero at edges. */
+.pulso-mesa-panel::before {
+  background:rgb(var(--pulso-surface-rgb) / .16);
+  -webkit-backdrop-filter:blur(24px);
+}
+@supports(backdrop-filter:blur(1px)) {
+  .pulso-mesa-panel::before {backdrop-filter:blur(24px);}
+}
+.pulso-mesa-panel {--pulso-glass-feather:linear-gradient(to right,transparent,#000 16px,#000 calc(100% - 16px),transparent),linear-gradient(to bottom,transparent,#000 20px,#000 calc(100% - 20px),transparent);}

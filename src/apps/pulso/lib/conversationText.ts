@@ -1,4 +1,4 @@
-import { parsePulsoDocument, PRESENCE_NAV_PATTERN } from './presenceResult';
+import { parsePulsoDocument, PRESENCE_NAV_PATTERN, EIXO_DESTINATION_PATTERN } from './presenceResult';
 
 /** View-only projection. Never modify canonical requests or interpret prose as actions. */
 export function toRenderableConversationText(value: unknown): string {
@@ -19,8 +19,8 @@ export function humanMessageText(value: string): string {
   const text = toRenderableConversationText(value);
   const { displayText, artifact } = parsePulsoDocument(text);
   return [displayText, artifact?.content].filter(Boolean).join('\n\n')
-    .replace(PRESENCE_NAV_PATTERN, (_, bench, title) => title || bench.toUpperCase())
-    .replace(/<pulso-eixo project-id="[a-f0-9-]{36}"\s*\/>/g, '')
+    .replace(PRESENCE_NAV_PATTERN, (_, bench, _sourceId, title) => title || bench.toUpperCase())
+    .replace(EIXO_DESTINATION_PATTERN, '')
     .replace(/<pulso-question\b[^>]*>([\s\S]*?)<\/pulso-question>/g, '$1')
     .replace(/<pulso-question\b[^>]*\/>/g, '').trim();
 }

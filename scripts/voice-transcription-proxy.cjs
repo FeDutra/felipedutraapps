@@ -26,7 +26,8 @@ exports.handle = async function(request, response, pathname) {
     key = fs.readFileSync(config.transcription.api_key_file,'utf8').trim();
   } catch { fail(503, 'Transcritor indisponível.'); return true; }
   const boundary = 'pulso-' + require('node:crypto').randomUUID();
-  const fields = {model:'whisper-large-v3-turbo',language:'pt',response_format:'json',temperature:'0'};
+  const responseFormat=request.headers['x-pulso-response-format']==='verbose_json'?'verbose_json':'json';
+  const fields = {model:'whisper-large-v3-turbo',language:'pt',response_format:responseFormat,temperature:'0'};
   const parts = Object.entries(fields).map(([name,value]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
   const ext = {'audio/wav':'wav','audio/mp4':'m4a','audio/mpeg':'mp3','audio/ogg':'ogg'}[mime] || 'webm';
   parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.${ext}"\r\nContent-Type: ${mime}\r\n\r\n`), ...chunks, Buffer.from(`\r\n--${boundary}--\r\n`));
@@ -41,8 +42,9 @@ exports.handle = async function(request, response, pathname) {
       if (result.statusCode !== 200) return fail(result.statusCode === 429 ? 429 : 502, 'Transcrição indisponível. O áudio permanece recuperável.');
       try {
         const data = JSON.parse(Buffer.concat(output).toString());
+        const segments=responseFormat==='verbose_json'&&Array.isArray(data.segments)?data.segments.slice(0,10000).map(segment=>({start:Number(segment.start),end:Number(segment.end),text:String(segment.text||'').slice(0,4000)})).filter(segment=>Number.isFinite(segment.start)&&Number.isFinite(segment.end)&&segment.end>=segment.start&&segment.text.trim()):undefined;
         response.writeHead(200, {'content-type':'application/json', 'cache-control':'no-store'});
-        response.end(JSON.stringify({text:String(data.text || ''),engine:'whisper-large-v3-turbo'}));
+        response.end(JSON.stringify({text:String(data.text || ''),...(segments?{segments}:{}),engine:'whisper-large-v3-turbo'}));
       } catch { fail(502, 'Resposta de transcrição inválida.'); }
     });
   });

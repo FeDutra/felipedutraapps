@@ -1,4 +1,6 @@
 'use client';
+import {listStudioSources} from '../services/studioLibrary';
+import {resolveEixoDelivery} from '../lib/eixoDelivery';
 import { normalizeConversationAttachments as normalizeMessageAttachments } from '../lib/conversationAttachments';
 import { toRenderableConversationText, humanMessageText } from '../lib/conversationText';
 import {AgentGlyph} from '../components/AgentGlyph';
@@ -6,10 +8,12 @@ import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
 import LastroWorkspace from '../components/finance/LastroWorkspace';
-import {presenceResult, type PresenceDestination} from '../lib/presenceResult';
+import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
+import {exactDeliveryTargetError,type AutoClipExactTarget,type CorvoExactTarget,type ExactDeliveryTarget} from '../lib/exactDelivery';
 import {PresenceCanvas} from '../components/PresenceCanvas';
 import {type EixoTarget} from '../components/ContextProjectLinks';
 import {ReminderBanner,type ReminderNotice} from '../components/ReminderBanner';
+import { restoreAmbienteSession } from '../lib/ambienteSession';
 import {areaInAmbiente} from '../lib/areaAmbientes';
 import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,runtimeBoilerplate} from '../lib/chatRequestPresentation';
 import { isPresenceMessageOrigin, presencePresentation, workspaceOrbSize, type PresenceSurface } from '../lib/presencePresentation';
@@ -50,6 +54,8 @@ import { MesaPanel } from '../components/MesaPanel';
 import type { MesaArtifact } from '../components/MesaPanel';
 import { TramaWorkspace } from '../components/TramaWorkspace';
 import { OperationsWorkspace } from '../components/OperationsWorkspace';
+import {PrumoWorkspace} from '../components/PrumoWorkspace';
+import {MeetingResultCard} from '../components/MeetingResultCard';
 import { EixoWorkspace } from '../components/EixoWorkspace';
 import { BrowserMesaPanel } from '../components/BrowserMesaPanel';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -1695,14 +1701,20 @@ function LivePageContent() {
   const [ambientePickerOpen, setAmbientePickerOpen] = useNavigationState(false);
   const [previewToolsOpen, setPreviewToolsOpen] = useNavigationState(false);
   const [studioHomeRequested,setStudioHomeRequested]=useNavigationState(true);
-  const [agentDockRequested,setAgentDockRequested]=useNavigationState(false);
+  // A entrada oferece navegação direta. A Presença continua disponível por
+  // gesto explícito na Orbe, nunca como efeito colateral da hidratação.
+  const [agentDockRequested,setAgentDockRequested]=useNavigationState(true);
   const [liveExpanded,setLiveExpanded]=useNavigationState(false);
   const [livePieceReference,setLivePieceReference]=React.useState<MiniappBinding|null>(null);
   const [pendingBench,setPendingBench]=useNavigationState<DockBenchId|null>(null);
+  const [prumoRequestedMeeting,setPrumoRequestedMeeting]=React.useState<string|undefined>();
+  const [prumoRequestedCorvo,setPrumoRequestedCorvo]=React.useState<(CorvoExactTarget&{nonce:string})|undefined>();
+  const [ritmoRequestedAutoClip,setRitmoRequestedAutoClip]=React.useState<(AutoClipExactTarget&{nonce:string})|undefined>();
   const [workspaceNode,setWorkspaceNode]=useNavigationState<PulsoContextNode|null>(null);
   const liveLayerRef=React.useRef<HTMLDivElement>(null);
   const liveToggleRef=React.useRef<HTMLButtonElement>(null);
   const liveFocusRef=React.useRef<HTMLElement|null>(null);
+  const liveFocusPendingRef=React.useRef(false);
   const liveSwipe=React.useRef({x:0,y:0});
   const [ambienteView, setAmbienteView] = useNavigationState<AmbienteView>('business');
   React.useEffect(() => {
@@ -1797,6 +1809,7 @@ function LivePageContent() {
   const [modelCatalog, setModelCatalog] = React.useState<PulsoModelCatalogEntry[]>(MODEL_CATALOG_FALLBACK);
   const [providerCatalog, setProviderCatalog] = React.useState<PulsoProviderCatalogEntry[]>(PROVIDER_CATALOG_FALLBACK);
   const [sessionsLoaded, setSessionsLoaded] = React.useState(false);
+  const [sessionsHydrated, setSessionsHydrated] = React.useState(false);
   const [isAtelieActive, setIsAtelieActive] = React.useState(false);
   const [isEstudioActive, setIsEstudioActive] = React.useState(false);
   const [contextualMesaIds,setContextualMesaIds]=React.useState<string[]>([]);
@@ -1933,6 +1946,7 @@ function LivePageContent() {
         }
         if (!cancelled) {
           setSessions(stored.filter(session => !session.archived).map(sessionToContextNode));
+          setSessionsHydrated(true);
           setSessionsLoaded(true);
         }
       })().catch(err => { console.error('[PULSO_SESSIONS] Local hydration failed:', err); if (!cancelled) setSessionsLoaded(true); });
@@ -2007,6 +2021,9 @@ function LivePageContent() {
               return 0;
             });
             setSessions(loaded.length > 0 ? loaded : [LOADING_PLACEHOLDER_NODE]);
+            const restoreView = safeStorageGet('pulso-ambiente-view') || 'business';
+            const remembered = safeStorageGet('pulso_ambiente_session:' + restoreView) || safeStorageGet('pulso_active_session_id');
+            if (!snapshot.metadata.fromCache || (remembered && loaded.some(s => s.contextId === remembered))) setSessionsHydrated(true);
             setSessionsLoaded(true);
           },
           (err) => {
@@ -2138,11 +2155,12 @@ function LivePageContent() {
   const setIsFormaOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='forma'):next;return open?'forma':current==='forma'?null:current;}),[]);
   const setIsRitmoOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='ritmo'):next;return open?'ritmo':current==='ritmo'?null:current;}),[]);
   const registerRitmoLeave=React.useCallback((guard:null|(()=>Promise<boolean>))=>{ritmoLeaveGuard.current=guard;},[]);
-  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=activeContextNode){if(activeMiniapp===target&&workspaceNode){setStudioHomeRequested(false);setLiveExpanded(false);return;}if(!await preserveWorkspace())return;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));}
+  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=activeContextNode){if(activeMiniapp===target&&workspaceNode?.contextId===contextNode.contextId){setStudioHomeRequested(false);setLiveExpanded(false);return;}if(!await preserveWorkspace())return;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));}
 
   const [ritmoContextId,setRitmoContextId] = React.useState('');
 
   const [formaHandoff,setFormaHandoff] = React.useState<CreationHandoff|null>(null);
+  const [formaRequestedSource,setFormaRequestedSource] = React.useState<{id:string;nonce:string}|undefined>();
   const readFormaRequest = React.useCallback(async (id:string) => String((await requestsService.getRequest(id,{server:true}))?.status || ''),[]);
   const [activeContextNode, setActiveContextNode] = useNavigationState<PulsoContextNode>(LOADING_PLACEHOLDER_NODE);
   const activeContextNodeRef = React.useRef(activeContextNode);
@@ -2379,52 +2397,35 @@ function LivePageContent() {
     return map;
   }, [allContextNodes, unreadContexts]);
 
-  // ── Session Restore (runs once when sessions finish loading) ──────────────
-  // IMPORTANT: This ref tracks whether we already restored once, so the persist
-  // effect below does NOT overwrite the saved key before the restore can run.
+  // Defaults are a loading fallback, never authority to overwrite a remembered chat.
   const sessionRestoredRef = React.useRef(false);
-
+  const restoreTargetRef = React.useRef<string | null>(null);
   React.useEffect(() => {
-    if (!sessionsLoaded || sessions.length === 0) return;
-    if (sessionRestoredRef.current) return; // only run once
+    if (!sessionsLoaded || !sessionsHydrated || sessionRestoredRef.current) return;
+    const view = (safeStorageGet('pulso-ambiente-view') || 'business') as AmbienteView;
+    const savedId = new URLSearchParams(window.location.search).get('miniapp') === 'mena-livva-v02'
+      ? 'pulso_business' : safeStorageGet('pulso_ambiente_session:' + view) || safeStorageGet('pulso_active_session_id');
+    const found = restoreAmbienteSession(sessions, view, savedId, safeArray(state?.allAreas));
+    if (!found) return;
     sessionRestoredRef.current = true;
+    restoreTargetRef.current = found.contextId;
+    setActiveContextNode(found);
+    setFocusedPaneContextId(found.contextId);
+  }, [sessionsLoaded, sessionsHydrated, sessions, state?.allAreas]);
 
-    const savedId = new URLSearchParams(window.location.search).get('miniapp') === 'mena-livva-v02' ? 'pulso_business' : safeStorageGet('pulso_active_session_id');
-    if (savedId) {
-      const restoredView=safeStorageGet('pulso-ambiente-view')||'business';
-      const found = sessions.find(s => s.contextId === (safeStorageGet('pulso_ambiente_session:'+restoredView)||savedId) && (s.contextId==='pulso_'+restoredView || (isAmbiente(restoredView)&&normalizeAmbientes(s.ambienteIds).includes(restoredView)) || areaInAmbiente(safeArray(state?.allAreas).find(a=>a.id===s.areaId)||{id:s.areaId},restoredView as AmbienteView)));
-      if (found) {
-        setActiveContextNode(found);
-        return;
-      }
-    }
-    // Fallback: most recently active session
-    const restoredView=(safeStorageGet('pulso-ambiente-view')||'business') as AmbienteView;
-    const available=sessions.filter(s=>s.contextId==='pulso_'+restoredView || (isAmbiente(restoredView)&&normalizeAmbientes(s.ambienteIds).includes(restoredView)) || areaInAmbiente(safeArray(state?.allAreas).find(a=>a.id===s.areaId)||{id:s.areaId},restoredView));
-    const sortedByLatest = [...available].sort((a, b) => {
-      const dateA = safeConvertToDate(a.lastActivatedAt) || safeConvertToDate(a.lastMessageAt) || safeConvertToDate(a.updatedAt);
-      const dateB = safeConvertToDate(b.lastActivatedAt) || safeConvertToDate(b.lastMessageAt) || safeConvertToDate(b.updatedAt);
-      const timeA = dateA ? dateA.getTime() : 0;
-      const timeB = dateB ? dateB.getTime() : 0;
-      return timeB - timeA;
-    });
-    setActiveContextNode(sortedByLatest[0] || LOADING_PLACEHOLDER_NODE);
-  }, [sessionsLoaded, sessions]);
-
-  // Persist active session to localStorage whenever it changes.
-  // Skip the placeholder node so we never overwrite a valid saved key with the loading state.
   React.useEffect(() => {
     activeContextNodeRef.current = activeContextNode;
+    if (!sessionRestoredRef.current || activeContextNode.contextId === 'loading') return;
+    if (restoreTargetRef.current && activeContextNode.contextId !== restoreTargetRef.current) return;
+    restoreTargetRef.current = null;
     markContextAsRead(activeContextNode.contextId);
-    if (
-      typeof window !== 'undefined' &&
-      activeContextNode.contextId &&
-      activeContextNode.contextId !== 'loading' &&
-      activeContextNode.contextId !== LOADING_PLACEHOLDER_NODE.contextId
-    ) {
-      safeStorageSet('pulso_active_session_id', activeContextNode.contextId);
+    // Bench context changes must not replace the last conversation used in LIVE.
+    if (liveExpanded) {
+      const focused = splitContextNodes.find(node => node.contextId === focusedPaneContextId) || activeContextNode;
+      safeStorageSet('pulso_active_session_id', focused.contextId);
+      safeStorageSet('pulso_ambiente_session:' + ambienteView, focused.contextId);
     }
-  }, [activeContextNode, markContextAsRead]);
+  }, [activeContextNode, ambienteView, liveExpanded, focusedPaneContextId, splitContextNodes, markContextAsRead]);
   // Load and listen to read status from localStorage/Firestore
   React.useEffect(() => {
     // 1. Load from localStorage
@@ -2887,9 +2888,10 @@ function LivePageContent() {
   // Meeting Recorder Hook
   const activeMeetingIdRef = React.useRef<string | null>(null);
   const activeMeetingContextRef = React.useRef<PulsoContextNode | null>(null);
-  const { startRecording: startMeetingRec, stopRecording: stopMeetingRec } = useMeetingRecorder(
-    activeMeetingContextRef.current?.contextId || activeContextNode?.contextId || 'general'
-  );
+  const {snapshot:meetingCapture,startRecording:startMeetingRec,stopRecording:stopMeetingRec,recoverRecording:recoverMeetingRec,clearCompleted:clearMeetingCapture}=useMeetingRecorder();
+  const [meetingCompletion,setMeetingCompletion]=React.useState<{meetingId:string;contextId:string}|null>(null);
+  React.useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem('pulso:meeting:last-completion')||'null');if(saved?.meetingId&&saved?.contextId)setMeetingCompletion(saved);}catch{}},[]);
+  React.useEffect(()=>{if(meetingCapture.status==='recording'&&voiceModeRef.current!=='recording_meeting'){setVoiceMode('recording_meeting');voiceModeRef.current='recording_meeting';}},[meetingCapture.status]);
 
   const [voiceState, setVoiceState] = React.useState<UnifiedVoiceState>('idle');
   const [presenceWorkActive, setPresenceWorkActive] = React.useState(false);
@@ -2962,14 +2964,19 @@ function LivePageContent() {
   const lastActivatedContextIdRef = React.useRef<string | null>(null);
   const recordSessionActivation = React.useCallback((contextId: string) => {
     if (!contextId || contextId === 'loading') return;
-    if (lastActivatedContextIdRef.current === contextId) return;
-    lastActivatedContextIdRef.current = contextId;
+    sessionRestoredRef.current = true;
+    restoreTargetRef.current = null;
+    const activationKey = ambienteView + ':' + contextId;
+    if (lastActivatedContextIdRef.current === activationKey) return;
+    lastActivatedContextIdRef.current = activationKey;
+    safeStorageSet('pulso_active_session_id', contextId);
+    safeStorageSet('pulso_ambiente_session:' + ambienteView, contextId);
     const activatedAt = new Date();
     setSessions(current => current.map(session => (
       session.contextId === contextId ? { ...session, lastActivatedAt: activatedAt } : session
     )));
     void sessionsService.activateSession(contextId);
-  }, []);
+  }, [ambienteView]);
 
   const selectChatForWriting = React.useCallback((contextNode: PulsoContextNode) => {
     recordSessionActivation(contextNode.contextId);
@@ -4334,6 +4341,7 @@ function LivePageContent() {
     const lotusPayload: any = {
       requestId: reqId,
       userId: userRef,
+      workspaceScope: benchComposer && composerApp ? `${ambienteView}:${composerApp}` : undefined,
       source: "pulso_live" as const,
       mode: (mode === 'presence' || mode === 'voice' ? 'voice' : 'text') as "voice" | "text",
       originMode: mode,
@@ -4444,7 +4452,7 @@ function LivePageContent() {
       console.log('[PULSO_DEBUG_LAST_SUBMIT]', JSON.stringify((window as any).lastPulsoSubmit, null, 2));
       throw err;
     }
-  }, [state, activeContextNode, executionTarget, sessions, ambienteView, activeAreaId]);
+  }, [state, activeContextNode, executionTarget, sessions, ambienteView, activeAreaId, benchComposer, composerApp]);
 
   const validateAttachmentSource = async (file: File) => {
     if (!file.size) throw new Error(`O arquivo ${file.name} veio vazio. Envie esse anexo novamente.`);
@@ -5761,14 +5769,27 @@ function LivePageContent() {
   }, [startSpeechRecognition]);
 
   const toggleMeetingRecording = React.useCallback(async () => {
-    if (voiceModeRef.current === 'recording_meeting') {
+    let processingMeetingId=activeMeetingIdRef.current||meetingCapture.sessionId;
+    if (voiceModeRef.current === 'recording_meeting'||meetingCapture.status==='pending_delivery'||meetingCapture.status==='recoverable'||meetingCapture.status==='failed') {
       setVoiceMode('off');
       voiceModeRef.current = 'off';
       setToastMessage('salvando áudio da reunião...');
 
       try {
-        const { sessionId: sId, chunks } = await stopMeetingRec();
-        const meetingContext = activeMeetingContextRef.current || sendTargetContextNode;
+        const result=meetingCapture.status==='pending_delivery'||meetingCapture.status==='recoverable'||meetingCapture.status==='failed'?await recoverMeetingRec():await stopMeetingRec();
+        const {sessionId:sId,chunks}=result;processingMeetingId=sId;activeMeetingIdRef.current=sId;
+        const knownMeetingContext=allContextNodes.find(node=>node.contextId===result.context.contextId);
+        const meetingContext:PulsoContextNode={
+          ...(knownMeetingContext||{} as PulsoContextNode),
+          contextId:result.context.contextId,
+          areaId:result.context.areaId||knownMeetingContext?.areaId||'',
+          subareaId:result.context.subareaId||knownMeetingContext?.subareaId||'',
+          chatId:result.context.chatId||knownMeetingContext?.chatId||result.context.contextId,
+          openclawSessionKey:result.context.openclawSessionKey||knownMeetingContext?.openclawSessionKey||'',
+          label:result.context.sessionLabel||knownMeetingContext?.label||result.context.contextId,
+          agentId:result.context.agentId||knownMeetingContext?.agentId,
+          assistantName:result.context.assistantName||knownMeetingContext?.assistantName,
+        };
         const meetingRef = db ? doc(db, firestorePaths.meeting(sId)) : null;
         const recordingLinks = chunks.map(chunk => chunk.url);
         if (meetingRef) await setDoc(meetingRef, {
@@ -5823,10 +5844,10 @@ function LivePageContent() {
               updatedAt: new Date(),
             }, { merge: true });
 
-            console.log('[MEETING] Transcrição recebida. Encaminhando para análise contextual da Lótus.', data);
+            console.log('[MEETING] Transcrição recebida. Encaminhando para análise contextual da Lótus.', {sessionId:sId,chars:String(data.transcription).length});
             setToastMessage('analisando contexto e próximos passos...');
 
-            await handleSendMessage(`REUNIÃO ENCERRADA — PROCESSAMENTO CONTEXTUAL
+            const analysisRequest=await handleSendMessage(`REUNIÃO ENCERRADA — PROCESSAMENTO CONTEXTUAL
 
 Esta reunião foi gravada pelo botão dedicado de reunião da PULSO.
 
@@ -5855,15 +5876,19 @@ ${data.transcription}`, {
               targetContextNode: meetingContext,
             });
 
-            setToastMessage('reunião entregue à Lótus');
+            if(!analysisRequest?.requestId)throw Error('A análise não foi admitida; áudio e transcrição permanecem preservados.');
+            if(meetingRef)await setDoc(meetingRef,{status:'analysis_queued',analysisRequestId:analysisRequest.requestId,updatedAt:new Date()},{merge:true});
+            const completion={meetingId:sId,contextId:meetingContext.contextId||'general'};setMeetingCompletion(completion);try{localStorage.setItem('pulso:meeting:last-completion',JSON.stringify(completion));}catch{}
+            await clearMeetingCapture();
+            setToastMessage('reunião entregue à Lótus · resumo em andamento');
             setTimeout(() => setToastMessage(null), 3500);
           } else {
             throw new Error('A transcrição retornou vazia.');
           }
       } catch (error: any) {
         console.error('[MEETING] Erro no processamento:', error);
-        if (db && activeMeetingIdRef.current) {
-          await setDoc(doc(db, firestorePaths.meeting(activeMeetingIdRef.current)), {
+        if (db && processingMeetingId) {
+          await setDoc(doc(db, firestorePaths.meeting(processingMeetingId)), {
             status: 'failed',
             errorMessage: error?.message || String(error),
             updatedAt: new Date(),
@@ -5880,7 +5905,7 @@ ${data.transcription}`, {
       try {
         const meetingContext = { ...sendTargetContextNode };
         activeMeetingContextRef.current = meetingContext;
-        const { sessionId } = await startMeetingRec();
+        const { sessionId } = await startMeetingRec({contextId:meetingContext.contextId||'general',areaId:meetingContext.areaId||null,subareaId:meetingContext.subareaId||null,chatId:meetingContext.chatId||null,openclawSessionKey:meetingContext.openclawSessionKey||null,sessionLabel:meetingContext.label||null,agentId:meetingContext.agentId||null,assistantName:meetingContext.assistantName||null});
         activeMeetingIdRef.current = sessionId;
         setVoiceMode('recording_meeting');
         voiceModeRef.current = 'recording_meeting';
@@ -5909,7 +5934,7 @@ ${data.transcription}`, {
         setTimeout(() => setToastMessage(null), 5000);
       }
     }
-  }, [startMeetingRec, stopMeetingRec, sendTargetContextNode, handleSendMessage, db]);
+  }, [startMeetingRec,stopMeetingRec,recoverMeetingRec,clearMeetingCapture,meetingCapture.sessionId,meetingCapture.status,sendTargetContextNode,allContextNodes,handleSendMessage,db]);
 
   const toggleRecordingOnce = React.useCallback(async () => {
     hasRetriedSpeechRecognitionRef.current = false;
@@ -6084,20 +6109,6 @@ ${data.transcription}`, {
 
   React.useEffect(()=>{if(!immersivePresence&&!chatAudioEnabled&&voiceSessionControllerRef.current)exitPresenceMode();},[immersivePresence,chatAudioEnabled,exitPresenceMode]);
   async function toggleChatAudio(){const enabled=!chatAudioEnabled;chatAudioEnabledRef.current=enabled;setChatAudioEnabled(enabled);safeStorageSet('pulso:chat-audio',enabled?'on':'off');if(!enabled){if(!immersiveVoiceRef.current)exitPresenceMode();}else if(!immersiveVoiceRef.current){await togglePresenceMode(undefined,'chat');}}
-
-  // One attempt per entry, only after the destination identity has hydrated.
-  // Failure stays visible; never loop permissions/reconnections or use native TTS.
-  const automaticPresenceEntry = React.useRef<string | null>(null);
-  const startPresenceRef = React.useRef(togglePresenceMode);
-  startPresenceRef.current = togglePresenceMode;
-  React.useEffect(() => {
-    if (!presenceLanding) { automaticPresenceEntry.current = null; return; }
-    if (loading || !sessionsLoaded || activeContextNode.contextId === LOADING_PLACEHOLDER_NODE.contextId
-      || !authService.getCurrentUser() || voiceSessionControllerRef.current || presenceMode) return;
-    if (automaticPresenceEntry.current === activeContextNode.contextId) return;
-    automaticPresenceEntry.current = activeContextNode.contextId;
-    void startPresenceRef.current().catch(() => setVoiceError('não consegui iniciar a voz · toque na orbe para tentar novamente'));
-  }, [presenceLanding, loading, sessionsLoaded, activeContextNode.contextId, presenceMode]);
 
   React.useEffect(() => {
     if (compactPresence && isStudioHome) exitPresenceMode();
@@ -6939,7 +6950,7 @@ ${data.transcription}`, {
   const cornerEdge=211*cornerHome.scale+16;
   const cornerOrb=cornerOrbPosition?{x:Math.max(cornerEdge,Math.min(windowWidth-cornerEdge,cornerOrbPosition.x)),y:Math.max(cornerEdge,Math.min(windowHeight-cornerEdge,cornerOrbPosition.y))}:cornerHome;
   const changeAmbiente = async (view: AmbienteView) => {
-    if(view===ambienteView){navigatePulso(()=>{if(presenceSurface==='chat')exitPresenceMode();setAmbientePickerOpen(false);setAgentDockRequested(false);setStudioHomeRequested(true);setLiveExpanded(false);});return true;}
+    if(view===ambienteView){navigatePulso(()=>{if(presenceSurface==='chat')exitPresenceMode();setAmbientePickerOpen(false);setAgentDockRequested(true);setStudioHomeRequested(true);setLiveExpanded(false);});return true;}
     if(ambienteChanging.current)return false;
     ambienteChanging.current=true;
     try {
@@ -6949,10 +6960,10 @@ ${data.transcription}`, {
         return false;
       }
       persistDraft(sendTargetContextNode.contextId,inputMessage);
-      safeStorageSet('pulso_ambiente_session:'+ambienteView,activeContextNode.contextId);
+      // The explicit LIVE selection is already saved; do not replace split focus with its main pane.
       safeStorageSet('pulso_ambiente_split:'+ambienteView,JSON.stringify(secondaryContextIds));
       const candidates=allContextNodes.filter(n=>n.contextId==='pulso_'+view||(isAmbiente(view)&&normalizeAmbientes(n.ambienteIds).includes(view))||areaInAmbiente(safeArray(state?.allAreas).find(a=>a.id===n.areaId)||{id:n.areaId},view));
-      const destination=candidates.find(n=>n.contextId===safeStorageGet('pulso_ambiente_session:'+view))||candidates.find(n=>n.contextId==='pulso_'+view)||candidates[0];
+      const destination=restoreAmbienteSession(allContextNodes,view,safeStorageGet('pulso_ambiente_session:'+view),safeArray(state?.allAreas));
       navigatePulso(() => {
       setActiveContextNode(destination||LOADING_PLACEHOLDER_NODE);
       let restoredSplit:string[]=[];try{restoredSplit=JSON.parse(safeStorageGet('pulso_ambiente_split:'+view)||'[]').filter((id:string)=>candidates.some(n=>n.contextId===id)&&id!==destination?.contextId);}catch{/* optional */}
@@ -6962,9 +6973,9 @@ ${data.transcription}`, {
       setActiveMiniapp(null);setMiniappBinding(null);setVerboRequestedProject(undefined);
       setIsTramaOpen(false);setIsEixoOpen(false);setIsArcaOpen(false);
       setIsMesaOpen(false);setIsMesaCollapsed(true);setActiveMesaArtifact(null);setIsBrowserOpen(false);setIsBrowserCollapsed(false);
-      setFormaHandoff(null);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
+      setFormaHandoff(null);setFormaRequestedSource(undefined);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
       setIsEngineeringActive(false);setIsAtelieActive(false);setIsEstudioActive(false);
-      setStudioHomeRequested(true);setAgentDockRequested(false);
+      setStudioHomeRequested(true);setAgentDockRequested(true);
       if(presenceMode)exitPresenceMode();
       setAmbienteView(view);setAmbientePickerOpen(false);
       });
@@ -6983,43 +6994,68 @@ ${data.transcription}`, {
     if(guard&&!await guard()){setToastMessage('não consegui preservar a edição · a bancada permanece aberta');return false;}return true;
   }
   function toggleLive(open:boolean){
+    if(open&&!liveExpanded){const restored=restoreAmbienteSession(allContextNodes,ambienteView,safeStorageGet('pulso_ambiente_session:'+ambienteView),safeArray(state?.allAreas));if(restored){if(!splitContextNodes.some(node=>node.contextId===restored.contextId))setActiveContextNode(restored);setFocusedPaneContextId(restored.contextId);}}
     if(!open){liveFocusRef.current=document.activeElement as HTMLElement;setIsMobileMenuOpen(false);setIsContextSheetOpen(false);setHoveredAreaId(null);setIsSidebarOpen(false);}
+    if(open!==liveExpanded)liveFocusPendingRef.current=true;
     setLiveExpanded(open);
-    if(open!==liveExpanded) window.addEventListener('pulso:navigation-committed',()=>{if(liveLayerRef.current?.dataset.expanded==='true'){const target=liveFocusRef.current; if(target?.isConnected&&liveLayerRef.current?.contains(target))target.focus({preventScroll:true});else liveLayerRef.current?.focus({preventScroll:true});}else liveToggleRef.current?.focus({preventScroll:true});},{once:true});
   }
+  React.useLayoutEffect(()=>{
+    if(!liveFocusPendingRef.current)return;
+    liveFocusPendingRef.current=false;
+    if(liveExpanded){const target=liveFocusRef.current;if(target?.isConnected&&liveLayerRef.current?.contains(target))target.focus({preventScroll:true});else liveLayerRef.current?.focus({preventScroll:true});}
+    else liveToggleRef.current?.focus({preventScroll:true});
+  },[liveExpanded]);
   async function chooseBench(id:DockBenchId,sourceNode=activeContextNode):Promise<boolean>{
     setEixoRequestedTarget(undefined);
+    setRitmoRequestedAutoClip(undefined);setPrumoRequestedCorvo(undefined);
     if(['forma','verbo','eco','ritmo'].includes(id)){await chooseMiniapp(id as PulsoMiniapp,true,sourceNode);return true;}
     if(!await preserveWorkspace())return false;
     const same=(id==='eixo'&&isEixoOpen)||(id==='trama'&&isTramaOpen)||id===pendingBench;
     if(!same)setWorkspaceNode({...sourceNode});
     setActiveMiniapp(null);setMiniappBinding(null);setIsEixoOpen(id==='eixo');setIsTramaOpen(id==='trama');
-    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
+    if(id!=='prumo')setPrumoRequestedMeeting(undefined);
+    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
   async function openEixoTarget(target:EixoTarget){
-    const node=allContextNodes.find(n=>n.contextId===target.contextId);
-    if(!node)throw Error('conversa de origem não localizada · trabalho preservado');
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
     const u=await authService.ensurePulsoAuthReady();
     const response=await fetch('/api/pulso/eixo',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await u.getIdToken()},body:JSON.stringify({action:'read'})});
     if(!response.ok)throw Error('não foi possível abrir o destino');
-    const data=await response.json();const task=data.tasks.find((t:{id:string})=>t.id===target.taskId);
-    const project=data.projects.find((p:{id:string})=>p.id===(task?.project_id||target.projectId));
-    if(!project||target.taskId&&!task)throw Error('destino não localizado · trabalho preservado');
-    const destination=project.pulso.ambiente as AmbienteView;
+    const data=await response.json();
+    const {project,contextId:canonicalContext,ambiente}=resolveEixoDelivery(data,target);
+    const node=allContextNodes.find(n=>n.contextId===(canonicalContext||target.contextId));
+    if(!node)throw Error('conversa da entrega não localizada · trabalho preservado');
+    const destination=ambiente as AmbienteView;
     if(destination!==ambienteView&&!await changeAmbiente(destination))throw Error('troca de ambiente interrompida');
     setWorkspaceNode({...node});setActiveMiniapp(null);setPendingBench(null);setIsTramaOpen(false);setIsEixoOpen(true);setStudioHomeRequested(false);setLiveExpanded(false);
     setEixoRequestedTarget({...target,projectId:project.id,nonce:crypto.randomUUID()});
   }
   async function navigatePresenceDestination(target:PresenceDestination & {contextId?:string}){
+    const deliveryError=deliveryDestinationError(target);if(deliveryError)throw Error(deliveryError);
     const sourceNode=target.contextId?allContextNodes.find(n=>n.contextId===target.contextId):presenceTargetNode;
     if(!sourceNode)throw Error('conversa de origem não localizada · trabalho preservado');
-    if(target.type==='project'){await openEixoTarget({contextId:sourceNode.contextId,projectId:target.projectId});}
-    else if(!await chooseBench(target.bench,sourceNode))return;
-    navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(false);});
+    if(target.type==='project'){await openEixoTarget({contextId:sourceNode.contextId,projectId:target.projectId,taskId:target.taskId});}
+    else {
+      if(target.sourceId){const sources=await listStudioSources(sourceNode.contextId);if(!sources.some(s=>s.id===target.sourceId&&s.app===target.bench))throw Error('entrega não localizada neste contexto · nenhum destino genérico foi aberto');}
+      if(target.bench==='forma')setFormaRequestedSource(target.sourceId?{id:target.sourceId,nonce:crypto.randomUUID()}:undefined);
+      if(!await chooseBench(target.bench,sourceNode))return;
+    }
+    navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
+  }
+  async function navigateExactDelivery(target:ExactDeliveryTarget){
+    const error=exactDeliveryTargetError(target);if(error)throw Error(error);
+    const sourceNode=allContextNodes.find(node=>node.contextId===target.contextId);
+    if(!sourceNode)throw Error('conversa da entrega não localizada · nenhum destino genérico foi aberto');
+    if(!await chooseBench(target.bench,sourceNode))throw Error('a bancada não pôde ser aberta · trabalho preservado');
+    if(target.kind==='autoclip')setRitmoRequestedAutoClip({...target,nonce:crypto.randomUUID()});
+    else {setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo({...target,nonce:crypto.randomUUID()});}
+    setIsMesaCollapsed(true);navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
   }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
   React.useEffect(()=>{const open=(e:Event)=>{void presenceDestinationHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:presence-destination',open);return()=>window.removeEventListener('pulso:presence-destination',open)},[]);
+  const exactDeliveryHandler=React.useRef(navigateExactDelivery);exactDeliveryHandler.current=navigateExactDelivery;
+  React.useEffect(()=>{const open=(event:Event)=>{void exactDeliveryHandler.current((event as CustomEvent<ExactDeliveryTarget>).detail).catch(reason=>setToastMessage(reason instanceof Error?reason.message:String(reason)));};window.addEventListener('pulso:open-exact-delivery',open);return()=>window.removeEventListener('pulso:open-exact-delivery',open);},[]);
+  React.useEffect(()=>{const open=(event:Event)=>{const detail=(event as CustomEvent<{contextId:string;meetingId:string}>).detail;const node=allContextNodes.find(item=>item.contextId===detail?.contextId);if(!node||!detail?.meetingId)return;setPrumoRequestedMeeting(detail.meetingId);void chooseBench('prumo',node);};window.addEventListener('pulso:open-prumo-meeting',open);return()=>window.removeEventListener('pulso:open-prumo-meeting',open);},[allContextNodes]);
   const eixoTargetHandler=React.useRef(openEixoTarget);eixoTargetHandler.current=openEixoTarget;
   React.useEffect(()=>{const open=(e:Event)=>{void eixoTargetHandler.current((e as CustomEvent<EixoTarget>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:open-eixo-target',open);return()=>window.removeEventListener('pulso:open-eixo-target',open)},[]);
   function prepareBenchConversation(text:string){
@@ -7027,7 +7063,7 @@ ${data.transcription}`, {
     const target=benchContextNode,previous=draftsByContextRef.current[target.contextId]??safeStorageGet(draftStorageKey(target.contextId))??'';
     const next=[previous.trim(),text].filter(Boolean).join('\n\n');persistDraft(target.contextId,next);selectChatForWriting(target);setInputMessage(next);currentTextRef.current=next;textareaRef.current?.focus();
   }
-  const pendingIdentity=pendingBench&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
+  const pendingIdentity=pendingBench&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&pendingBench!=='prumo'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
   const pendingConversation=pendingIdentity?allContextNodes.find(n=>n.areaId===benchContextNode.areaId&&n.openclawSessionKey?.startsWith('agent:'+pendingIdentity.agentId+':')):undefined;
 
   const mobileLiveOrb=windowWidth<768&&!immersivePresence&&liveExpanded&&!compactPresence&&!isWorkspaceMode;
@@ -7124,7 +7160,7 @@ ${data.transcription}`, {
         if (isMesaOpen) { setIsMesaOpen(false); return; }
         navigatePulso(() => { exitPresenceMode(); setAgentDockRequested(true); });
       }}
-      data-mobile-composer-collapsed={mobileBenchCollapsed} data-presence-entry={presenceLanding} data-contextual-mesas={contextualMesaIds.length} data-presence-presentation={presenceMode ? presenceSurface : presenceLanding?'ambient':'off'} data-pulso-navigation-root="" data-navigation-revision="v1.4" data-context-links-revision="v1" data-live-expanded={liveExpanded} className={`theme-her fixed inset-0 pb-[env(safe-area-inset-bottom)] w-full flex flex-col justify-between py-6 px-4 md:px-8 overflow-hidden font-sans text-[#fbf9f5] transition-all duration-500 ${
+      data-mobile-composer-collapsed={mobileBenchCollapsed} data-presence-entry={presenceLanding} data-contextual-mesas={contextualMesaIds.length} data-presence-presentation={presenceMode ? presenceSurface : presenceLanding?'ambient':'off'} data-pulso-navigation-root="" data-navigation-revision="v1.5-local-panels" data-context-links-revision="v1" data-live-expanded={liveExpanded} className={`theme-her fixed inset-0 pb-[env(safe-area-inset-bottom)] w-full flex flex-col justify-between py-6 px-4 md:px-8 overflow-hidden font-sans text-[#fbf9f5] transition-all duration-500 ${
         immersivePresence ? 'cursor-pointer' : ''
       }`}
     >
@@ -7712,7 +7748,7 @@ ${data.transcription}`, {
         }}
       >
         {benchComposer&&<button type="button" className="pulso-mobile-conversation-toggle" aria-expanded={!mobileBenchCollapsed} onClick={()=>setMobileComposerOpen(v=>!v)}>{mobileBenchCollapsed?'conversa':'recolher conversa'}<span aria-hidden="true">{mobileBenchCollapsed?'⌃':'⌄'}</span></button>}
-        <PresenceActivity contextId={sendTargetContextNode.contextId} sessionKey={sendTargetContextNode.openclawSessionKey} visible={benchComposer&&!immersivePresence} onArtifact={receivePresenceArtifact} onOpen={openPresenceArtifact}/>
+        <PresenceActivity workspaceScope={benchComposer&&composerApp?`${ambienteView}:${composerApp}`:undefined} contextId={sendTargetContextNode.contextId} sessionKey={sendTargetContextNode.openclawSessionKey} visible={benchComposer&&!immersivePresence} onArtifact={receivePresenceArtifact} onOpen={openPresenceArtifact}/>
         {livePieceReference?.contextId===sendTargetContextNode.contextId&&<div className="text-[10px] text-white/50 flex items-center gap-3" data-live-piece-reference={livePieceReference.pageId}><span>FORMA · {livePieceReference.pageId} · referência vinculada</span><button aria-label="desvincular referência da conversa" onClick={()=>setLivePieceReference(null)}>×</button></div>}
         {activeContextNode && (
           <div className="w-full flex items-center justify-center gap-3 mb-0.5 animate-fade-in select-none">
@@ -7733,6 +7769,8 @@ ${data.transcription}`, {
         )}
 
         {!immersivePresence&&windowWidth>=768&&<ConversationContextControl key={sendTargetContextNode.contextId} node={sendTargetContextNode} areaName={dynamicAreas.find(a=>a.id===sendTargetContextNode.areaId)?.name||sendTargetContextNode.areaId} onOrganize={()=>{void (async()=>{if(!await chooseBench('eixo'))return;setEixoOrganization(true);setWorkspaceNode({...sendTargetContextNode});})();}}/>}
+
+        {meetingCompletion?.contextId===sendTargetContextNode.contextId&&<MeetingResultCard meetingId={meetingCompletion.meetingId} contextId={meetingCompletion.contextId} onPrepare={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}} onClose={()=>{setMeetingCompletion(null);try{localStorage.removeItem('pulso:meeting:last-completion');}catch{}}}/>}
 
         {Object.values(uploadingFiles).some(fileInfo => fileInfo.contextId === activeContextNode.contextId) && (
           <div className="w-full bg-[#111111]/85 backdrop-blur-md border border-white/10 rounded-xl p-3 flex flex-col gap-2.5 animate-fade-in text-[10px] text-[#fbf9f5]/80 max-h-36 overflow-y-auto no-scrollbar shadow-lg">
@@ -8073,10 +8111,10 @@ ${data.transcription}`, {
 
           <button
             onClick={toggleMeetingRecording}
-            className={`p-1.5 transition-all duration-300 bg-transparent border-none cursor-pointer outline-none ${voiceMode === 'recording_meeting' ? 'opacity-100 drop-shadow-[0_0_8px_rgba(184,40,62,0.6)] animate-pulse' : 'opacity-30 hover:opacity-100'}`}
-            title="Gravar Reunião"
+            className={`p-1.5 transition-all duration-300 bg-transparent border-none cursor-pointer outline-none ${voiceMode === 'recording_meeting' ? 'opacity-100 drop-shadow-[0_0_8px_rgba(184,40,62,0.6)] animate-pulse' : meetingCapture.status==='pending_delivery'||meetingCapture.status==='recoverable'||meetingCapture.status==='failed'?'opacity-100 text-amber-100':'opacity-30 hover:opacity-100'}`}
+            title={meetingCapture.status==='pending_delivery'||meetingCapture.status==='recoverable'||meetingCapture.status==='failed'?'Recuperar gravação interrompida':'Gravar Reunião'}
           >
-            <Circle size={10} strokeWidth={3} className={voiceMode === 'recording_meeting' ? "text-[#b8283e]" : "text-[#fbf9f5]"} fill={voiceMode === 'recording_meeting' ? "currentColor" : "none"} />
+            <Circle size={10} strokeWidth={3} className={voiceMode === 'recording_meeting' ? "text-[#b8283e]" : meetingCapture.status==='pending_delivery'||meetingCapture.status==='recoverable'||meetingCapture.status==='failed'?"text-amber-100":"text-[#fbf9f5]"} fill={voiceMode === 'recording_meeting'||meetingCapture.status==='pending_delivery'||meetingCapture.status==='recoverable'||meetingCapture.status==='failed' ? "currentColor" : "none"} />
           </button>
 
           <button
@@ -8221,6 +8259,7 @@ ${data.transcription}`, {
           <div aria-hidden={!isStudioHome||liveExpanded||!agentDockRequested} inert={!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} ready={activeContextNode.contextId!==LOADING_PLACEHOLDER_NODE.contextId} onChoose={id=>void chooseBench(id)}/></div>
           {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
           {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
+          {pendingBench==='prumo'&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace key={benchContextNode.contextId+':'+(prumoRequestedMeeting||'setup')} contextId={benchContextNode.contextId} ambiente={ambienteView} requestedMeetingId={prumoRequestedMeeting} requestedCorvo={prumoRequestedCorvo} onClose={()=>{setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo(undefined);setPendingBench(null);}} onPrepareRequest={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
           {pendingIdentity&&<section aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">
             <h1 className="text-xl tracking-widest"><AgentGlyph glyph={pendingIdentity.glyph}/> {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
             {pendingConversation?<button className="text-xs" onClick={()=>{selectChatForWriting(pendingConversation);toggleLive(true);}}>abrir conversa com {pendingIdentity.name}</button>:<p className="text-xs text-white/40">sem conversa deste ofício vinculada à área atual</p>}
@@ -8234,7 +8273,7 @@ ${data.transcription}`, {
           </div>}
 
           {isFormaOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${formaExpanded ? 'right-0 md:right-6' : isMesaOpen && !isMesaCollapsed ? 'hidden md:block md:w-[calc(50vw-3rem)]' : MINIAPP_SIDE_PANEL}`}>
-            <FormaWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} onRegisterLeave={registerFormaLeave} key={benchContextNode.contextId} contextId={benchContextNode.contextId} startCreation expanded={formaExpanded} onExpand={()=>{setFormaExpanded(v=>!v);setIsMesaCollapsed(true);}} mesaVisible={isMesaOpen && !isMesaCollapsed}
+            <FormaWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} onRegisterLeave={registerFormaLeave} key={benchContextNode.contextId} contextId={benchContextNode.contextId} startCreation expanded={formaExpanded} onExpand={()=>{setFormaExpanded(v=>!v);setIsMesaCollapsed(true);}} mesaVisible={isMesaOpen && !isMesaCollapsed} requestedSource={formaRequestedSource}
               onClose={()=>setIsFormaOpen(false)}
               onPrepareCreation={handoff=>{if(handoff.contextId!==benchContextNode.contextId)return;setFormaHandoff(handoff);prepareBenchConversation(handoff.prompt);}}
               onBrowseHome={()=>setIsMesaCollapsed(true)}
@@ -8252,7 +8291,7 @@ ${data.transcription}`, {
           </div>}
 
           {isRitmoOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ritmoExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
-            <RitmoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} mesaVisible={isMesaOpen && !isMesaCollapsed}
+            <RitmoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} requestedAutoClip={ritmoRequestedAutoClip} mesaVisible={isMesaOpen && !isMesaCollapsed}
               onQueueExport={async(prompt,target)=>{
                 if(authService.getCurrentUser()?.uid!==target.ownerId||benchContextNode.contextId!==target.contextId||!bindingMatches('ritmo',miniappBinding,target.contextId)||miniappBinding?.projectId!==target.projectId)throw Error('o contexto da conversa mudou · reabra a montagem para exportar');
                 if(process.env.NEXT_PUBLIC_PULSO_PREVIEW==='1')throw Error('esta prévia não executa pedidos reais');
@@ -8262,7 +8301,7 @@ ${data.transcription}`, {
                 setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',text:'RITMO · exportar montagem salva em MP4',timestamp:new Date(),contextId:target.contextId}]);
                 return request.id;
               }}
-              onClose={()=>setIsRitmoOpen(false)} expanded={ritmoExpanded} onRegisterLeave={registerRitmoLeave} onExpand={()=>{setRitmoExpanded(v=>!v);setIsMesaCollapsed(true);}}
+              onClose={()=>{setRitmoRequestedAutoClip(undefined);setIsRitmoOpen(false);}} expanded={ritmoExpanded} onRegisterLeave={registerRitmoLeave} onExpand={()=>{setRitmoExpanded(v=>!v);setIsMesaCollapsed(true);}}
               onPrepareRequest={prepareBenchConversation}
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
           </div>}
@@ -8276,14 +8315,20 @@ ${data.transcription}`, {
           {isMesaOpen && activeMesaArtifact && (
             <motion.div
               key="live-mesa"
-              initial={false}
-              exit={{ opacity: 0, transition: { duration: 0 } }}
+              initial={reduceSurfaceMotion ? false : { x: '100%', opacity: 0, filter: 'blur(4px)' }}
+              animate={{
+                x: isMesaCollapsed ? (windowWidth < 768 ? '100%' : 'calc(100% - 16px)') : '0%',
+                opacity: 1,
+                filter: 'blur(0px)',
+                transitionEnd: { filter: 'none' },
+              }}
+              exit={reduceSurfaceMotion ? { opacity: 0 } : { x: '100%', opacity: 0, filter: 'blur(4px)' }}
               transition={{ duration: navigationIsCommitting() || reduceSurfaceMotion ? 0 : 0.4, ease: [0.16, 1, 0.3, 1] }}
               onClick={(event) => event.stopPropagation()}
-              data-presence-lens={immersivePresence} className={`pulso-mesa-shell fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] transition-transform duration-[720ms] ease-[cubic-bezier(0.16,1,0.3,1)] pointer-events-auto flex flex-col ${
+              data-presence-lens={immersivePresence} data-panel-motion="local" className={`pulso-mesa-shell fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${
               windowWidth < 768 
-                ? `left-0 px-4 w-full ${isMesaCollapsed ? 'transform translate-x-full pointer-events-none' : ''}` 
-                : `w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)] ${isMesaCollapsed ? 'transform translate-x-[calc(100%-12px)] md:translate-x-[calc(100%-16px)]' : ''}`
+                ? `left-0 px-4 w-full ${isMesaCollapsed ? 'pointer-events-none' : ''}`
+                : 'w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)]'
             }`}>
               <div className="w-full h-full overflow-hidden">
                 <MesaPanel
@@ -8319,7 +8364,7 @@ ${data.transcription}`, {
           {isMesaOpen && isMesaCollapsed && activeMesaArtifact && (
             <button
               onClick={() => setIsMesaCollapsed(false)}
-              className="fixed right-0 top-1/2 -translate-y-1/2 z-[100] px-2 py-3 bg-[#b8283e] hover:bg-[#b8283e]/80 border-l border-y border-white/20 text-[9px] uppercase tracking-widest text-white rounded-l-xl cursor-pointer shadow-2xl transition-all select-none animate-fade-in flex items-center gap-1"
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-[120] px-2 py-3 bg-[#b8283e] hover:bg-[#b8283e]/80 border-l border-y border-white/20 text-[9px] uppercase tracking-widest text-white rounded-l-xl cursor-pointer shadow-2xl transition-all select-none animate-fade-in flex items-center gap-1"
             >
               <span>‹</span>
               <span className="writing-mode-vertical uppercase [writing-mode:vertical-lr] tracking-[0.25em]">mesa</span>
@@ -8329,13 +8374,27 @@ ${data.transcription}`, {
           {/* Navegador: uma matéria de MESA, não uma rota que sequestra a
               conversa. O Chromium entra na casca PULSO e pode expandir só
               quando Fe pede. */}
+          <AnimatePresence>
           {isBrowserOpen && (
-            <motion.div layout transition={{ layout: { duration: 0.72, ease: [0.16, 1, 0.3, 1] } }} style={{ transformOrigin: 'right center' }} className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${
+            <motion.div
+              key="live-browser"
+              initial={reduceSurfaceMotion ? false : {x:'100%',opacity:0,filter:'blur(4px)'}}
+              animate={{x:isBrowserCollapsed?(windowWidth<768?'100%':'calc(100% - 16px)'):'0%',opacity:1,filter:'blur(0px)'}}
+              exit={reduceSurfaceMotion?{opacity:0}:{x:'100%',opacity:0,filter:'blur(4px)'}}
+              layout
+              transition={{
+                duration:navigationIsCommitting()||reduceSurfaceMotion?0:0.4,
+                ease:[0.16,1,0.3,1],
+                layout:{duration:navigationIsCommitting()||reduceSurfaceMotion?0:0.72,ease:[0.16,1,0.3,1]},
+              }}
+              data-panel-motion="local"
+              style={{ transformOrigin: 'right center' }}
+              className={`fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${
               windowWidth < 768
-                ? `left-0 px-4 w-full ${isBrowserCollapsed ? 'transform translate-x-full pointer-events-none' : ''}`
+                ? `left-0 px-4 w-full ${isBrowserCollapsed ? 'pointer-events-none' : ''}`
                 : isBrowserExpanded
-                  ? `left-4 md:left-8 w-[calc(100vw-2rem)] md:w-[calc(100vw-4rem)] ${isBrowserCollapsed ? 'transform translate-x-[calc(100%-16px)]' : ''}`
-                  : `w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)] ${isBrowserCollapsed ? 'transform translate-x-[calc(100%-12px)] md:translate-x-[calc(100%-16px)]' : ''}`
+                  ? 'left-4 md:left-8 w-[calc(100vw-2rem)] md:w-[calc(100vw-4rem)]'
+                  : 'w-[calc(50vw-2rem)] md:w-[calc(50vw-3rem)]'
             }`}>
               <div className="h-full w-full overflow-visible">
                 <BrowserMesaPanel
@@ -8354,11 +8413,12 @@ ${data.transcription}`, {
               </div>
             </motion.div>
           )}
+          </AnimatePresence>
 
           {isBrowserOpen && isBrowserCollapsed && (
             <button
               onClick={() => setIsBrowserCollapsed(false)}
-              className="fixed right-0 top-1/2 -translate-y-1/2 z-[100] px-1.5 py-2.5 bg-[#b41643] hover:bg-[#b41643]/85 text-[8px] uppercase tracking-[0.18em] text-white rounded-l-lg cursor-pointer shadow-[0_10px_30px_rgba(0,0,0,0.34)] transition-all select-none animate-fade-in flex items-center gap-1"
+              className="fixed right-0 top-1/2 -translate-y-1/2 z-[120] px-1.5 py-2.5 bg-[#b41643] hover:bg-[#b41643]/85 text-[8px] uppercase tracking-[0.18em] text-white rounded-l-lg cursor-pointer shadow-[0_10px_30px_rgba(0,0,0,0.34)] transition-all select-none animate-fade-in flex items-center gap-1"
             >
               <span>‹</span>
               <span className="writing-mode-vertical uppercase [writing-mode:vertical-lr] tracking-[0.25em]">web</span>

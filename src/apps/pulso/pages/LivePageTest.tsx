@@ -3468,7 +3468,7 @@ export default function LivePage() {
           const data = await reqRes.json();
           
           if (data.transcription && data.summary) {
-            console.log('[MEETING] Transcrição e resumo recebidos:', data);
+            console.log('[MEETING] Transcrição e resumo recebidos:', {sessionId:sId,transcriptionChars:String(data.transcription).length,summaryChars:String(data.summary).length});
             setToastMessage('resumo da reunião concluído!');
             setTimeout(() => setToastMessage(null), 3000);
             
