@@ -4,6 +4,7 @@
 export function vinculoApplications(business:boolean){
  return [
   {id:'relations',label:business?'relações / CRM':'relações',views:business?['crm','funnels']:['overview','crm','funnels']},
+  {id:'chatbotx',label:'automações de conversa',views:['chatbotx']},
   {id:'whatsapp',label:'WhatsApp',views:['whatsapp']},
   {id:'chat',label:'chat',views:['chat']},
   {id:'email',label:'e-mail',views:business?['overview','campaigns','audiences','automations','reports','drafts']:['email','drafts','campaigns','automations','reports']},
