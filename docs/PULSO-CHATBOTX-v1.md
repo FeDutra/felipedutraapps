@@ -50,3 +50,7 @@ Na imagem oficial usada, `create publish:false` cria `active:true` e `enableInIn
 A descrição de list active=false diverge da implementação: filtra apenas inativos. O adaptador consulta os dois valores e deduplica por ID. `draftVersionId` pode ser null apesar de existir `flowVersions[].isDraft`; o resolver usa a única versão draft do workspace autorizado, sem inventar IDs. Esses fatos têm regressão nos testes.
 
 Prova de motor: objeto `11811416890850931`, 2 mensagens, 1 aresta, leitura/edição/releitura confirmadas; `active=false`, `currentVersionId=null`, zero canais e contatos. Recibo `proof/chatbotx-v1/real-engine.json`. Lótus ainda valida apresentação nos dois caminhos e promove candidata; não é certificado de instalação em apps nem aceite de Fe.
+
+## Continuação · v2
+
+O editor visual de mensagens, condições, ramificações, espera e conexões, além dos gatilhos inativos reais, foi implementado em `docs/PULSO-CHATBOTX-v2.md`. Esta v1 permanece como registro do primeiro corte; as pendências nela citadas devem ser lidas junto da capacidade e das limitações atuais da v2.

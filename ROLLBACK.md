@@ -1016,3 +1016,7 @@ Escopo restrito à candidata privada. Snapshot completo anterior: `/root/.opencl
 ## ChatbotX Community · 05/12/2026
 
 Corte isolado sobre a candidata 9e36dd4c; sem alterações de schema ou dados dos motores existentes. Para reverter superfície/adaptador, retornar runner e frontend ao SHA anterior à integração ChatbotX, preservando o diretório privado `/root/.openclaw/private/pulso-chatbotx` e volumes do motor. Não apagar rascunhos, journal ou credenciais. Nenhum envio/ativação social foi incluído. Não reverter os commits de AutoClip/Corvo/Meetily incorporados no merge. Infraestrutura do motor tem recibo/rollback próprio sob coordenação Lótus.
+
+## ChatbotX · editor visual v2 · 05/12/2026
+
+Base de reversão do código: `2a02294e`. Preservar engine/journal/rascunhos/gatilho inativo; a v1 mantém nós e arestas avançados ao editar texto. Não reaplicar automaticamente `proof/chatbotx-v2/before.json`, pois isso perderia edições posteriores. Detalhes em `docs/PULSO-CHATBOTX-v2.md`; hotfix de catálogo em `docs/PULSO-CHATBOTX-CANAIS-v1.md`. Nenhum restart, deploy oficial ou rollback de dado executado por este registro.

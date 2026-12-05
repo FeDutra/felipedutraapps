@@ -1,0 +1,13 @@
+--- a/apps/builder/src/features/connections/lib/resolve-provider.ts
++++ b/apps/builder/src/features/connections/lib/resolve-provider.ts
+@@ -86,7 +86,9 @@
+       // `OAUTH_CALLBACK_SLUG`), which has not been confirmed allow-listed with
+       // Meta. Excluded from the public catalog until that's verified or the
+       // callback is relayed through Messenger's already-registered redirect_uri.
+-      .filter((provider) => provider !== "facebookAds")
++      // Built-in chatbotx has no connect handler or ChannelType literal.
++      // Omitting it keeps an unavailable provider from breaking the catalog.
++      .filter((provider) => provider !== "facebookAds" && provider !== "chatbotx")
+       .filter(
+         (provider) =>
+           !input.kind ||
