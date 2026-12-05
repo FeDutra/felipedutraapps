@@ -1,0 +1,7 @@
+{
+  "command": "NODE_OPTIONS=--max-old-space-size=3072 tsc --noEmit --pretty false",
+  "globalExit": 2,
+  "globalErrorLines": 56,
+  "chatbotxErrors": [],
+  "note": "Erros globais preexistentes fora dos módulos ChatbotX; não equivalem a typecheck geral aprovado."
+}

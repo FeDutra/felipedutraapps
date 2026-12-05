@@ -1,0 +1,80 @@
+{
+  "action": "saveGraph",
+  "contextId": "pulso_business",
+  "flowId": "11811416890850931",
+  "revision": "dbd93b951e600fb008770ce0366ae9ab3f1d93b5f1a97017bd2288c73fd617c2",
+  "requestId": "pulso-chatbotx-advanced-graph-20261205",
+  "operations": [
+    {
+      "type": "add",
+      "nodeType": "condition",
+      "id": "1796507772613000421",
+      "ids": {
+        "stepId": "1796507772613613928",
+        "caseId": "1796507772613425834",
+        "otherwiseId": "1796507772613858730"
+      },
+      "position": {
+        "x": 430,
+        "y": 100
+      }
+    },
+    {
+      "type": "rename",
+      "nodeId": "1796507772613000421",
+      "name": "interessado com e-mail"
+    },
+    {
+      "type": "add",
+      "nodeType": "wait",
+      "id": "1796507772613411875",
+      "ids": {
+        "stepId": "1796507772613365391"
+      },
+      "position": {
+        "x": 760,
+        "y": 100
+      }
+    },
+    {
+      "type": "wait",
+      "nodeId": "1796507772613411875",
+      "duration": 2,
+      "unit": "minutes"
+    },
+    {
+      "type": "move",
+      "nodeId": "11811416890818026",
+      "x": 1090,
+      "y": 100
+    },
+    {
+      "type": "connect",
+      "nodeId": "11811416890802066",
+      "handleId": "11811416890802066",
+      "targetId": "1796507772613000421",
+      "edgeId": "1796507772613029187"
+    },
+    {
+      "type": "connect",
+      "nodeId": "1796507772613000421",
+      "handleId": "1796507772613425834",
+      "targetId": "1796507772613411875",
+      "edgeId": "1796507772613474913"
+    },
+    {
+      "type": "connect",
+      "nodeId": "1796507772613000421",
+      "handleId": "1796507772613858730",
+      "targetId": "11811416890818026",
+      "edgeId": "1796507772613203124"
+    },
+    {
+      "type": "connect",
+      "nodeId": "1796507772613411875",
+      "handleId": "1796507772613411875",
+      "targetId": "11811416890818026",
+      "edgeId": "1796507772613723270"
+    }
+  ]
+}

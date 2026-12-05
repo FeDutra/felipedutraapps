@@ -1,0 +1,40 @@
+✔ catálogo disponível não afirma conta conectada; não devolve segredos (2.991573ms)
+✔ percorre páginas sem confundir conta desconectada com ativa (1.265542ms)
+✔ erro de catálogo não vira ausência de contas nem sucesso (1.117845ms)
+✔ contexto não configurado e comandos sociais recusados antes do motor (5.981552ms)
+✔ contextos não podem compartilhar workspace nem destinos remotos (1.444385ms)
+✔ criação é rascunho idempotente com token somente no servidor (102.542309ms)
+✔ edição preserva IDs, condições e arestas; revisão antiga não grava (54.232511ms)
+✔ motor não pode devolver fluxo de outro workspace (1.770384ms)
+✔ identidade HTTP é validada antes de qualquer operação (1.075117ms)
+✔ falha incerta mantém journal e não repete mutação (35.493851ms)
+✔ recusa de mutação tem recibo rejected, não sucesso (64.3641ms)
+✔ versão draft sem pointer é resolvida pelo flag e workspace reais (12.528411ms)
+✔ saveGraph passa pelo mesmo guard de revisão e preserva dados não editados (52.366027ms)
+✔ MESA salva revisão nova: bancada não ressuscita snapshot limpo antigo nem request legado (3.162673ms)
+✔ bancada tem texto não salvo: mudança na MESA preserva texto/base e aponta conflito (6.77316ms)
+✔ mesma revisão retoma rascunho e identidade do pedido pendente (0.320088ms)
+✔ snapshot de outro objeto/contexto nunca entra na edição atual (0.413071ms)
+✔ grafo verdadeiro segue espera; falso segue senão; nenhum envio ou timer (5.071114ms)
+✔ operações preservam nós desconhecidos, identidade da conexão existente e original imutável (0.865665ms)
+✔ campo/operador não oferecidos, conexão inexistente e edição de nó desconhecido recusados (1.836177ms)
+✔ simulação de ciclo interrompe sem disparar worker (0.911441ms)
+✔ casos adicionais e seleção de entrada preservam handles distintos (0.570094ms)
+✔ desconectar remove somente a aresta da saída escolhida e preserva todos os nós (0.770037ms)
+✔ reabertura de grafo usa fonte nova se cache limpo; edição antiga retém operações, base e pedido para conflito (0.73422ms)
+✔ gatilho é desativado e relido antes de receber condição/ação reais (8.801155ms)
+✔ revisão antiga e gatilho ativo recusam edição sem substituir ações (5.012564ms)
+✔ AutoClip e Corvo preservam identidade e revisão ao passar pela MESA (3.351044ms)
+✔ o evento comum entrega os dois objetos sem navegar para central genérica (0.601703ms)
+✔ as duas MESAS e bancadas expõem ida e volta no mesmo contrato (3.025556ms)
+✔ a leitura Corvo exige dona, contexto, objeto e revisão (0.40696ms)
+✔ logs de reunião guardam somente identidade e contagem (4.12584ms)
+✔ ChatbotX compartilha entrega exata sem perder contexto ou revisão hash (0.600832ms)
+ℹ tests 32
+ℹ suites 0
+ℹ pass 32
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 787.375406

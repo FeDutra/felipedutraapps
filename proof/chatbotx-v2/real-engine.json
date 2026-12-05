@@ -1,0 +1,555 @@
+{
+  "saved": {
+    "id": "11811416890850931",
+    "name": "PULSO · acolhimento · teste de integração",
+    "contextId": "pulso_business",
+    "workspaceId": "11811416159101353",
+    "revision": "797d178222f08432f709d22b9816a4e8c8266f316bc9f9a5e8852a1c5df59f0e",
+    "active": false,
+    "published": false,
+    "draftVersionId": "11811416890965008",
+    "messages": [
+      {
+        "nodeId": "11811416890802066",
+        "stepId": "11811416890802067",
+        "text": "Olá! Recebemos seu interesse. Rascunho da PULSO editado pela MESA; nenhum envio realizado. Prova 18:25:25."
+      },
+      {
+        "nodeId": "11811416890818026",
+        "stepId": "11811416890818027",
+        "text": "Vamos organizar o próximo passo do atendimento."
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "11811416890802066",
+          "data": {
+            "name": "Send Message",
+            "details": {
+              "steps": [
+                {
+                  "id": "11811416890802067",
+                  "text": "Olá! Recebemos seu interesse. Rascunho da PULSO editado pela MESA; nenhum envio realizado. Prova 18:25:25.",
+                  "buttons": [],
+                  "stepType": "sendText"
+                }
+              ],
+              "beforeStep": {
+                "id": "11811416890802068",
+                "channel": "omnichannel",
+                "stepType": "chooseChannel"
+              },
+              "quickReplies": [],
+              "quickReplySettings": {
+                "retry": {
+                  "id": "11811416890802072",
+                  "target": null,
+                  "enabled": false,
+                  "message": "",
+                  "maxRetries": 3
+                },
+                "followUp": {
+                  "id": "11811416890802071",
+                  "unit": "days",
+                  "target": null,
+                  "enabled": false,
+                  "duration": 1
+                }
+              }
+            },
+            "isStartNode": true
+          },
+          "type": "sendMessage",
+          "measured": {
+            "width": 288,
+            "height": 100
+          },
+          "position": {
+            "x": 100,
+            "y": 100
+          }
+        },
+        {
+          "id": "11811416890818026",
+          "data": {
+            "name": "Send Message",
+            "details": {
+              "steps": [
+                {
+                  "id": "11811416890818027",
+                  "text": "Vamos organizar o próximo passo do atendimento.",
+                  "buttons": [],
+                  "stepType": "sendText"
+                }
+              ],
+              "beforeStep": {
+                "id": "11811416890818028",
+                "channel": "omnichannel",
+                "stepType": "chooseChannel"
+              },
+              "quickReplies": [],
+              "quickReplySettings": {
+                "retry": {
+                  "id": "11811416890818032",
+                  "target": null,
+                  "enabled": false,
+                  "message": "",
+                  "maxRetries": 3
+                },
+                "followUp": {
+                  "id": "11811416890818031",
+                  "unit": "days",
+                  "target": null,
+                  "enabled": false,
+                  "duration": 1
+                }
+              }
+            },
+            "isStartNode": false
+          },
+          "type": "sendMessage",
+          "measured": {
+            "width": 288,
+            "height": 100
+          },
+          "position": {
+            "x": 1090,
+            "y": 100
+          }
+        },
+        {
+          "id": "1796507772613000421",
+          "data": {
+            "name": "interessado com e-mail",
+            "details": {
+              "steps": [
+                {
+                  "id": "1796507772613613928",
+                  "cases": [
+                    {
+                      "id": "1796507772613425834",
+                      "operator": "and",
+                      "timezone": "America/Sao_Paulo",
+                      "conditions": [
+                        {
+                          "field": "email",
+                          "operator": "isNotEmpty"
+                        }
+                      ]
+                    }
+                  ],
+                  "stepType": "condition",
+                  "otherwiseId": "1796507772613858730"
+                }
+              ]
+            },
+            "isStartNode": false
+          },
+          "type": "condition",
+          "measured": {
+            "width": 260,
+            "height": 120
+          },
+          "position": {
+            "x": 430,
+            "y": 100
+          }
+        },
+        {
+          "id": "1796507772613411875",
+          "data": {
+            "name": "espera",
+            "details": {
+              "steps": [
+                {
+                  "id": "1796507772613365391",
+                  "unit": "minutes",
+                  "endTime": null,
+                  "duration": 2,
+                  "interval": false,
+                  "stepType": "wait",
+                  "delayType": "duration",
+                  "startTime": null
+                }
+              ]
+            },
+            "isStartNode": false
+          },
+          "type": "wait",
+          "measured": {
+            "width": 260,
+            "height": 120
+          },
+          "position": {
+            "x": 760,
+            "y": 100
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "11811416890818033",
+          "source": "11811416890802066",
+          "target": "1796507772613000421",
+          "sourceHandle": "11811416890802066",
+          "targetHandle": "1796507772613000421"
+        },
+        {
+          "id": "1796507772613474913",
+          "source": "1796507772613000421",
+          "target": "1796507772613411875",
+          "sourceHandle": "1796507772613425834",
+          "targetHandle": "1796507772613411875"
+        },
+        {
+          "id": "1796507772613203124",
+          "source": "1796507772613000421",
+          "target": "11811416890818026",
+          "sourceHandle": "1796507772613858730",
+          "targetHandle": "11811416890818026"
+        },
+        {
+          "id": "1796507772613723270",
+          "source": "1796507772613411875",
+          "target": "11811416890818026",
+          "sourceHandle": "1796507772613411875",
+          "targetHandle": "11811416890818026"
+        }
+      ]
+    },
+    "nodeCount": 4,
+    "edgeCount": 4,
+    "source": "ChatbotX Community",
+    "skill": "pulso-miniapp-workflows"
+  },
+  "read": {
+    "id": "11811416890850931",
+    "name": "PULSO · acolhimento · teste de integração",
+    "contextId": "pulso_business",
+    "workspaceId": "11811416159101353",
+    "revision": "797d178222f08432f709d22b9816a4e8c8266f316bc9f9a5e8852a1c5df59f0e",
+    "active": false,
+    "published": false,
+    "draftVersionId": "11811416890965008",
+    "messages": [
+      {
+        "nodeId": "11811416890802066",
+        "stepId": "11811416890802067",
+        "text": "Olá! Recebemos seu interesse. Rascunho da PULSO editado pela MESA; nenhum envio realizado. Prova 18:25:25."
+      },
+      {
+        "nodeId": "11811416890818026",
+        "stepId": "11811416890818027",
+        "text": "Vamos organizar o próximo passo do atendimento."
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "11811416890802066",
+          "data": {
+            "name": "Send Message",
+            "details": {
+              "steps": [
+                {
+                  "id": "11811416890802067",
+                  "text": "Olá! Recebemos seu interesse. Rascunho da PULSO editado pela MESA; nenhum envio realizado. Prova 18:25:25.",
+                  "buttons": [],
+                  "stepType": "sendText"
+                }
+              ],
+              "beforeStep": {
+                "id": "11811416890802068",
+                "channel": "omnichannel",
+                "stepType": "chooseChannel"
+              },
+              "quickReplies": [],
+              "quickReplySettings": {
+                "retry": {
+                  "id": "11811416890802072",
+                  "target": null,
+                  "enabled": false,
+                  "message": "",
+                  "maxRetries": 3
+                },
+                "followUp": {
+                  "id": "11811416890802071",
+                  "unit": "days",
+                  "target": null,
+                  "enabled": false,
+                  "duration": 1
+                }
+              }
+            },
+            "isStartNode": true
+          },
+          "type": "sendMessage",
+          "measured": {
+            "width": 288,
+            "height": 100
+          },
+          "position": {
+            "x": 100,
+            "y": 100
+          }
+        },
+        {
+          "id": "11811416890818026",
+          "data": {
+            "name": "Send Message",
+            "details": {
+              "steps": [
+                {
+                  "id": "11811416890818027",
+                  "text": "Vamos organizar o próximo passo do atendimento.",
+                  "buttons": [],
+                  "stepType": "sendText"
+                }
+              ],
+              "beforeStep": {
+                "id": "11811416890818028",
+                "channel": "omnichannel",
+                "stepType": "chooseChannel"
+              },
+              "quickReplies": [],
+              "quickReplySettings": {
+                "retry": {
+                  "id": "11811416890818032",
+                  "target": null,
+                  "enabled": false,
+                  "message": "",
+                  "maxRetries": 3
+                },
+                "followUp": {
+                  "id": "11811416890818031",
+                  "unit": "days",
+                  "target": null,
+                  "enabled": false,
+                  "duration": 1
+                }
+              }
+            },
+            "isStartNode": false
+          },
+          "type": "sendMessage",
+          "measured": {
+            "width": 288,
+            "height": 100
+          },
+          "position": {
+            "x": 1090,
+            "y": 100
+          }
+        },
+        {
+          "id": "1796507772613000421",
+          "data": {
+            "name": "interessado com e-mail",
+            "details": {
+              "steps": [
+                {
+                  "id": "1796507772613613928",
+                  "cases": [
+                    {
+                      "id": "1796507772613425834",
+                      "operator": "and",
+                      "timezone": "America/Sao_Paulo",
+                      "conditions": [
+                        {
+                          "field": "email",
+                          "operator": "isNotEmpty"
+                        }
+                      ]
+                    }
+                  ],
+                  "stepType": "condition",
+                  "otherwiseId": "1796507772613858730"
+                }
+              ]
+            },
+            "isStartNode": false
+          },
+          "type": "condition",
+          "measured": {
+            "width": 260,
+            "height": 120
+          },
+          "position": {
+            "x": 430,
+            "y": 100
+          }
+        },
+        {
+          "id": "1796507772613411875",
+          "data": {
+            "name": "espera",
+            "details": {
+              "steps": [
+                {
+                  "id": "1796507772613365391",
+                  "unit": "minutes",
+                  "endTime": null,
+                  "duration": 2,
+                  "interval": false,
+                  "stepType": "wait",
+                  "delayType": "duration",
+                  "startTime": null
+                }
+              ]
+            },
+            "isStartNode": false
+          },
+          "type": "wait",
+          "measured": {
+            "width": 260,
+            "height": 120
+          },
+          "position": {
+            "x": 760,
+            "y": 100
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "11811416890818033",
+          "source": "11811416890802066",
+          "target": "1796507772613000421",
+          "sourceHandle": "11811416890802066",
+          "targetHandle": "1796507772613000421"
+        },
+        {
+          "id": "1796507772613474913",
+          "source": "1796507772613000421",
+          "target": "1796507772613411875",
+          "sourceHandle": "1796507772613425834",
+          "targetHandle": "1796507772613411875"
+        },
+        {
+          "id": "1796507772613203124",
+          "source": "1796507772613000421",
+          "target": "11811416890818026",
+          "sourceHandle": "1796507772613858730",
+          "targetHandle": "11811416890818026"
+        },
+        {
+          "id": "1796507772613723270",
+          "source": "1796507772613411875",
+          "target": "11811416890818026",
+          "sourceHandle": "1796507772613411875",
+          "targetHandle": "11811416890818026"
+        }
+      ]
+    },
+    "nodeCount": 4,
+    "edgeCount": 4,
+    "source": "ChatbotX Community",
+    "skill": "pulso-miniapp-workflows"
+  },
+  "truth": {
+    "simulated": true,
+    "externalEffects": false,
+    "trace": [
+      {
+        "nodeId": "11811416890802066",
+        "type": "message",
+        "label": "Olá! Recebemos seu interesse. Rascunho da PULSO editado pela MESA; nenhum envio realizado. Prova 18:25:25.",
+        "notSent": true
+      },
+      {
+        "nodeId": "1796507772613000421",
+        "type": "condition",
+        "handleId": "1796507772613425834",
+        "matched": true,
+        "label": "condição verdadeira"
+      },
+      {
+        "nodeId": "1796507772613411875",
+        "type": "wait",
+        "label": "espera simulada: 2 minutes",
+        "notScheduled": true
+      },
+      {
+        "nodeId": "11811416890818026",
+        "type": "message",
+        "label": "Vamos organizar o próximo passo do atendimento.",
+        "notSent": true
+      }
+    ]
+  },
+  "falsy": {
+    "simulated": true,
+    "externalEffects": false,
+    "trace": [
+      {
+        "nodeId": "11811416890802066",
+        "type": "message",
+        "label": "Olá! Recebemos seu interesse. Rascunho da PULSO editado pela MESA; nenhum envio realizado. Prova 18:25:25.",
+        "notSent": true
+      },
+      {
+        "nodeId": "1796507772613000421",
+        "type": "condition",
+        "handleId": "1796507772613858730",
+        "matched": false,
+        "label": "senão"
+      },
+      {
+        "nodeId": "11811416890818026",
+        "type": "message",
+        "label": "Vamos organizar o próximo passo do atendimento.",
+        "notSent": true
+      }
+    ]
+  },
+  "trigger": {
+    "id": "11811457809983378",
+    "name": "PULSO · acolhimento · novo contato · inativo",
+    "active": false,
+    "conditions": [
+      {
+        "id": "11811457812014861",
+        "type": "newContact",
+        "sourceId": null,
+        "operator": null,
+        "value": null
+      }
+    ],
+    "actions": [
+      {
+        "type": "startAnotherFlow",
+        "flowId": "11811416890850931"
+      }
+    ],
+    "contextId": "pulso_business",
+    "revision": "b7197498d365af77c68296b88de20df78144d026fe2c33e29633d4874882ad02"
+  },
+  "triggers": {
+    "triggers": [
+      {
+        "id": "11811457809983378",
+        "name": "PULSO · acolhimento · novo contato · inativo",
+        "active": false,
+        "conditions": [
+          {
+            "id": "11811457812014861",
+            "type": "newContact",
+            "sourceId": null,
+            "operator": null,
+            "value": null
+          }
+        ],
+        "actions": [
+          {
+            "type": "startAnotherFlow",
+            "flowId": "11811416890850931"
+          }
+        ],
+        "contextId": "pulso_business",
+        "revision": "b7197498d365af77c68296b88de20df78144d026fe2c33e29633d4874882ad02"
+      }
+    ],
+    "pageCount": 1
+  }
+}

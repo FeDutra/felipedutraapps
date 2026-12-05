@@ -1,0 +1,1428 @@
+{
+  "staticFields": [
+    {
+      "field": "contactId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list"
+      }
+    },
+    {
+      "field": "whatsappId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "whatsapp",
+        "normalization": "digitsOnly",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "84912345678"
+      }
+    },
+    {
+      "field": "whatsappBsuid",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "whatsapp",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "US.13491208655302741918"
+      }
+    },
+    {
+      "field": "messengerPsid",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "messenger",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "6012345678901234"
+      }
+    },
+    {
+      "field": "instagramIgsid",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "instagram",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "17841400000000000"
+      }
+    },
+    {
+      "field": "tiktokUserId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "tiktok",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "7000000000000000000"
+      }
+    },
+    {
+      "field": "telegramChatId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "telegram",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "123456789"
+      }
+    },
+    {
+      "field": "zaloUserId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "zalo",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "3000000000000000000"
+      }
+    },
+    {
+      "field": "zaloPersonalUserId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "zaloPersonal",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "1234567890123456789"
+      }
+    },
+    {
+      "field": "lineUserId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "line",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "U1234567890abcdef1234567890abcdef"
+      }
+    },
+    {
+      "field": "threadsUsername",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "threads",
+        "normalization": "lowercase",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "ada_lovelace"
+      }
+    },
+    {
+      "field": "webchatGuestId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "webchat",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "guest-7f3c2a"
+      }
+    },
+    {
+      "field": "apiExternalId",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "in",
+        "notIn",
+        "isNotEmpty",
+        "isEmpty"
+      ],
+      "valueShapes": {
+        "eq": "scalar",
+        "ne": "scalar",
+        "in": "list",
+        "notIn": "list",
+        "isNotEmpty": "none",
+        "isEmpty": "none"
+      },
+      "identifier": {
+        "channel": "api",
+        "normalization": "asSent",
+        "maxListValues": 500,
+        "matches": "current",
+        "example": "customer-1001"
+      }
+    },
+    {
+      "field": "language",
+      "schemaKind": "multiSelect",
+      "optionSource": "languages",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "fullName",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "country",
+      "schemaKind": "multiSelect",
+      "optionSource": "countries",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "continent",
+      "schemaKind": "multiSelect",
+      "optionSource": "continents",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "gender",
+      "schemaKind": "select",
+      "optionSource": "gender",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "subscribedToBroadcast",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "contactCreatedAt",
+      "schemaKind": "datetime",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween"
+      ]
+    },
+    {
+      "field": "contactCreatedDateMinutesAgo",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "source",
+      "schemaKind": "multiSelect",
+      "optionSource": "contactSources",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "interactedInLast24h",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "conversationTransferredToHuman",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "followUp",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "archived",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "blocked",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "hasContactInfo",
+      "schemaKind": "multiSelect",
+      "optionSource": "contactInfoFilterValues",
+      "operators": [
+        "in",
+        "notIn",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "currentChannel",
+      "schemaKind": "multiSelect",
+      "optionSource": "channels",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "inbox",
+      "schemaKind": "multiSelect",
+      "optionSource": "inboxes",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "timezone",
+      "schemaKind": "multiSelect",
+      "optionSource": "timezones",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "followsBusinessOnInstagram",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "businessFollowsUserOnInstagram",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "verifiedAccountOnInstagram",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "followerCountOnInstagram",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "lastSent",
+      "schemaKind": "datetime",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween"
+      ]
+    },
+    {
+      "field": "lastDelivered",
+      "schemaKind": "datetime",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "isNotEmpty"
+      ],
+      "valueSource": {
+        "fixedValues": [],
+        "valueFormat": "datetime",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "lastSeen",
+      "schemaKind": "datetime",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween"
+      ]
+    },
+    {
+      "field": "lastSeenMinutesAgo",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "lastInteraction",
+      "schemaKind": "datetime",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "isNotEmpty"
+      ]
+    },
+    {
+      "field": "lastInteractionMinutesAgo",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "unreplied",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "unread",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "tags",
+      "schemaKind": "multiSelect",
+      "optionSource": "tags",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "subscribedToDripCampaign",
+      "schemaKind": "multiSelect",
+      "optionSource": "sequences",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "conversationAssigned",
+      "schemaKind": "multiSelect",
+      "optionSource": "assignees",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "entryPointsLinks",
+      "schemaKind": "multiSelect",
+      "optionSource": "reflinks",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "completedWhatsAppFlows",
+      "schemaKind": "multiSelect",
+      "optionSource": "whatsappFlows",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "whatsappFlows.list",
+        "scope": "broadcasts",
+        "fixedValues": [],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "sentMessage",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ],
+      "valueSource": {
+        "fixedValues": [],
+        "valueFormat": "text",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "keywordsReceived",
+      "schemaKind": "multiSelect",
+      "optionSource": "keywords",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "keywords.list",
+        "scope": "automation",
+        "fixedValues": [],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "executedFlow",
+      "schemaKind": "multiSelect",
+      "optionSource": "flows",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "flows.list",
+        "scope": "automation",
+        "fixedValues": [],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "executedStep",
+      "schemaKind": "multiSelect",
+      "optionSource": "flowNodes",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "flows.listNodes",
+        "scope": "automation",
+        "fixedValues": [],
+        "valueFormat": "flowId:nodeId",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "consecutiveAiFailures",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "questionnaireStarted",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "questionnaireInProgress",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "questionnaireFinished",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "votedOnPoll",
+      "schemaKind": "multiSelect",
+      "optionSource": "polls",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "lastComment",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "commentedOnPost",
+      "schemaKind": "multiSelect",
+      "optionSource": "channelPosts",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "phone",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "broadcastSent",
+      "schemaKind": "multiSelect",
+      "optionSource": "broadcasts",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "broadcastDelivered",
+      "schemaKind": "multiSelect",
+      "optionSource": "broadcasts",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "broadcastSeen",
+      "schemaKind": "multiSelect",
+      "optionSource": "broadcasts",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "broadcastClicked",
+      "schemaKind": "multiSelect",
+      "optionSource": "broadcasts",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "broadcastFailed",
+      "schemaKind": "multiSelect",
+      "optionSource": "broadcasts",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "email",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "emailWasVerified",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq"
+      ]
+    },
+    {
+      "field": "optedInForEmail",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq"
+      ]
+    },
+    {
+      "field": "emailSent",
+      "schemaKind": "multiSelect",
+      "optionSource": "emailTopics",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "emailTopics.list",
+        "scope": "broadcasts",
+        "fixedValues": [
+          "noTopic"
+        ],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "emailDelivered",
+      "schemaKind": "multiSelect",
+      "optionSource": "emailTopics",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "emailTopics.list",
+        "scope": "broadcasts",
+        "fixedValues": [
+          "noTopic"
+        ],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "emailOpened",
+      "schemaKind": "multiSelect",
+      "optionSource": "emailTopics",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "emailTopics.list",
+        "scope": "broadcasts",
+        "fixedValues": [
+          "noTopic"
+        ],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "emailClicked",
+      "schemaKind": "multiSelect",
+      "optionSource": "emailTopics",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "emailTopics.list",
+        "scope": "broadcasts",
+        "fixedValues": [
+          "noTopic"
+        ],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-23T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "fromCtwaAd",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "fromGoogleAd",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "clickedAd",
+      "schemaKind": "multiSelect",
+      "optionSource": "ads",
+      "operators": [
+        "in",
+        "notIn",
+        "eq",
+        "ne",
+        "isEmpty"
+      ],
+      "valueSource": {
+        "operation": "ads.listReferralAds",
+        "scope": "ads",
+        "fixedValues": [],
+        "valueFormat": "id",
+        "trackingStartedAt": "2026-10-26T00:00:00.000Z"
+      }
+    },
+    {
+      "field": "ctwaConversion",
+      "schemaKind": "multiSelect",
+      "optionSource": "ctwaConversionTypes",
+      "operators": [
+        "in",
+        "notIn",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "totalSpent",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "numberOfOrders",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "bought",
+      "schemaKind": "datetime",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween"
+      ]
+    },
+    {
+      "field": "boughtItems",
+      "schemaKind": "select",
+      "optionSource": "products",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "shoppingCartIsEmpty",
+      "schemaKind": "boolean",
+      "optionSource": "none",
+      "operators": [
+        "eq"
+      ]
+    },
+    {
+      "field": "shoppingCartContainsItems",
+      "schemaKind": "select",
+      "optionSource": "products",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty"
+      ]
+    },
+    {
+      "field": "shoppingCartSubtotal",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "shoppingCartTotal",
+      "schemaKind": "number",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isEmpty",
+        "gt",
+        "lt",
+        "gte",
+        "lte",
+        "isBetween",
+        "notBetween",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "lastUserInput",
+      "schemaKind": "text",
+      "optionSource": "none",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty",
+        "contains",
+        "notContains",
+        "startsWith",
+        "endsWith"
+      ]
+    },
+    {
+      "field": "lastUserInputType",
+      "schemaKind": "select",
+      "optionSource": "lastUserInputTypes",
+      "operators": [
+        "eq",
+        "ne",
+        "isNotEmpty",
+        "isEmpty"
+      ]
+    }
+  ],
+  "customFields": [],
+  "botFields": [],
+  "tags": [],
+  "pipelineItems": {
+    "pipelines": [],
+    "attributes": [
+      {
+        "attribute": "exists",
+        "operators": [
+          "isNotEmpty",
+          "isEmpty"
+        ],
+        "pipelineIdRequired": false,
+        "valueShape": "single",
+        "values": [
+          "any",
+          "open",
+          "won",
+          "lost"
+        ]
+      },
+      {
+        "attribute": "status",
+        "operators": [
+          "in",
+          "notIn"
+        ],
+        "pipelineIdRequired": false,
+        "valueShape": "list",
+        "values": [
+          "open",
+          "won",
+          "lost"
+        ]
+      },
+      {
+        "attribute": "stage",
+        "operators": [
+          "in",
+          "notIn"
+        ],
+        "pipelineIdRequired": true,
+        "valueShape": "list",
+        "values": []
+      },
+      {
+        "attribute": "priority",
+        "operators": [
+          "in",
+          "notIn"
+        ],
+        "pipelineIdRequired": false,
+        "valueShape": "list",
+        "values": [
+          "low",
+          "medium",
+          "high"
+        ]
+      }
+    ]
+  }
+}
