@@ -1,0 +1,5 @@
+
+> eden-terra@0.1.5 check:voice-policy
+> node scripts/check-voice-policy.cjs
+
+Voice policy gate passed: 341 source files; no native synthesis or native voice selector.

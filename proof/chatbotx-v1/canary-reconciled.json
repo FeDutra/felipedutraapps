@@ -1,0 +1,131 @@
+{
+  "id": "11811416890850931",
+  "createdAt": "2026-12-05T21:14:35.466Z",
+  "updatedAt": "2026-12-05T21:15:05.870Z",
+  "name": "PULSO · acolhimento · teste de integração",
+  "active": false,
+  "enableInInbox": false,
+  "currentVersionId": null,
+  "draftVersionId": null,
+  "workspaceId": "11811416159101353",
+  "folderId": null,
+  "flowVersions": [
+    {
+      "id": "11811416890965008",
+      "createdAt": "2026-12-05T21:14:35.466Z",
+      "workspaceId": "11811416159101353",
+      "flowId": "11811416890850931",
+      "nodes": [
+        {
+          "id": "11811416890802066",
+          "data": {
+            "name": "Send Message",
+            "details": {
+              "steps": [
+                {
+                  "id": "11811416890802067",
+                  "text": "Olá! Recebemos seu interesse. Este é um rascunho de teste interno da PULSO, sem envio.",
+                  "buttons": [],
+                  "stepType": "sendText"
+                }
+              ],
+              "beforeStep": {
+                "id": "11811416890802068",
+                "channel": "omnichannel",
+                "stepType": "chooseChannel"
+              },
+              "quickReplies": [],
+              "quickReplySettings": {
+                "retry": {
+                  "id": "11811416890802072",
+                  "target": null,
+                  "enabled": false,
+                  "message": "",
+                  "maxRetries": 3
+                },
+                "followUp": {
+                  "id": "11811416890802071",
+                  "unit": "days",
+                  "target": null,
+                  "enabled": false,
+                  "duration": 1
+                }
+              }
+            },
+            "isStartNode": true
+          },
+          "type": "sendMessage",
+          "measured": {
+            "width": 288,
+            "height": 100
+          },
+          "position": {
+            "x": 100,
+            "y": 100
+          }
+        },
+        {
+          "id": "11811416890818026",
+          "data": {
+            "name": "Send Message",
+            "details": {
+              "steps": [
+                {
+                  "id": "11811416890818027",
+                  "text": "Vamos organizar o próximo passo do atendimento.",
+                  "buttons": [],
+                  "stepType": "sendText"
+                }
+              ],
+              "beforeStep": {
+                "id": "11811416890818028",
+                "channel": "omnichannel",
+                "stepType": "chooseChannel"
+              },
+              "quickReplies": [],
+              "quickReplySettings": {
+                "retry": {
+                  "id": "11811416890818032",
+                  "target": null,
+                  "enabled": false,
+                  "message": "",
+                  "maxRetries": 3
+                },
+                "followUp": {
+                  "id": "11811416890818031",
+                  "unit": "days",
+                  "target": null,
+                  "enabled": false,
+                  "duration": 1
+                }
+              }
+            },
+            "isStartNode": false
+          },
+          "type": "sendMessage",
+          "measured": {
+            "width": 288,
+            "height": 100
+          },
+          "position": {
+            "x": 508,
+            "y": 100
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "11811416890818033",
+          "source": "11811416890802066",
+          "target": "11811416890818026",
+          "sourceHandle": "11811416890802066",
+          "targetHandle": "11811416890818026"
+        }
+      ],
+      "isDraft": true,
+      "isLatest": false,
+      "startNodeId": "11811416890802066"
+    }
+  ],
+  "welcomeMessageFlows": []
+}

@@ -1,0 +1,102 @@
+{
+  "created": {
+    "id": "11811416890850931",
+    "name": "PULSO · acolhimento · teste de integração",
+    "contextId": "pulso_business",
+    "workspaceId": "11811416159101353",
+    "revision": "8dfe5983d44e26f77d653d10dba718a9a226dd3d905d73dbdc903544774073c3",
+    "active": false,
+    "published": false,
+    "draftVersionId": "11811416890965008",
+    "messages": [
+      {
+        "nodeId": "11811416890802066",
+        "stepId": "11811416890802067",
+        "text": "Olá! Recebemos seu interesse. Este é um rascunho de teste interno da PULSO, sem envio."
+      },
+      {
+        "nodeId": "11811416890818026",
+        "stepId": "11811416890818027",
+        "text": "Vamos organizar o próximo passo do atendimento."
+      }
+    ],
+    "nodeCount": 2,
+    "edgeCount": 1,
+    "source": "ChatbotX Community",
+    "skill": "pulso-miniapp-workflows"
+  },
+  "saved": {
+    "id": "11811416890850931",
+    "name": "PULSO · acolhimento · teste de integração",
+    "contextId": "pulso_business",
+    "workspaceId": "11811416159101353",
+    "revision": "ddcc5ae5da5d3c95e0728e4199ddb9243ade10e08a02477b3373cb8354b70f21",
+    "active": false,
+    "published": false,
+    "draftVersionId": "11811416890965008",
+    "messages": [
+      {
+        "nodeId": "11811416890802066",
+        "stepId": "11811416890802067",
+        "text": "Olá! Recebemos seu interesse. Rascunho interno da PULSO: edição confirmada, sem envio."
+      },
+      {
+        "nodeId": "11811416890818026",
+        "stepId": "11811416890818027",
+        "text": "Vamos organizar o próximo passo do atendimento."
+      }
+    ],
+    "nodeCount": 2,
+    "edgeCount": 1,
+    "source": "ChatbotX Community",
+    "skill": "pulso-miniapp-workflows"
+  },
+  "read": {
+    "id": "11811416890850931",
+    "name": "PULSO · acolhimento · teste de integração",
+    "contextId": "pulso_business",
+    "workspaceId": "11811416159101353",
+    "revision": "ddcc5ae5da5d3c95e0728e4199ddb9243ade10e08a02477b3373cb8354b70f21",
+    "active": false,
+    "published": false,
+    "draftVersionId": "11811416890965008",
+    "messages": [
+      {
+        "nodeId": "11811416890802066",
+        "stepId": "11811416890802067",
+        "text": "Olá! Recebemos seu interesse. Rascunho interno da PULSO: edição confirmada, sem envio."
+      },
+      {
+        "nodeId": "11811416890818026",
+        "stepId": "11811416890818027",
+        "text": "Vamos organizar o próximo passo do atendimento."
+      }
+    ],
+    "nodeCount": 2,
+    "edgeCount": 1,
+    "source": "ChatbotX Community",
+    "skill": "pulso-miniapp-workflows"
+  },
+  "channels": {
+    "channels": [],
+    "contextId": "pulso_business"
+  },
+  "contacts": {
+    "contacts": [],
+    "pageCount": 0,
+    "contextId": "pulso_business"
+  },
+  "after": {
+    "contextId": "pulso_business",
+    "workspaceId": "11811416159101353",
+    "flows": [
+      {
+        "id": "11811416890850931",
+        "name": "PULSO · acolhimento · teste de integração",
+        "active": false
+      }
+    ],
+    "pageCount": 1,
+    "page": 1
+  }
+}

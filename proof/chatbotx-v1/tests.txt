@@ -1,0 +1,23 @@
+✔ contexto não configurado e comandos sociais recusados antes do motor (5.397626ms)
+✔ contextos não podem compartilhar workspace nem destinos remotos (1.177961ms)
+✔ criação é rascunho idempotente com token somente no servidor (218.265937ms)
+✔ edição preserva IDs, condições e arestas; revisão antiga não grava (180.777601ms)
+✔ motor não pode devolver fluxo de outro workspace (16.497595ms)
+✔ identidade HTTP é validada antes de qualquer operação (1.408211ms)
+✔ falha incerta mantém journal e não repete mutação (57.989189ms)
+✔ recusa de mutação tem recibo rejected, não sucesso (80.704352ms)
+✔ versão draft sem pointer é resolvida pelo flag e workspace reais (1.305569ms)
+✔ AutoClip e Corvo preservam identidade e revisão ao passar pela MESA (6.753969ms)
+✔ o evento comum entrega os dois objetos sem navegar para central genérica (0.696282ms)
+✔ as duas MESAS e bancadas expõem ida e volta no mesmo contrato (5.504214ms)
+✔ a leitura Corvo exige dona, contexto, objeto e revisão (0.812778ms)
+✔ logs de reunião guardam somente identidade e contagem (4.375786ms)
+✔ ChatbotX compartilha entrega exata sem perder contexto ou revisão hash (0.544287ms)
+ℹ tests 15
+ℹ suites 0
+ℹ pass 15
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 981.134771

@@ -1,0 +1,5 @@
+
+> eden-terra@0.1.5 check:agent-glyphs
+> node scripts/check-agent-glyphs.cjs
+
+11 canonical agent glyphs: no emoji text, accessible decoration, vectors use currentColor
