@@ -1,37 +1,42 @@
 'use client';
 import React,{createContext,useContext,useEffect,useState} from 'react';
+import dynamic from 'next/dynamic';
 import {AnimatePresence} from 'framer-motion';
 import {ContextGlass} from './ContextGlass';
 import {LoginScreen} from './auth/AuthGate';
 import {authService} from '@/shared/services/authService';
+import {resolveBusinessSection} from '../lib/businessDna';
 import {ClientProfile,OWNER_PROFILE,setClientProfile} from '../lib/clientProfiles';
-type State={profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
-const Context=createContext<State>({profile:OWNER_PROFILE,profiles:[OWNER_PROFILE],enabled:false,select:async()=>{},save:async p=>p});
+const BusinessWorkspace=dynamic(()=>import('./BusinessWorkspace'),{ssr:false,loading:()=> <div role="status" className="fixed bottom-8 right-8 text-xs">abrindo negócio…</div>});
+type State={profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;openBusiness:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
+const Context=createContext<State>({profile:OWNER_PROFILE,profiles:[OWNER_PROFILE],enabled:false,openBusiness:()=>{},select:async()=>{},save:async p=>p});
 export const useClientProfiles=()=>useContext(Context);
 async function api(input:unknown){const user=await authService.ensurePulsoAuthReady();const r=await fetch('/api/pulso/client-profiles',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify(input),credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error||'não foi possível ler o perfil');return data as {profiles:ClientProfile[];selected:string};}
 export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  const enabled=process.env.NEXT_PUBLIC_PULSO_BUSINESS_WEB==='1';
+ const [businessSection,setBusinessSection]=useState(()=>typeof window!=='undefined'?resolveBusinessSection(new URLSearchParams(window.location.search).get('business')):null);
+ const businessOpen=businessSection!==null;
+ function changeBusinessSection(section:string){const safe=resolveBusinessSection(section);if(!safe)return;setBusinessSection(safe);const u=new URL(location.href);u.searchParams.set('business',safe);history.replaceState(null,'',u);}
+ function openBusiness(){changeBusinessSection('overview');}
+ function closeBusiness(){setBusinessSection(null);const u=new URL(location.href);u.searchParams.delete('business');history.replaceState(null,'',u);}
  const [profile,setProfile]=useState(OWNER_PROFILE),[profiles,setProfiles]=useState([OWNER_PROFILE]),[ready,setReady]=useState(!enabled),[error,setError]=useState('');
  async function load(){setError('');try{const data=await api({action:'read'}),wanted=new URLSearchParams(location.search).get('client')||data.selected,p=data.profiles.find(p=>p.id===wanted);if(!p)throw Error('perfil não encontrado · escolha um perfil disponível');setClientProfile(p);setProfiles(data.profiles);setProfile(p);setReady(true);}catch(e){setError((e as Error).message);}}
- useEffect(()=>{if(enabled)void load();else setClientProfile(OWNER_PROFILE);},[enabled]);
- const value:State={profile,profiles,enabled,select:async id=>{const data=await api({action:'select',profileId:id});const next=data.profiles.find(p=>p.id===id);if(!next)throw Error('perfil não encontrado');setClientProfile(next);setProfiles(data.profiles);setProfile(next);const url=new URL(location.href);url.searchParams.set('client',id);history.replaceState(null,'',url);},save:async p=>{const data=await api({action:'save',profileId:p.id,revision:p.revision,businessName:p.businessName,setup:p.setup});const next=data.profiles.find(v=>v.id===p.id)!;setClientProfile(next);setProfiles(data.profiles);setProfile(next);return next;}};
+ useEffect(()=>{if(enabled)void Promise.resolve().then(load);else setClientProfile(OWNER_PROFILE);},[enabled]);
+ const value:State={profile,profiles,enabled,openBusiness,select:async id=>{const data=await api({action:'select',profileId:id});const next=data.profiles.find(p=>p.id===id);if(!next)throw Error('perfil não encontrado');setClientProfile(next);setProfiles(data.profiles);setProfile(next);const url=new URL(location.href);url.searchParams.set('client',id);history.replaceState(null,'',url);},save:async p=>{let data;try{data=await api({action:'save',profileId:p.id,revision:p.revision,businessName:p.businessName,setup:p.setup,businessDna:p.businessDna});}catch(error){try{const fresh=await api({action:'read'}),current=fresh.profiles.find(v=>v.id===p.id);if(current){setProfiles(fresh.profiles);setProfile(current);setClientProfile(current);}}catch{}throw error;}const next=data.profiles.find(v=>v.id===p.id)!;setClientProfile(next);setProfiles(data.profiles);setProfile(next);return next;}};
  if(!ready)return <div className="theme-her min-h-screen flex flex-col items-center justify-center gap-5 text-sm" role="status"><p>{error||'abrindo seu perfil…'}</p>{error&&<><button onClick={()=>void load()}>tentar novamente</button><LoginScreen compact onSuccess={()=>void load()}/></>}</div>;
- return <Context.Provider value={value}><React.Fragment key={profile.id}>{children}</React.Fragment></Context.Provider>;
+ return <Context.Provider value={value}><React.Fragment key={profile.id}>{children}</React.Fragment>{businessOpen&&profile.kind==='client'&&<BusinessWorkspace key={profile.id} initialSection={businessSection||'overview'} onSectionChange={changeBusinessSection} profile={profile} save={value.save} onClose={closeBusiness}/>}</Context.Provider>;
 }
-const field='block w-full bg-transparent py-3 text-sm outline-none border-b border-current/15';
+export async function loadProfileHistory(profileId:string){return await api({action:'history',profileId}) as unknown as {revisions:ClientProfile[]};}
+export function ClientProfileBusinessMenu({onOpen}:{onOpen:()=>void}){
+ const state=useClientProfiles();if(!state.enabled||state.profile.kind!=='client')return null;
+ return <button type="button" className="text-left text-sm py-2" onClick={()=>{onOpen();state.openBusiness();}}>negócio</button>;
+}
 export function ClientProfileControl({beforeChange}:{beforeChange:()=>Promise<boolean>}){
- const state=useClientProfiles(),[open,setOpen]=useState(false),[editing,setEditing]=useState(false),[draft,setDraft]=useState(state.profile),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- if(!state.enabled)return null;
- const dirty=JSON.stringify(draft.setup)!==JSON.stringify(state.profile.setup)||draft.businessName!==state.profile.businessName;
- function close(){if(dirty){setError('salve a configuração antes de fechar · edição preservada');return;}setOpen(false);}
- return <><button type="button" aria-label={'trocar perfil · '+state.profile.name} aria-haspopup="dialog" aria-expanded={open} className="text-[10px] md:text-xs tracking-wide bg-transparent border-none min-h-10 opacity-70 hover:opacity-100" onClick={()=>{setDraft(state.profile);setError('');setNotice('');setOpen(true)}}>[ {state.profile.name.toLocaleLowerCase('pt-BR')} ]</button>
- <AnimatePresence>{open&&<ContextGlass label="perfis de negócio" onClose={close}><header className="flex justify-between items-center gap-6 mb-6"><h2 className="text-xs tracking-widest">PERFIS</h2><button onClick={close} aria-label="fechar perfis" className="py-3">×</button></header>
- <div className="flex flex-wrap gap-6 mb-8" role="group" aria-label="selecionar perfil">{state.profiles.map(p=><button key={p.id} aria-pressed={p.id===state.profile.id} disabled={busy} className="text-sm py-3 disabled:opacity-50" onClick={async()=>{if(p.id===state.profile.id){setEditing(false);return;}if(dirty){setError('salve a configuração antes de trocar');return;}setBusy(true);setError('');try{if(await beforeChange()){await state.select(p.id);setOpen(false);}}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>{p.name}{p.id===state.profile.id?' · atual':''}</button>)}</div>
- <h3 className="font-light text-xl">{state.profile.businessName}</h3><p className="text-xs opacity-60 mt-3 mb-6">{state.profile.ambienteIds.join(' · ')} · todas as capacidades</p>
- {state.profile.kind==='client'&&<><p className="text-xs opacity-65 leading-6 mb-6">piloto na conta de Fe · contas e fontes são associadas a este negócio, sem herdar conexões pessoais.</p><button className="py-3 text-sm" onClick={()=>setEditing(v=>!v)} aria-expanded={editing}>configuração {editing?'−':'+'}</button>
- {editing&&<form className="space-y-6 mt-4" onSubmit={async e=>{e.preventDefault();setBusy(true);setError('');try{const saved=await state.save(draft);setDraft(saved);setNotice('configuração salva no perfil')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}><label className="block text-xs">negócio<input required maxLength={120} className={field} value={draft.businessName} onChange={e=>setDraft({...draft,businessName:e.target.value})}/></label>{([['business','sobre o negócio'],['voice','voz e identidade · hipótese revisável'],['people','pessoas e papéis'],['objective','objetivo atual'],['sourceNotes','contexto das fontes']] as const).map(([key,label])=><label className="block text-xs" key={key}>{label}<textarea rows={3} maxLength={6000} className={field+' resize-y'} value={draft.setup[key]} onChange={e=>setDraft({...draft,setup:{...draft.setup,[key]:e.target.value}})}/></label>)}<button disabled={busy||!dirty} className="text-sm py-3 disabled:opacity-40">{busy?'salvando…':'salvar configuração'}</button>{dirty&&<button type="button" disabled={busy} className="text-sm py-3 ml-5" onClick={()=>{setDraft(state.profile);setError('');setNotice('edição local descartada · perfil salvo preservado')}}>descartar edição local</button>}</form>}
- <section className="my-7 space-y-3"><h4 className="text-xs tracking-widest">FONTES VINCULADAS</h4>{state.profile.sources.map(s=><a key={s.url} href={s.url} data-presence-direct="true" target="_blank" rel="noreferrer" className="block text-sm py-2">{s.label} ↗</a>)}</section>
- <section className="text-xs leading-6 opacity-65"><p>Meta, contas bancárias e emissão fiscal: a configurar para este perfil.</p><p>Convites e acesso independente de clientes: ainda não habilitados neste piloto.</p><p>Agentes e ferramentas são comuns. Este piloto separa fontes de trabalho; ainda não é isolamento multiusuário.</p></section></>}
- {error&&<p role="alert" className="text-sm mt-5">{error}</p>}{notice&&<p role="status" className="text-sm mt-5">{notice}</p>}
+ const state=useClientProfiles(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ if(!state.enabled||state.profiles.length<2)return null;
+ return <><button type="button" aria-label={'trocar perfil · '+state.profile.name} aria-haspopup="dialog" aria-expanded={open} className="text-[10px] md:text-xs tracking-wide bg-transparent border-none min-h-10 opacity-70 hover:opacity-100" onClick={()=>{setError('');setOpen(true)}}>[ {state.profile.name.toLocaleLowerCase('pt-BR')} ]</button>
+ <AnimatePresence>{open&&<ContextGlass label="trocar negócio" onClose={()=>setOpen(false)}><header className="flex justify-between items-center gap-6 mb-6"><h2 className="text-xs tracking-widest">TROCAR NEGÓCIO</h2><button onClick={()=>setOpen(false)} aria-label="fechar perfis" className="py-3">×</button></header>
+ <div className="flex flex-col gap-3" role="group" aria-label="selecionar perfil">{state.profiles.map(p=><button key={p.id} aria-pressed={p.id===state.profile.id} disabled={busy} className="text-sm py-3 text-left disabled:opacity-50" onClick={async()=>{if(p.id===state.profile.id){setOpen(false);return;}setBusy(true);setError('');try{if(await beforeChange()){await state.select(p.id);setOpen(false);}}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>{p.name}{p.id===state.profile.id?' · atual':''}</button>)}</div>
+ {error&&<p role="alert" className="text-sm mt-5">{error}</p>}
  </ContextGlass>}</AnimatePresence></>;
 }

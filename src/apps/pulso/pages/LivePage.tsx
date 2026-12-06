@@ -38,7 +38,7 @@ import {WorkspaceChatOnlyError,workspaceAssistantFor,workspacePrompt,type Worksp
 import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/miniappAgentContext';
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
-import {ClientProfilesProvider,ClientProfileControl,useClientProfiles} from '../components/ClientProfiles';
+import {ClientProfilesProvider,ClientProfileControl,ClientProfileBusinessMenu,useClientProfiles} from '../components/ClientProfiles';
 import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext} from '../lib/clientProfiles';
 import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
@@ -7308,6 +7308,7 @@ ${data.transcription}`, {
             </aside>}
             {isHeaderMenuOpen && <MenuLens label="mais opções" align="end" className="pulso-more-menu" onClose={() => setIsHeaderMenuOpen(false)}>
                 <div className="flex flex-col gap-7 w-full max-w-[220px]" onClick={(e) => e.stopPropagation()}>
+                  <ClientProfileBusinessMenu onOpen={()=>setIsHeaderMenuOpen(false)}/>
                   <div className="flex items-center justify-between select-none">
                     <span className="text-[9px] font-light tracking-[0.24em] text-[#fbf9f5]/35 uppercase">menu</span>
                     <button

@@ -1,0 +1,316 @@
+{
+  "schemaVersion": 1,
+  "blocks": [
+    {
+      "id": "identity",
+      "label": "identidade e momento",
+      "question": "Vamos começar pela fundação. Me conta: qual é o nome da sua marca ou como você se posiciona no mercado? E qual nicho você atua?",
+      "fields": [
+        {
+          "id": "identity.brandName",
+          "label": "nome da marca / expert",
+          "multiline": false
+        },
+        {
+          "id": "identity.companyName",
+          "label": "nome da empresa",
+          "multiline": false
+        },
+        {
+          "id": "identity.niche",
+          "label": "nicho / mercado",
+          "multiline": false
+        },
+        {
+          "id": "identity.country",
+          "label": "país de operação",
+          "multiline": false
+        },
+        {
+          "id": "identity.operationType",
+          "label": "tipo de atuação",
+          "multiline": false
+        },
+        {
+          "id": "identity.history",
+          "label": "história do negócio",
+          "multiline": true
+        },
+        {
+          "id": "identity.currentMoment",
+          "label": "momento atual",
+          "multiline": true
+        },
+        {
+          "id": "identity.goals",
+          "label": "objetivos gerais",
+          "multiline": true
+        }
+      ]
+    },
+    {
+      "id": "positioning",
+      "label": "posicionamento e voz",
+      "question": "Quero entender como você quer ser percebido. Qual é o maior diferencial desta marca? O que a separa dos outros no seu mercado?",
+      "fields": [
+        {
+          "id": "positioning.attributes",
+          "label": "atributos principais da marca",
+          "multiline": true
+        },
+        {
+          "id": "positioning.differentials",
+          "label": "diferenciais competitivos",
+          "multiline": true
+        },
+        {
+          "id": "positioning.currentPerception",
+          "label": "percepção atual do mercado",
+          "multiline": true
+        },
+        {
+          "id": "positioning.desiredPerception",
+          "label": "percepção desejada",
+          "multiline": true
+        },
+        {
+          "id": "positioning.voiceTone",
+          "label": "tom de voz",
+          "multiline": false
+        },
+        {
+          "id": "positioning.brandLanguage",
+          "label": "linguagem da marca",
+          "multiline": true
+        },
+        {
+          "id": "positioning.wordsIn",
+          "label": "palavras e conceitos que combinam",
+          "multiline": true
+        },
+        {
+          "id": "positioning.wordsOut",
+          "label": "palavras e conceitos que não combinam",
+          "multiline": true
+        }
+      ]
+    },
+    {
+      "id": "persona",
+      "label": "público e mercado",
+      "question": "Agora me fala de quem você quer impactar. Descreva o cliente ideal — não só dados demográficos, mas o que essa pessoa sente, o que a preocupa, o que ela sonha.",
+      "fields": [
+        {
+          "id": "persona.mainPersona",
+          "label": "persona principal",
+          "multiline": true
+        },
+        {
+          "id": "persona.pains",
+          "label": "principais dores",
+          "multiline": true
+        },
+        {
+          "id": "persona.dreams",
+          "label": "sonhos e desejos",
+          "multiline": true
+        },
+        {
+          "id": "persona.fears",
+          "label": "medos e resistências",
+          "multiline": true
+        },
+        {
+          "id": "persona.beliefs",
+          "label": "crenças limitantes",
+          "multiline": true
+        },
+        {
+          "id": "persona.awarenessLevel",
+          "label": "nível de consciência",
+          "multiline": false
+        },
+        {
+          "id": "persona.competitors",
+          "label": "concorrentes",
+          "multiline": true
+        }
+      ]
+    },
+    {
+      "id": "products",
+      "label": "produtos e ofertas",
+      "question": "Me fala dos seus produtos. Qual é a oferta principal hoje? Qual transformação ela entrega? E como está estruturada sua esteira?",
+      "fields": [
+        {
+          "id": "products.mainOffer",
+          "label": "oferta principal",
+          "multiline": false
+        },
+        {
+          "id": "products.mainTicket",
+          "label": "ticket da oferta principal",
+          "multiline": false
+        },
+        {
+          "id": "products.mainTransformation",
+          "label": "transformação prometida",
+          "multiline": true
+        },
+        {
+          "id": "products.productList",
+          "label": "esteira completa",
+          "multiline": true
+        },
+        {
+          "id": "products.upsell",
+          "label": "upsell / order bump",
+          "multiline": true
+        },
+        {
+          "id": "products.recurrence",
+          "label": "modelo de recorrência",
+          "multiline": false
+        }
+      ]
+    },
+    {
+      "id": "channels",
+      "label": "canais e comercial",
+      "question": "Quais são os canais onde sua audiência está? E onde acontece a maior parte das suas vendas?",
+      "fields": [
+        {
+          "id": "channels.instagram",
+          "label": "instagram",
+          "multiline": false
+        },
+        {
+          "id": "channels.youtube",
+          "label": "youtube",
+          "multiline": false
+        },
+        {
+          "id": "channels.tiktok",
+          "label": "tiktok",
+          "multiline": false
+        },
+        {
+          "id": "channels.email",
+          "label": "email marketing",
+          "multiline": false
+        },
+        {
+          "id": "channels.whatsapp",
+          "label": "whatsapp / grupos",
+          "multiline": false
+        },
+        {
+          "id": "channels.paidTraffic",
+          "label": "tráfego pago",
+          "multiline": false
+        },
+        {
+          "id": "channels.priorityChannels",
+          "label": "canais prioritários",
+          "multiline": true
+        }
+      ]
+    },
+    {
+      "id": "operations",
+      "label": "pessoas e operação",
+      "question": "Como está a operação hoje? Você trabalha sozinho ou tem equipe? Quais são os maiores gargalos que travam o crescimento?",
+      "fields": [
+        {
+          "id": "operations.teamSize",
+          "label": "tamanho da equipe",
+          "multiline": false
+        },
+        {
+          "id": "operations.existingRoles",
+          "label": "cargos existentes",
+          "multiline": true
+        },
+        {
+          "id": "operations.tools",
+          "label": "ferramentas já usadas",
+          "multiline": true
+        },
+        {
+          "id": "operations.bottlenecks",
+          "label": "gargalos operacionais",
+          "multiline": true
+        },
+        {
+          "id": "operations.contentStructure",
+          "label": "estrutura de conteúdo",
+          "multiline": true
+        }
+      ]
+    },
+    {
+      "id": "financials",
+      "label": "financeiro e metas",
+      "question": "Vamos falar de números. Qual é o faturamento atual? Quão urgente é o próximo resultado para você?",
+      "fields": [
+        {
+          "id": "financials.historicalRevenue",
+          "label": "faturamento histórico",
+          "multiline": false
+        },
+        {
+          "id": "financials.currentRevenue",
+          "label": "faturamento atual / recente",
+          "multiline": false
+        },
+        {
+          "id": "financials.fixedCosts",
+          "label": "custo fixo mensal",
+          "multiline": false
+        },
+        {
+          "id": "financials.healthPerception",
+          "label": "saúde financeira percebida",
+          "multiline": false
+        },
+        {
+          "id": "financials.goals",
+          "label": "metas financeiras",
+          "multiline": true
+        },
+        {
+          "id": "financials.urgency",
+          "label": "urgência por resultado",
+          "multiline": false
+        }
+      ]
+    },
+    {
+      "id": "history",
+      "label": "histórico e aprendizados",
+      "question": "Qual foi a melhor campanha que você já fez? Quanto faturou, o que funcionou? E o que nunca mais repetiria?",
+      "fields": [
+        {
+          "id": "history.bestCampaign",
+          "label": "melhor campanha já feita",
+          "multiline": true
+        },
+        {
+          "id": "history.worstCampaign",
+          "label": "campanha mais difícil",
+          "multiline": true
+        },
+        {
+          "id": "history.usedStrategies",
+          "label": "estratégias já usadas",
+          "multiline": true
+        },
+        {
+          "id": "history.learnings",
+          "label": "principais aprendizados",
+          "multiline": true
+        }
+      ]
+    }
+  ]
+}

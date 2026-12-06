@@ -19,7 +19,7 @@ const {createClientProfilesApi}=require('./client-profiles-api.cjs');
 test('profile bootstrap is idempotent, setup persists with revision and does not modify legacy',async()=>{
  const docs=new Map([['workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi',{id:'trabalho_sara-perondi',label:'SARA PERONDI'}]]);
  const ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
- const db={doc:ref,runTransaction:async fn=>fn({get:async r=>r.get(),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
+ const db={doc:ref,runTransaction:async fn=>fn({get:async r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
  const h=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})}).handle;
  for(let n=0;n<2;n++){const out=res();await h(req({action:'read'}),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles.length,2);}
  assert.equal(docs.size,9);const old=docs.get('workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi');assert.deepEqual(old,{id:'trabalho_sara-perondi',label:'SARA PERONDI'});

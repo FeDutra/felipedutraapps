@@ -1,5 +1,6 @@
+import type {BusinessDna} from './businessDna';
 import type {AmbienteId} from './ambientes';
-export type ClientProfile={id:string;name:string;businessName:string;kind:'owner'|'client';ambienteIds:AmbienteId[];revision:number;setup:{business:string;voice:string;people:string;objective:string;sourceNotes:string};sources:{label:string;url:string}[];contextIds:string[];areaIds:string[];linkedContextIds:string[];linkedProjectIds:string[];capabilities:'all';access:'owner-pilot'};
+export type ClientProfile={id:string;name:string;businessName:string;kind:'owner'|'client';ambienteIds:AmbienteId[];revision:number;businessDna?:BusinessDna;setup:{business:string;voice:string;people:string;objective:string;sourceNotes:string};sources:{label:string;url:string}[];contextIds:string[];areaIds:string[];linkedContextIds:string[];linkedProjectIds:string[];capabilities:'all';access:'owner-pilot'};
 export const OWNER_PROFILE:ClientProfile={id:'fe',name:'FE',businessName:'Felipe Dutra',kind:'owner',ambienteIds:['business','studio','self','home','out'],revision:1,setup:{business:'',voice:'',people:'',objective:'',sourceNotes:''},sources:[],contextIds:[],areaIds:[],linkedContextIds:[],linkedProjectIds:[],capabilities:'all',access:'owner-pilot'};
 // Set only by the authenticated profile boundary before mounting LIVE. Not an auth boundary.
 let active:ClientProfile=OWNER_PROFILE;
@@ -16,4 +17,4 @@ export function recordInClientProfile(record:{profileId?:unknown;contextId?:unkn
  if(record.contextId&&contextInClientProfile(record.contextId,profile))return true;
  return profile.areaIds.includes(String(record.areaRef||record.areaId||record.id||''));
 }
-export function clientProfileContext(profile=active){return {id:profile.id,name:profile.name,businessName:profile.businessName,ambienteIds:profile.ambienteIds,access:profile.access,capabilities:'all',setup:profile.setup,sources:profile.sources,dataPolicy:'Somente contexto e fontes explicitamente vinculados a este perfil. Capacidade comum não autoriza dados, contas ou credenciais de outros perfis.'};}
+export function clientProfileContext(profile=active){return {id:profile.id,name:profile.name,businessName:profile.businessName,ambienteIds:profile.ambienteIds,access:profile.access,capabilities:'all',setup:profile.setup,businessDna:profile.businessDna,sources:profile.sources,dataPolicy:'Somente contexto e fontes explicitamente vinculados a este perfil. Capacidade comum não autoriza dados, contas ou credenciais de outros perfis.'};}
