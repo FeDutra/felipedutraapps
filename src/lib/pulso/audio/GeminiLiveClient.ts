@@ -28,6 +28,8 @@ export type GeminiLiveState =
   | 'error';
 
 export interface GeminiLiveConfig {
+  /** The legacy relay reads owner-wide accounts; client profiles use canonical requests. */
+  allowLegacyQuickReads?: boolean;
   playbackOnly?: boolean;
   beforeMicrophone?: () => Promise<void>;
   conversation?: Omit<LaneOptions, 'send' | 'play' | 'interrupt' | 'error'>;
@@ -919,6 +921,9 @@ export class GeminiLiveClient {
     args: Record<string, unknown>,
     timeoutMs = 5_000,
   ): Promise<PresenceQuickReadResult> {
+    if (this.config.allowLegacyQuickReads === false) {
+      return Promise.resolve({ requestId: '', ok: false, errorCode: 'profile_source_not_associated' });
+    }
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       return Promise.resolve({ requestId: '', ok: false, errorCode: 'relay_unavailable' });
     }

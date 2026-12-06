@@ -353,3 +353,13 @@ test('saudação seguida de pedido não autoriza fala operacional espontânea', 
     client.stop();
   }
 });
+
+
+test('perfil cliente não envia quickRead ao relay legado e mantém o caminho canônico disponível', async () => {
+  const { client, sent } = createHarness();
+  Object.assign(client, { config: { allowLegacyQuickReads: false } });
+  const result = await client.requestQuickRead('calendar_today', { profileId: 'sara' });
+  assert.equal(result.ok, false);
+  assert.equal(result.errorCode, 'profile_source_not_associated');
+  assert.equal(sent.length, 0);
+});

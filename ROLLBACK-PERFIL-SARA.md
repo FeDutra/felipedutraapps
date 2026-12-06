@@ -8,3 +8,7 @@ Base preservada: `/root/projects/worktrees/pulso-chatbotx-advanced-20261205`, SH
 4. Se o daemon EIXO receber v1.13, parent deve guardar arquivo/launcher/DB WAL em backup apropriado antes da promoção. Reverter código não apagar metadata/profileId, pedidos nem recibos; não reencaminhar execução já existente.
 5. Patch do worker/runtime possui próprio recibo e rollback, fora deste worktree. Reverter frontend não deve desabilitar os guardas de requests já persistidos.
 6. Não alterar a candidata durante a coleta final de prova. Guardar fonte/SHA/runner/destino em recibo antes/depois.
+
+## Consumidores antigos
+
+Apps instalados/web oficial sem `profileId` não foram atualizados neste corte e podem listar registros `client_*` compartilhados. Reverter o runner não reverte o cadastro persistido; usar o frontend novo com Fe selecionado é a primeira reversão. Para rollback de fonte, preservar os filtros de perfis e guardas do runtime ou preparar explicitamente uma versão compatível. Não ocultar esse limite como se a candidata homologasse todos os consumidores.

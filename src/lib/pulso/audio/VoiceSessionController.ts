@@ -30,6 +30,7 @@ export type VoiceSessionState =
   | 'error';
 
 export interface VoiceSessionConfig {
+  allowLegacyQuickReads?: boolean;
   playbackOnly?: boolean;
   conversationContext?: ConversationSnapshot;
   usePersistentConversation?: boolean;
@@ -855,6 +856,7 @@ export class VoiceSessionController {
     let capturedTurnConfig = this.config;
     this.geminiLiveClient = new GeminiLiveClient({
       relayUrl,
+      allowLegacyQuickReads: this.config.allowLegacyQuickReads,
       playbackOnly: this.config.playbackOnly,
       beforeMicrophone: contextReady ? () => contextReady! : undefined,
       conversation: this.config.usePersistentConversation ? {

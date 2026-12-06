@@ -1,0 +1,28 @@
+process.umask(0o077);
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{parseEnv}=require('node:util');
+const ROOT=path.resolve(__dirname,'..'),ORIGIN=process.env.TEST_ORIGIN||'http://127.0.0.1:3116';
+const OUT=process.env.TEST_OUT||'/tmp/pulso-profile-drafts-proof';fs.mkdirSync(OUT,{recursive:true});
+const rq=require('module').createRequire(ROOT+'/package.json');
+const {initializeApp,cert}=rq('firebase-admin/app'),{getAuth}=rq('firebase-admin/auth');
+const {chromium}=require('/usr/lib/node_modules/openclaw/node_modules/playwright-core'),esbuild=require('/usr/lib/node_modules/openclaw/node_modules/esbuild');
+(async()=>{const app=initializeApp({credential:cert(require('/root/.openclaw/secrets/lotus-openclaw-felipedutraapps.json'))},'profile-ui-'+Date.now());
+const browser=await chromium.launch({headless:true,executablePath:'/opt/google/chrome/chrome',args:['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server']});
+const page=await browser.newPage({viewport:{width:1440,height:960},reducedMotion:'reduce'});page.setDefaultTimeout(30000);page.setDefaultNavigationTimeout(120000);const errors=[];page.on('pageerror',e=>errors.push(e.message));
+try{
+const manifest=await(await fetch(ORIGIN+'/__pulso_preview')).json();assert.equal(manifest.productionAccess,true);
+await page.goto(ORIGIN+'/',{waitUntil:'domcontentloaded'});
+const env=parseEnv(fs.readFileSync(ROOT+'/.env.production','utf8'));const user=await getAuth(app).getUserByEmail('felipemachadodutra@gmail.com'),token=await getAuth(app).createCustomToken(user.uid);
+const config={apiKey:env.NEXT_PUBLIC_FIREBASE_API_KEY,authDomain:env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,projectId:env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,appId:env.NEXT_PUBLIC_FIREBASE_APP_ID};
+const bundle=esbuild.buildSync({stdin:{contents:"import{initializeApp}from'firebase/app';import{getAuth,signInWithCustomToken}from'firebase/auth';window.signInProof=async(c,t)=>signInWithCustomToken(getAuth(initializeApp(c)),t);window.proofToken=()=>getAuth().currentUser.getIdToken();",resolveDir:ROOT},bundle:true,write:false,platform:'browser'}).outputFiles[0].text;
+await page.addScriptTag({content:bundle});await page.evaluate(async({config,token})=>window.signInProof(config,token),{config,token});
+await page.goto(ORIGIN+'/pulso/live/?client=fe',{waitUntil:'domcontentloaded'});await page.locator('[data-pulso-navigation-root]').waitFor({timeout:90000});
+
+const checkpoints=[];async function checkpoint(step){const values=await page.evaluate(()=>Object.fromEntries(Object.entries(localStorage).filter(([k,v])=>k.startsWith('pulso_draft_')&&v.startsWith('rascunho técnico '))));const context=await page.locator('[data-composer-context]').getAttribute('data-composer-context').catch(()=>null);checkpoints.push({step,context,values});fs.writeFileSync(OUT+'/checkpoints.json',JSON.stringify(checkpoints,null,2));}
+async function choose(from,to){await checkpoint('before '+from+' to '+to);await page.getByRole('button',{name:'trocar perfil · '+from,exact:true}).click();await page.getByRole('button',{name:to,exact:true}).click();await page.getByRole('button',{name:'trocar perfil · '+to,exact:true}).waitFor();await page.waitForFunction(profile=>{const id=document.querySelector('[data-composer-context]')?.getAttribute('data-composer-context');return id===(profile==='SARA'?'client_sara_business':'pulso_business');},to);await checkpoint('after '+from+' to '+to);}
+async function live(){const expand=page.getByRole('button',{name:'expandir LIVE',exact:true}),textbox=page.getByRole('textbox',{name:'mensagem',exact:true});await Promise.race([expand.waitFor({state:'visible'}),textbox.waitFor({state:'visible'})]);if(!await textbox.isVisible()){await checkpoint('before expand LIVE');await expand.click();}await textbox.waitFor({state:'visible'});return textbox;}
+await choose('FE','SARA');const sara=await live();await sara.fill('rascunho técnico Sara · sem envio');await page.waitForFunction(()=>Object.keys(localStorage).some(k=>k.includes('client_sara_')&&String(localStorage.getItem(k)).includes('rascunho técnico Sara')));
+await choose('SARA','FE');let fe=await live();assert.notEqual(await fe.inputValue(),'rascunho técnico Sara · sem envio');await fe.fill('rascunho técnico Fe · sem envio');await page.waitForFunction(()=>Object.keys(localStorage).some(k=>!k.includes('client_sara_')&&String(localStorage.getItem(k)).includes('rascunho técnico Fe')));
+await choose('FE','SARA');let restored=await live();await page.waitForFunction(()=>document.querySelector('[aria-label=mensagem]')?.value==='rascunho técnico Sara · sem envio');assert.equal(await restored.inputValue(),'rascunho técnico Sara · sem envio');await restored.fill('');await page.screenshot({path:OUT+'/sara-live.png'});
+await choose('SARA','FE');fe=await live();await page.waitForFunction(()=>document.querySelector('[aria-label=mensagem]')?.value==='rascunho técnico Fe · sem envio');assert.equal(await fe.inputValue(),'rascunho técnico Fe · sem envio');await fe.fill('');
+await checkpoint('cleared');const result={ok:true,checkpoints,saraDraftRestored:true,ownerDraftRestored:true,crossProfileDraftAbsent:true,noMessagesSent:true,technicalDraftsCleared:true,errors};fs.writeFileSync(OUT+'/receipt.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result));
+}catch(e){await page.screenshot({path:OUT+'/failure.png'}).catch(()=>{});fs.writeFileSync(OUT+'/failure-dom.txt',await page.locator('body').innerText().catch(()=>''));fs.writeFileSync(OUT+'/failure.log',e.stack);console.error(e.stack);process.exitCode=1;}finally{await browser.close();}})();

@@ -6049,6 +6049,7 @@ ${data.transcription}`, {
       presentedPresenceResultsRef.current.clear();
 
       const controller = new VoiceSessionController({
+        allowLegacyQuickReads: clientProfile.kind === 'owner',
         playbackOnly: purpose==='chat',
         usePersistentConversation: process.env.NEXT_PUBLIC_PULSO_PRESENCE_CONVERSATION === '1' || new URLSearchParams(window.location.search).get('presence_conversation') === '1',
         conversationContext: presenceConversationContext,
@@ -6189,6 +6190,7 @@ ${data.transcription}`, {
   }, [togglePresenceMode,immersivePresence]);
 
   const handleInputChange = React.useCallback((e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    currentTextRef.current = e.target.value;
     setInputMessage(e.target.value);
     if (voiceState === 'recording_once') setVoiceState('idle');
     
@@ -7264,7 +7266,7 @@ ${data.transcription}`, {
         </div>
 
         <div className="ml-auto flex items-center gap-2 md:gap-6">
-          <ClientProfileControl beforeChange={async()=>{if(pendingAttachments.length||Object.keys(uploadingFiles).length||recordingCycleActiveRef.current||['recording_once','transcribing','submitting','recording_meeting'].includes(voiceState)){setToastMessage('conclua o envio ou a gravação antes de trocar de perfil · material preservado');return false;}if(!await preserveWorkspace())return false;persistDraft(sendTargetContextNode.contextId,currentTextRef.current);exitPresenceMode();return true;}}/>
+          <ClientProfileControl beforeChange={async()=>{if(pendingAttachments.length||Object.keys(uploadingFiles).length||recordingCycleActiveRef.current||['recording_once','transcribing','submitting','recording_meeting'].includes(voiceState)){setToastMessage('conclua o envio ou a gravação antes de trocar de perfil · material preservado');return false;}if(!await preserveWorkspace())return false;persistDraft(sendTargetContextNode.contextId,inputMessage);exitPresenceMode();return true;}}/>
           <button type="button" aria-label={'trocar ambiente · '+AMBIENTE_LABELS[ambienteView]} aria-haspopup="dialog" aria-expanded={ambientePickerOpen} onClick={()=>setAmbientePickerOpen(true)} className="bg-transparent border-none text-white/60 hover:text-white"><AmbienteGlyph id={ambienteView}/></button>
           <AnimatePresence>{ambientePickerOpen&&<AmbientePicker view={ambienteView} onChange={view=>{void changeAmbiente(view);}} onClose={()=>setAmbientePickerOpen(false)}/>}</AnimatePresence>
           <button
@@ -8064,6 +8066,7 @@ ${data.transcription}`, {
                 }}
                 placeholder={placeholderText}
                 aria-label="mensagem"
+                data-composer-context={sendTargetContextNode.contextId}
                 disabled={isBlocked || voiceState === 'transcribing'}
                 rows={1}
                 lang="pt-BR"

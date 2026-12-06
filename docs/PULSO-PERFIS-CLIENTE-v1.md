@@ -35,6 +35,8 @@ EIXO: motor v1.13 anuncia `profileExecution`. O dispatch de cliente valida vínc
 
 `owner-pilot` é propositalmente explícito: Fe operando o cliente na conta de Fe. Não equivale a isolamento multitenant. As regras Firestore existentes e a topologia runtime/serviços compartilhada não foram substituídas. Nenhum convite, conta cliente, VPS, assinatura, nova credencial, publicação ou mensagem a terceiro foi criado por esta implementação.
 
+Os registros `client_*` de áreas/sessões e os pedidos com `profileId` permanecem em coleções compartilhadas. Apps instalados e a web oficial antigos não receberam esta filtragem e podem exibi-los nas listas pessoais. Portanto a segmentação deste piloto vale para a candidata atualizada, não para todos os consumidores; não promover nem reverter para um frontend sem o filtro supondo isolamento universal.
+
 ## Caminho de produto para a VPS do cliente
 
 Pacote comum versionado: interface, agentes, catálogo de skills, contratos, adapters e migrações. Pacote privado do cliente: perfil, membros/permissões, fontes, projetos, arquivos, referências protegidas, histórico, parâmetros dos motores. Separar código/competência comum de dados/segredos. Cada instância precisa de autenticação própria, isolamento de coleções/armazenamento e conectores, backups/restauração, limites medidos e faturamento explícito. Crescimento de volume não deve copiar indiscriminadamente o workspace de Fe. Nenhuma infraestrutura foi provisionada nesta etapa.
@@ -50,3 +52,11 @@ Pacote comum versionado: interface, agentes, catálogo de skills, contratos, ada
 `node --test scripts/client-profiles.test.cjs`: escopo canônico, contexto falso/legado rejeitado, contas globais não herdadas, EIXO delimitado, bootstrap/memória sem fontes pessoais e bytes de áudio preservados.
 
 Typecheck global mantém a dívida preexistente; comparar `/tmp/pulso-profile-baseline-tsc.txt` e candidato normalizando linhas. Build webpack é necessário em worktree com node_modules compartilhado: Turbopack rejeita symlink fora da raiz. Publicação e prova no navegador pertencem ao recibo da Lótus, não são presumidas deste documento.
+
+## Correção de continuidade · 06/12/2026
+
+O guard de troca de perfil persiste o valor atual do compositor, não o ref legado alimentado principalmente por voz. Digitação manual também sincroniza esse ref. O teste de ida/volta entre Fe e Sara deve verificar conteúdo e chave de contexto em cada etapa, sem enviar mensagens e sem apagar rascunhos autorais.
+
+## Voz e relay legado
+
+A lane persistente usa `presence-knowledge-api`/pedido canônico. O atalho antigo `quickRead` do relay ainda conhece contas globais do proprietário. O cliente bloqueia o envio desse atalho em perfis de cliente (`allowLegacyQuickReads=false`); na lane antiga, o resultado indisponível prossegue pelo pedido canônico com contexto. Acrescentar `profileId` aos argumentos não resolveria o servidor antigo, que o ignora. Não houve alteração no serviço relay; sua segmentação server-side permanece requisito para acesso independente de clientes.
