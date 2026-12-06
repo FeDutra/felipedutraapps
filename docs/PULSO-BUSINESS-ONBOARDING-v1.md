@@ -25,3 +25,9 @@ Rascunho local porprofileId+baseRevision; fechar/reabrir recupera. Conflito atua
 ## Limites
 
 Sem login independente, gestão de membros, OAuthDriveCalendar, motores/configuração de credenciais ou isolamento multitenant comercial. O menu não inventa ações dessas capacidades. Não há geração de rota estratégica por modelo ou entrevista que extrai campos automaticamente neste corte. Estrutura preparada para consumidor Core por contrato neutro; adapter atual continua Firestore/owner-pilot. Publicação, migração ou deploy ficam com coordenadora após prova.
+
+## Revisão visual · 06/12/2026
+
+- A superfície de negócio aplica blur de fundo diretamente na própria lente, em classe isolada, sem mudar os demais consumidores de `ContextGlass`. Corrige texto/glifos do dock legíveis atrás dos campos no desktop; material permanece translúcido e pigmentado pelo tema.
+- Revisões exibem carregamento, falha com tentativa explícita e vazio confirmado separadamente. Capturas devem esperar `.business-revision` ou o estado vazio/erro; a abertura da seção não comprova término da consulta.
+- Prova local de material: lab estático existente, somente CSS/classe do patch injetados em página de teste isolada; não substitui a prova final do bundle integrado.
