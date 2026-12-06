@@ -29,6 +29,7 @@ const handleAutoClip = require('./autoclip-api.cjs').createAutoClipApi();
 const handleCorvo = require('./corvo-api.cjs').createCorvoApi();
 const handleMeetily = require('./meetily-api.cjs').createMeetilyApi();
 const {BUSINESS_PREVIEW_CSP}=require('./preview-security.cjs');
+const staticPreview=process.env.PULSO_PREVIEW_STATIC==='1';
 const realBusiness = process.env.PULSO_BUSINESS_WEB === '1';
 const port = Number(process.env.PORT || 3108);
 const internalPort = Number(process.env.PULSO_PREVIEW_INTERNAL_PORT || 33108);
@@ -53,7 +54,8 @@ if (realBusiness) {
   env.NEXT_PUBLIC_PULSO_BUSINESS_WEB = '1';
   env.NEXT_PUBLIC_PULSO_PRESENCE_CONVERSATION = '1';
 }
-const next = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', String(internalPort)], {
+env.PULSO_PREVIEW_INTERNAL_PORT=String(internalPort);
+const next = spawn(process.execPath, staticPreview ? [path.join(__dirname,'preview-static.cjs')] : [require.resolve('next/dist/bin/next'), 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', String(internalPort)], {
   cwd: path.resolve(__dirname, '..'), env, stdio: 'inherit',
 });
 const proxy = http.createServer(async (request, response) => {
@@ -64,7 +66,7 @@ const proxy = http.createServer(async (request, response) => {
   catch { response.writeHead(400); return response.end(); }
   if (pathname === '/__pulso_preview') {
     response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-    return response.end(JSON.stringify({ revision, mode:'development', data:realBusiness ? 'canonical-firestore' : 'local-browser', productionAccess:realBusiness, hotReload:true, privatePreview:true }));
+    return response.end(JSON.stringify({ revision, mode:staticPreview?'production-static':'development', data:realBusiness ? 'canonical-firestore' : 'local-browser', productionAccess:realBusiness, hotReload:!staticPreview, privatePreview:true }));
   }
   if(realBusiness && await clientProfiles.handle(request,response,pathname))return;
   if(realBusiness && pathname.startsWith('/api/')){request=await profileBoundary(request,response,pathname);if(!request)return;}
@@ -105,7 +107,7 @@ const proxy = http.createServer(async (request, response) => {
     response.writeHead(result.statusCode, {
       ...result.headers,
       'content-security-policy': realBusiness ? BUSINESS_PREVIEW_CSP : `connect-src 'self';`,
-      'cache-control': 'no-store',
+      'cache-control': staticPreview && pathname.startsWith('/_next/static/') ? 'public, max-age=31536000, immutable' : 'no-store',
       'x-pulso-preview': 'isolated-local-data',
     });
     result.pipe(response);
@@ -117,7 +119,7 @@ const proxy = http.createServer(async (request, response) => {
   request.pipe(upstream);
 });
 proxy.on('upgrade', (request, socket, head) => {
-  if (!request.url.startsWith('/_next/')) return socket.destroy();
+  if (staticPreview || !request.url.startsWith('/_next/')) return socket.destroy();
   const upstream = net.connect(internalPort, '127.0.0.1', () => {
     upstream.write(`${request.method} ${request.url} HTTP/${request.httpVersion}\r\n` + request.rawHeaders.reduce((lines, value, index, values) => index % 2 ? lines : lines + `${value}: ${values[index + 1]}\r\n`, '') + '\r\n');
     if (head.length) upstream.write(head);
@@ -126,7 +128,7 @@ proxy.on('upgrade', (request, socket, head) => {
   upstream.on('error', () => socket.destroy());
   socket.on('error', () => upstream.destroy());
 });
-proxy.listen(port, '127.0.0.1', () => console.log(`PULSO preview listening on loopback port ${port}; hot reload enabled.`));
+proxy.listen(port, '127.0.0.1', () => console.log(`PULSO preview listening on loopback port ${port}; mode=${staticPreview ? 'production-static' : 'development'}.`));
 let stopping = false;
 function stop() {
   if (stopping) return;
