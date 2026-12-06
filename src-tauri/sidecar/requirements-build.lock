@@ -1,0 +1,42 @@
+# Direct and transitive dependencies used to build the Kokoro sidecar.
+# Keep this file fully pinned: the CI artifact is part of the release, not a
+# developer convenience environment.
+altgraph==0.17.5
+attrs==26.1.0
+babel==2.19.0
+cffi==2.1.1
+cloudpickle==3.1.3
+csvw==4.2.0
+dlinfo==2.0.0
+espeakng-loader==0.2.4
+flatbuffers==25.12.19
+isodate==0.7.2
+joblib==1.6.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+kokoro-onnx==0.5.0
+language-tags==1.3.2
+numpy==2.4.6
+# 1.22.1 is the newest pinned release here with a macOS universal2 wheel;
+# later releases dropped Intel and cannot produce both canonical apps.
+onnxruntime==1.22.1
+packaging==26.4
+phonemizer-fork==3.3.2
+protobuf==7.36.2
+pycparser==3.12
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10
+pyparsing==3.3.3
+python-dateutil==4.0.0
+rdflib==7.6.0
+referencing==0.37.0
+regex==2026.12.2
+rfc3986==1.5.0
+rpds-py==2026.9.1
+segments==2.4.0
+setuptools==84.2.1
+soundfile==0.14.0
+termcolor==3.3.0
+typing-extensions==4.16.0
+tzdata==2026.6
+uritemplate==4.2.0

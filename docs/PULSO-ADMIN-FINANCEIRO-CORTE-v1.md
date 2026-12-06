@@ -5,6 +5,8 @@
 ## Decisões
 
 - PRUMO é o nome aprovado por Fe; ⋈ é o novo glifo proposto, ainda em avaliação. ID administrativo, distinta de LASTRO e EIXO.
+
+- PRUMO ⋈ é proposta de nome/glifo, não aceite nominal de Fe. ID administrativo, distinta de LASTRO e EIXO.
 - LASTRO responde pelo livro financeiro e resultado; PRUMO por contratos, documentos e obrigações; EIXO pela organização do trabalho. Não criar três cadastros do mesmo objeto.
 - Execuções filhas preservam identidade da principal, escopo, titularidade, retorno e escritor único por objeto. Configurar delegação não cria rotinas persistentes.
 - ERPNext Business e Sure Self. Anatomia comum de bancada, escopo explícito, bancos/conexões fora do motor. PF/PJ não é classificado pelo nome da conta.

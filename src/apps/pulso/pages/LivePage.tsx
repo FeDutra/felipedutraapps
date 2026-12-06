@@ -1,13 +1,20 @@
 'use client';
+import {AttachmentViewer,MessageAttachments} from '../components/chat/MessageAttachments';
 import {listStudioSources} from '../services/studioLibrary';
 import {resolveEixoDelivery} from '../lib/eixoDelivery';
-import { normalizeConversationAttachments as normalizeMessageAttachments } from '../lib/conversationAttachments';
+import { normalizeConversationAttachments as normalizeMessageAttachments, selectConversationAttachmentValue } from '../lib/conversationAttachments';
+import { responseDeliveryDate, sortConversationMessages } from '../lib/conversationTimeline';
 import { toRenderableConversationText, humanMessageText } from '../lib/conversationText';
 import {AgentGlyph} from '../components/AgentGlyph';
 import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
 import LastroWorkspace from '../components/finance/LastroWorkspace';
+import {FinanceReferencePreview} from '../components/finance/FinanceReferencePreview';
+import {readFinanceReference} from '../services/financePersistence';
+import {readExactBenchObject} from '../services/exactBenchObjects';
+import {ExactBenchObjectPreview} from '../components/ExactBenchObjectPreview';
+import type{FinanceReference}from'../lib/lastroDomain';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
 import {exactDeliveryTargetError,type ChatbotxExactTarget,type AutoClipExactTarget,type CorvoExactTarget,type ExactDeliveryTarget} from '../lib/exactDelivery';
 import {PresenceCanvas} from '../components/PresenceCanvas';
@@ -20,6 +27,7 @@ import { isPresenceMessageOrigin, presencePresentation, workspaceOrbSize, type P
 import { useNavigationState, navigatePulso, navigationIsCommitting } from '../lib/navigationMotion';
 import { useLatestCallback } from '../hooks/useLatestCallback';
 import { useLiveDismissGesture } from '../hooks/useLiveDismissGesture';
+import {mergeCrossEnvironmentNotice,projectCrossEnvironmentNotice,type CrossEnvironmentNotice} from '../lib/crossEnvironmentNotices';
 import { MenuLens } from '../components/MenuLens';
 import {PresenceActivity} from '../components/PresenceActivity';
 import { buildProgressTimeline, isVisibleProgress } from '../lib/progressTimeline';
@@ -728,7 +736,7 @@ function SortableAreaRowMobile({ areaId, children }: SortableAreaRowMobileProps)
     opacity: isDragging ? 0.35 : 1,
   };
   return (
-    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="flex flex-col gap-2.5">
+    <div ref={setNodeRef} style={style} {...attributes} {...listeners} className="flex flex-col gap-1">
       {children}
     </div>
   );
@@ -758,7 +766,7 @@ function SortableChatItemMobile({ ctx, areaId, isContextActive, isUnread, onSele
       style={style}
       {...attributes}
       {...listeners}
-      className={`w-full py-0.5 text-left bg-transparent border-none outline-none text-[9px] tracking-[0.14em] uppercase font-sans transition-colors truncate ${
+      className={`w-full min-h-8 py-0 text-left bg-transparent border-none outline-none text-[9px] leading-tight tracking-[0.14em] uppercase font-sans transition-colors truncate ${
         isContextActive ? 'text-white/90' : isUnread ? 'pulso-unread animate-pulse' : 'text-[#fbf9f5]/35'
       }`}
       onClick={onSelect}
@@ -1081,14 +1089,15 @@ import {
 } from 'lucide-react';
 import { formatDate, truncateText } from '../utils/formatters';
 import { interpretLiveIntent } from '../utils/liveIntentInterpreter';
-import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, orderBy, limit } from "firebase/firestore";
+import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, orderBy, limit, arrayUnion } from "firebase/firestore";
 import { db, storage } from '../../../shared/lib/firebase/client';
 import { ref as storageRef, uploadBytes, getDownloadURL, uploadBytesResumable, getMetadata } from "firebase/storage";
 import { firestorePaths } from '../services/firestorePaths';
 import { Area, PulsoContextNode, Session } from '../types/pulso.types';
 import { sessionsService } from '../services/sessionsService';
 import dynamic from 'next/dynamic';
-import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
+import { useMeetingRecorder, type MeetingChunkInfo } from '../hooks/useMeetingRecorder';
+import {PortableCreativePackagePreview} from '../components/PortableCreativePackage';
 const AtelieWorkspace = dynamic(() => import('../components/AtelieWorkspace'), {
   ssr: false,
   loading: () => <div className="p-8 text-white/50 text-xs font-mono">Carregando ateliê...</div>
@@ -1104,7 +1113,7 @@ const EstudioWorkspace = dynamic(() => import('../components/EstudioWorkspace'),
 interface Attachment {
   id: string;
   name: string;
-  type: 'image' | 'pdf' | 'audio' | 'generic';
+  type: 'image' | 'pdf' | 'audio' | 'video' | 'generic';
   mimeType: string;
   url: string;
   sizeBytes?: number;
@@ -1125,17 +1134,11 @@ interface Attachment {
   extractionMode?: 'none' | 'text' | 'ocr' | 'transcription' | 'multimodal';
 }
 
-
 const getAssistantAttachments = (value: unknown): Attachment[] => {
   if (!value || typeof value !== 'object') return [];
   const request = value as Record<string, unknown>;
-  const result = request.openclawResult && typeof request.openclawResult === 'object'
-    ? request.openclawResult as Record<string, unknown>
-    : null;
   return normalizeMessageAttachments(
-    result?.attachments
-      || request.responseAttachments
-      || (request.requestType === 'active_message' ? request.attachments : undefined),
+    selectConversationAttachmentValue(request),
     typeof request.contextId === 'string' ? request.contextId : null,
   );
 };
@@ -1360,6 +1363,7 @@ const renderMarkdown = (text: string): React.ReactNode[] => {
 };
 
 interface PendingAttachment {
+  contextId: string;
   id: string;
   name: string;
   type: 'image' | 'pdf' | 'audio' | 'generic';
@@ -1809,7 +1813,7 @@ function LivePageContent() {
   /** Reply-to (quoted message) state */
   const [replyTo, setReplyTo] = React.useState<{ id: string; sender: string; text: string } | null>(null);
   /** Pending attachments staged for send (not yet sent) */
-  const [pendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
+  const [allPendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
   /** v2: sessions loaded from Firestore pulso_sessions (replaces customContextNodes + INITIAL_CONTEXT_NODES) */
   const [sessions, setSessions] = React.useState<PulsoContextNode[]>([LOADING_PLACEHOLDER_NODE]);
   const [modelCatalog, setModelCatalog] = React.useState<PulsoModelCatalogEntry[]>(MODEL_CATALOG_FALLBACK);
@@ -1849,8 +1853,14 @@ function LivePageContent() {
   } | null>(null);
   const suppressSplitOrbClickRef = React.useRef(false);
   const [activeMesaArtifact, setActiveMesaArtifact] = React.useState<MesaArtifact | null>(null);
+  const [lastroRequestedReference,setLastroRequestedReference]=React.useState<{id:string;reference:FinanceReference;nonce:string}|undefined>();
   const [isMesaCollapsed, setIsMesaCollapsed] = useNavigationState(false);
   const openPresenceArtifact=React.useCallback((item:MesaArtifact)=>{setActiveMesaArtifact(item);setIsMesaOpen(true);setIsMesaCollapsed(false);},[setIsMesaOpen,setIsMesaCollapsed]);
+  React.useEffect(()=>{
+    const open=(event:Event)=>{const detail=(event as CustomEvent<{id:string;title:string;contextId:string}>).detail;if(!detail?.id||!detail.contextId)return;setActiveMesaArtifact({kind:'portable-package',id:detail.id,title:detail.title,contextId:detail.contextId,content:'Pacote criativo portável verificado neste dispositivo.'});setIsMesaOpen(true);setIsMesaCollapsed(false);};
+    window.addEventListener('pulso:portable-package-open',open);
+    return()=>window.removeEventListener('pulso:portable-package-open',open);
+  },[setIsMesaOpen,setIsMesaCollapsed]);
   const [contextStatesMap, setContextStatesMap] = React.useState<Record<string, PulsoContextState>>({});
 
   React.useEffect(() => {
@@ -1884,7 +1894,7 @@ function LivePageContent() {
     };
     const onDocumentLink = (event: MouseEvent) => {
       const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
-      if (!anchor || anchor.dataset.presenceDirect === "true") return;
+      if (!anchor || anchor.hasAttribute("download") || anchor.dataset.presenceDirect === "true") return;
       const href = anchor.href;
       if (!/^https?:\/\//.test(href) || new URL(href).origin === window.location.origin) return;
       event.preventDefault();
@@ -1897,6 +1907,7 @@ function LivePageContent() {
 
   const [isTramaOpen,setIsTramaOpen]=useNavigationState(false);
   const [tramaExpanded,setTramaExpanded]=React.useState(true);
+  const [tramaRequestedSource,setTramaRequestedSource]=React.useState<{id:string;nonce:string}|undefined>();
   const [isEixoOpen, setIsEixoOpen] = useNavigationState(false);
   const [isArcaOpen, setIsArcaOpen] = useNavigationState(false);
   const [isEngineeringActive, setIsEngineeringActive] = React.useState(false);
@@ -2087,6 +2098,8 @@ function LivePageContent() {
   const [pageLoadReadFallback] = React.useState(() => new Date().toISOString());
   const [lastReadTimes, setLastReadTimes] = React.useState<Record<string, string>>({});
   const [latestIncomingTimes, setLatestIncomingTimes] = React.useState<Record<string, string>>({});
+  const [crossEnvironmentNotices,setCrossEnvironmentNotices]=React.useState<CrossEnvironmentNotice<Attachment>[]>([]);
+  const ambienteViewRef=React.useRef(ambienteView);ambienteViewRef.current=ambienteView;
 
   const sortContextsByRecentActivity = React.useCallback((a: PulsoContextNode, b: PulsoContextNode) => {
     const activityTime = (node: PulsoContextNode) => {
@@ -2167,6 +2180,8 @@ function LivePageContent() {
 
   const [formaHandoff,setFormaHandoff] = React.useState<CreationHandoff|null>(null);
   const [formaRequestedSource,setFormaRequestedSource] = React.useState<{id:string;nonce:string}|undefined>();
+  const [studioRequestedSource,setStudioRequestedSource] = React.useState<{app:'verbo'|'ritmo'|'eco';id:string;nonce:string}|undefined>();
+  const [operationsRequestedSource,setOperationsRequestedSource]=React.useState<{app:'vinculo'|'vetor';id:string;nonce:string}|undefined>();
   const readFormaRequest = React.useCallback(async (id:string) => String((await requestsService.getRequest(id,{server:true}))?.status || ''),[]);
   const [activeContextNode, setActiveContextNode] = useNavigationState<PulsoContextNode>(LOADING_PLACEHOLDER_NODE);
   const activeContextNodeRef = React.useRef(activeContextNode);
@@ -2206,6 +2221,7 @@ function LivePageContent() {
   const composerApp=activeMiniapp||(isTramaOpen?'trama':isEixoOpen?'eixo':pendingBench);
   const sendTargetContextNode = benchComposer?benchContextNode:splitContextNodes.find(node => node.contextId === focusedPaneContextId) || activeContextNode;
   // Pin the conversation for the lifetime of voice; editor/view data can refresh.
+  const pendingAttachments = allPendingAttachments.filter(attachment => attachment.contextId === sendTargetContextNode.contextId);
   const presenceTargetNode = presenceSessionNode || sendTargetContextNode;
   const presenceWorkspaceSurface = React.useMemo(() => {
     if (!(compactPresence || (!presenceMode && benchComposer)) || !composerApp || benchContextNode.contextId !== presenceTargetNode.contextId) return null;
@@ -2763,7 +2779,7 @@ function LivePageContent() {
     if (identifier.includes('trabalho')) return '▦';
     if (identifier.includes('criacao') || identifier.includes('criação')) return '✦';
     if (identifier.includes('estudo')) return '◈';
-    if (identifier.includes('habitos') || identifier.includes('hábitos')) return '〰';
+    if (identifier.includes('habitos') || identifier.includes('hábitos')) return '∿';
     if (identifier.includes('saude') || identifier.includes('saúd')) return '✚';
     if (identifier.includes('dinheiro')) return '◌';
     if (identifier.includes('pessoas')) return '⟡';
@@ -2945,6 +2961,12 @@ function LivePageContent() {
   const [reminderPopup,setReminderPopup]=React.useState<ReminderNotice|null>(null);
   React.useEffect(()=>{const receive=(event:Event)=>{const n=(event as CustomEvent<ReminderNotice>).detail;if(n&&typeof n.id==='string'&&typeof n.taskId==='string'&&typeof n.contextId==='string'&&typeof n.text==='string')setReminderPopup(n);};window.addEventListener('pulso:reminder-notice',receive);return()=>window.removeEventListener('pulso:reminder-notice',receive);},[]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
+  React.useEffect(()=>{
+    if(!meetingRecoveryError)return;
+    setToastMessage(`reunião preservada com pendência · ${meetingRecoveryError}`);
+    const timer=window.setTimeout(()=>setToastMessage(null),7000);
+    return()=>window.clearTimeout(timer);
+  },[meetingRecoveryError]);
   React.useEffect(()=>{if(!toastMessage)return;const timer=setTimeout(()=>setToastMessage(null),6500);return()=>clearTimeout(timer);},[toastMessage]);
   React.useEffect(()=>{queueMicrotask(()=>setToastMessage(null));},[sendTargetContextNode.contextId,composerApp,ambienteView]);
   React.useEffect(()=>{relationReceiverRef.current=(contextId,requestId,text)=>{
@@ -3643,7 +3665,7 @@ function LivePageContent() {
                 assistantName: assistantIdentity.name,
                 agentId: assistantIdentity.agentId,
                 text: responseText || '',
-                timestamp: safeConvertToDate(req.updatedAt) || reqTime,
+                timestamp: responseDeliveryDate(req,reqTime),
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
                 handoffStatus: req.status,
@@ -3674,7 +3696,7 @@ function LivePageContent() {
           text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
           timestamp: new Date(),
         }] : [];
-        setMessages([...welcomeMessages, ...chatHistory]);
+        setMessages([...welcomeMessages, ...sortConversationMessages(chatHistory)]);
         void Promise.all([
           routinesService.getAll().catch(e => { console.error(e); return []; }),
           agentsService.getAll().catch(e => { console.error(e); return []; }),
@@ -4018,7 +4040,7 @@ function LivePageContent() {
                 assistantName: assistantIdentity.name,
                 agentId: assistantIdentity.agentId,
                 text: responseText || '',
-                timestamp: safeConvertToDate(req.updatedAt) || reqTime,
+                timestamp: responseDeliveryDate(req,reqTime),
                 interpretation: req.interpretation,
                 openclawResult: req.openclawResult || undefined,
                 handoffStatus: req.status,
@@ -4061,6 +4083,7 @@ function LivePageContent() {
           text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
           timestamp: new Date(),
         }] : [];
+        sortConversationMessages(chatHistory);
         setPresenceRecentMessages(chatHistory.filter(message => message.contextId === voiceContextId));
         setMessages([...welcomeMessages, ...chatHistory.filter(message => message.contextId === activeContextNode.contextId)]);
 
@@ -4235,6 +4258,8 @@ function LivePageContent() {
             if (!incomingDate || incomingDate.getTime() <= pageLoadTimeRef.current.getTime()) return;
 
             globalIncomingSeenRef.current.add(requestId);
+            const crossNotice=projectCrossEnvironmentNotice({id:requestId,contextId,text:responseText||'',attachments:responseAttachments},sessionsRef.current.find(session=>session.contextId===contextId),ambienteViewRef.current);
+            if(crossNotice)setCrossEnvironmentNotices(current=>mergeCrossEnvironmentNotice(current,crossNotice));
             if(req.source==='eixo_reminder'&&req.meta?.popup!==false)window.dispatchEvent(new CustomEvent('pulso:reminder-notice',{detail:{id:requestId,text:responseText||'lembrete',contextId,taskId:req.meta?.eixoTaskId||''}}));
             const isActive = contextId === activeContextNodeRef.current.contextId;
             if (isActive) markContextAsRead(contextId);
@@ -4590,11 +4615,11 @@ function LivePageContent() {
   };
 
   /** Stage files into the pending tray and start background upload to Storage */
-  const handleAttachFiles = async (files: FileList | null) => {
+  const handleAttachFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
 
     const isFirestore = pulsoService.getDataMode() === 'firestore';
-    const sendingContextId = activeContextNode.contextId;
+    const sendingContextId = sendTargetContextNode.contextId;
 
     const validFiles: File[] = [];
     const failedNames: string[] = [];
@@ -4611,6 +4636,7 @@ function LivePageContent() {
       else if (file.type.startsWith('audio/')) type = 'audio';
       return {
         id,
+        contextId: sendingContextId,
         name: file.name,
         type,
         mimeType: file.type,
@@ -4714,7 +4740,8 @@ function LivePageContent() {
     setTimeout(() => { isSubmittingRef.current = false; }, 500);
 
     const rawMsg = textToSend || inputMessage;
-    const hasPending = pendingAttachments.length > 0;
+    const sendingAttachments = allPendingAttachments.filter(attachment => attachment.contextId === (options?.targetContextNode || sendTargetContextNode).contextId);
+    const hasPending = sendingAttachments.length > 0;
     if (!rawMsg.trim() && !hasPending) return;
 
     let cleanMsg = originMode === 'recording_once' || originMode === 'presence'
@@ -4728,18 +4755,18 @@ function LivePageContent() {
     setContextTyping(sendingContextId, true);
 
     // Never queue an optimistic blob while the actual upload is unfinished.
-    if (pendingAttachments.some(a => a.status === 'uploading')) {
+    if (sendingAttachments.some(a => a.status === 'uploading')) {
       setContextTyping(sendingContextId, false);
       setToastMessage('os anexos ainda estão sendo enviados. texto e arquivos preservados.');
       return;
     }
-    const failedAttachments = pendingAttachments.filter(a => a.status === 'error' || !a.storageUrl);
-    const attachmentsToSend = pendingAttachments.filter(a => a.status === 'done' && Boolean(a.storageUrl));
+    const failedAttachments = sendingAttachments.filter(a => a.status === 'error' || !a.storageUrl);
+    const attachmentsToSend = sendingAttachments.filter(a => a.status === 'done' && Boolean(a.storageUrl));
     if (failedAttachments.length) {
       cleanMsg += `\n\n[${failedAttachments.length} anexo(s) não completou/completaram o upload: ${failedAttachments.map(a => a.name).join(', ')}. Continue com o texto e os arquivos recebidos; peça reenvio dos ausentes se necessário.]`;
       setToastMessage('anexo com falha preservado para reenvio. a conversa continua com os demais.');
     }
-    setPendingAttachments(failedAttachments);
+    setPendingAttachments(previous => previous.filter(attachment => !attachmentsToSend.some(sent => sent.id === attachment.id)));
 
     // Build attachment metadata for the request (prefer storageUrl, fall back to localUrl)
     const attachmentsMeta = attachmentsToSend.map(a => ({
@@ -4906,7 +4933,8 @@ function LivePageContent() {
         const newer=draftsByContextRef.current[sendingContextId]||'';
         const recovered=[rawMsg,newer].filter(Boolean).filter((value,index,all)=>all.indexOf(value)===index).join('\n\n');
         persistDraft(sendingContextId,recovered);
-        if(activeContextNodeRef.current.contextId===sendingContextId){setInputMessage(recovered);currentTextRef.current=recovered;setPendingAttachments(previous=>[...previous,...attachmentsToSend.filter(a=>!previous.some(p=>p.id===a.id))]);}
+        setPendingAttachments(previous=>[...previous,...attachmentsToSend.filter(a=>!previous.some(p=>p.id===a.id))]);
+        if(activeContextNodeRef.current.contextId===sendingContextId){setInputMessage(recovered);currentTextRef.current=recovered;}
       }
 
       const assistantIdentity = resolveAssistantIdentity(
@@ -6340,6 +6368,7 @@ ${data.transcription}`, {
                         <div className="min-w-0 max-w-full text-sm md:text-base leading-relaxed font-light text-[#fbf9f5]/90 block break-words text-left select-text" style={{ overflowWrap: 'anywhere' }}>
                           <PulsoMessageContent
                             text={msg.text}
+                            attachments={msg.attachments}
                             sender={msg.sender}
                             contextId={msg.contextId || undefined}
                             onOpenMesa={(artifact) => {
@@ -6351,100 +6380,7 @@ ${data.transcription}`, {
                         </div>
                       )}
 
-                      {msg.attachments && msg.attachments.length > 0 && (
-                        <div className={`flex flex-wrap gap-2 mt-2 ${!isLotus ? 'justify-end' : 'justify-start'}`}>
-                          {msg.attachments.map((att) => {
-                            if (att.type === 'image') {
-                              return (
-                                <div key={att.id} className="flex flex-col gap-1 w-full max-w-[200px]">
-                                  <div
-                                    onClick={() => setPreviewImage(att)}
-                                    className="relative group cursor-pointer overflow-hidden rounded-lg border border-white/10 max-h-24"
-                                  >
-                                    <img
-                                      src={att.url}
-                                      alt={att.name}
-                                      className="object-cover h-24 w-full transition-transform group-hover:scale-105"
-                                    />
-                                  </div>
-                                  <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            if (att.type === 'audio') {
-                              return (
-                                <div key={att.id} className="flex flex-col gap-1 w-full max-w-xs mt-1">
-                                  <audio
-                                    controls
-                                    src={att.url}
-                                    className="w-full h-8 opacity-80 hover:opacity-100 transition-opacity"
-                                  />
-                                  <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            if (att.mimeType?.startsWith('video/')) {
-                              return (
-                                <div key={att.id} className="mt-1 flex w-full max-w-sm flex-col gap-1">
-                                  <video
-                                    controls
-                                    preload="metadata"
-                                    src={att.url}
-                                    className="max-h-52 w-full rounded-lg border border-white/10 bg-black/20"
-                                  />
-                                  <span className="truncate px-1 text-left text-[9px] font-light text-[#fbf9f5]/40" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            if (att.type === 'pdf') {
-                              return (
-                                <div
-                                  key={att.id}
-                                  onClick={() => setPreviewPdf(att)}
-                                  className="flex flex-col gap-1 w-full max-w-xs mt-1"
-                                >
-                                  <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl cursor-pointer select-none transition-all text-left">
-                                    <FileText size={14} className="text-[#b8283e] shrink-0" />
-                                    <span className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest font-medium">
-                                      pdf {att.sizeBytes ? `• ${(att.sizeBytes/1024).toFixed(1)}kb` : ''}
-                                    </span>
-                                  </div>
-                                  <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                    {att.name}
-                                  </span>
-                                </div>
-                              );
-                            }
-                            // Generic
-                            return (
-                              <a
-                                key={att.id}
-                                href={att.url}
-                                download={att.name}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex flex-col gap-1 w-full max-w-xs mt-1"
-                              >
-                                <div className="flex items-center gap-2 px-3 py-1.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl cursor-pointer select-none transition-all text-left">
-                                  <Paperclip size={14} className="text-white/40 shrink-0" />
-                                  <span className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest font-medium">
-                                    arquivo {att.sizeBytes ? `• ${(att.sizeBytes/1024).toFixed(1)}kb` : ''}
-                                  </span>
-                                </div>
-                                <span className="text-[9px] text-[#fbf9f5]/40 font-light truncate px-1 text-left" title={att.name}>
-                                  {att.name}
-                                </span>
-                              </a>
-                            );
-                          })}
-                        </div>
-                      )}
+                      <MessageAttachments attachments={msg.attachments} align={isLotus?'start':'end'} />
 
                       {/* User message actions use the same contract as Lótus. */}
                       {!isLotus && msg.sender !== 'system' && (
@@ -6987,7 +6923,7 @@ ${data.transcription}`, {
       setActiveMiniapp(null);setMiniappBinding(null);setVerboRequestedProject(undefined);
       setIsTramaOpen(false);setIsEixoOpen(false);setIsArcaOpen(false);
       setIsMesaOpen(false);setIsMesaCollapsed(true);setActiveMesaArtifact(null);setIsBrowserOpen(false);setIsBrowserCollapsed(false);
-      setFormaHandoff(null);setFormaRequestedSource(undefined);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
+      setFormaHandoff(null);setFormaRequestedSource(undefined);setStudioRequestedSource(undefined);setTramaRequestedSource(undefined);setOperationsRequestedSource(undefined);setPreviewToolsOpen(false);setIsHeaderMenuOpen(false);
       setIsEngineeringActive(false);setIsAtelieActive(false);setIsEstudioActive(false);
       setStudioHomeRequested(true);setAgentDockRequested(true);
       if(presenceMode)exitPresenceMode();
@@ -7004,7 +6940,7 @@ ${data.transcription}`, {
   React.useEffect(()=>{const request=(event:Event)=>{const d=(event as CustomEvent).detail;const node=allContextNodes.find(n=>n.contextId===d?.contextId);if(!node||typeof d.text!=='string')return;const next=[draftsByContextRef.current[node.contextId]||'',d.text].filter(Boolean).join('\n\n');persistDraft(node.contextId,next);selectChatForWriting(node);setInputMessage(next);currentTextRef.current=next;setLiveExpanded(true);};window.addEventListener('pulso:request-context-edit',request);return()=>window.removeEventListener('pulso:request-context-edit',request);},[allContextNodes,selectChatForWriting]);
 
   async function preserveWorkspace(){
-    const guard=activeMiniapp==='forma'?formaLeaveGuard.current:activeMiniapp==='eco'?ecoLeaveGuard.current:activeMiniapp==='verbo'?verboLeaveGuard.current:activeMiniapp==='ritmo'?ritmoLeaveGuard.current:isTramaOpen?tramaLeaveGuard.current:isEixoOpen?eixoLeaveGuard.current:(pendingBench==='vinculo'||pendingBench==='vetor')?operationsLeaveGuard.current:null;
+    const guard=activeMiniapp==='forma'?formaLeaveGuard.current:activeMiniapp==='eco'?ecoLeaveGuard.current:activeMiniapp==='verbo'?verboLeaveGuard.current:activeMiniapp==='ritmo'?ritmoLeaveGuard.current:isTramaOpen?tramaLeaveGuard.current:isEixoOpen?eixoLeaveGuard.current:(pendingBench==='vinculo'||pendingBench==='vetor'||pendingBench==='prumo')?operationsLeaveGuard.current:null;
     if(guard&&!await guard()){setToastMessage('não consegui preservar a edição · a bancada permanece aberta');return false;}return true;
   }
   function toggleLive(open:boolean){
@@ -7050,11 +6986,16 @@ ${data.transcription}`, {
     if(!sourceNode)throw Error('conversa de origem não localizada · trabalho preservado');
     if(target.type==='project'){await openEixoTarget({contextId:sourceNode.contextId,projectId:target.projectId,taskId:target.taskId});}
     else {
-      if(target.sourceId){const sources=await listStudioSources(sourceNode.contextId);if(!sources.some(s=>s.id===target.sourceId&&s.app===target.bench))throw Error('entrega não localizada neste contexto · nenhum destino genérico foi aberto');}
+      if(target.sourceId&&target.bench==='lastro'){const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid),destination=reference.scope==='business'?'business':'self';if(destination!==ambienteView&&!await changeAmbiente(destination))throw Error('troca de ambiente interrompida');setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});}
+      else if(target.sourceId&&['trama','vinculo','vetor'].includes(target.bench)){await readExactBenchObject(target.bench as 'trama'|'vinculo'|'vetor',target.sourceId,sourceNode.contextId,ambienteView);}
+      else if(target.sourceId){const sources=await listStudioSources(sourceNode.contextId);if(!sources.some(s=>s.id===target.sourceId&&s.app===target.bench))throw Error('entrega não localizada neste contexto · nenhum destino genérico foi aberto');}
       if(target.bench==='forma')setFormaRequestedSource(target.sourceId?{id:target.sourceId,nonce:crypto.randomUUID()}:undefined);
+      if(target.sourceId&&['verbo','ritmo','eco'].includes(target.bench))setStudioRequestedSource({app:target.bench as 'verbo'|'ritmo'|'eco',id:target.sourceId,nonce:crypto.randomUUID()});
+      if(target.sourceId&&target.bench==='trama')setTramaRequestedSource({id:target.sourceId,nonce:crypto.randomUUID()});
+      if(target.sourceId&&(target.bench==='vinculo'||target.bench==='vetor'))setOperationsRequestedSource({app:target.bench,id:target.sourceId,nonce:crypto.randomUUID()});
       if(!await chooseBench(target.bench,sourceNode))return;
     }
-    navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
+    navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(false);});
   }
   async function navigateExactDelivery(target:ExactDeliveryTarget){
     const error=exactDeliveryTargetError(target);if(error)throw Error(error);
@@ -7071,6 +7012,8 @@ ${data.transcription}`, {
   const exactDeliveryHandler=React.useRef(navigateExactDelivery);exactDeliveryHandler.current=navigateExactDelivery;
   React.useEffect(()=>{const open=(event:Event)=>{void exactDeliveryHandler.current((event as CustomEvent<ExactDeliveryTarget>).detail).catch(reason=>setToastMessage(reason instanceof Error?reason.message:String(reason)));};window.addEventListener('pulso:open-exact-delivery',open);return()=>window.removeEventListener('pulso:open-exact-delivery',open);},[]);
   React.useEffect(()=>{const open=(event:Event)=>{const detail=(event as CustomEvent<{contextId:string;meetingId:string}>).detail;const node=allContextNodes.find(item=>item.contextId===detail?.contextId);if(!node||!detail?.meetingId)return;setPrumoRequestedMeeting(detail.meetingId);void chooseBench('prumo',node);};window.addEventListener('pulso:open-prumo-meeting',open);return()=>window.removeEventListener('pulso:open-prumo-meeting',open);},[allContextNodes]);
+  const exactPreviewHandler=React.useRef(async(target:PresenceDestination&{contextId?:string})=>{if(target.type!=='bench'||!target.sourceId)throw Error('prévia exata ainda não integrada para este destino');if(target.bench==='lastro'){const user=await authService.ensurePulsoAuthReady(),reference=await readFinanceReference(target.sourceId,user.uid);setActiveMesaArtifact({kind:'finance-reference',id:target.sourceId,title:target.label,content:'Objeto financeiro canônico.',contextId:target.contextId});setLastroRequestedReference({id:target.sourceId,reference,nonce:crypto.randomUUID()});}else if(['forma','verbo','ritmo','eco'].includes(target.bench)){if(!target.contextId)throw Error('contexto da entrega ausente');const source=(await listStudioSources(target.contextId)).find(item=>item.id===target.sourceId&&item.app===target.bench);if(!source)throw Error('entrega não localizada neste contexto');setActiveMesaArtifact({kind:'studio-source',id:source.id,title:source.title,content:'',contextId:target.contextId,studioSource:source});}else if(['trama','vinculo','vetor'].includes(target.bench)){if(!target.contextId)throw Error('contexto da entrega ausente');const object=await readExactBenchObject(target.bench as 'trama'|'vinculo'|'vetor',target.sourceId,target.contextId,ambienteView);setActiveMesaArtifact({kind:'bench-object',id:object.id,title:object.title,content:'',contextId:target.contextId,benchObject:{bench:object.bench,sourceId:object.id,contextId:target.contextId,ambiente:ambienteView}});}else throw Error('prévia exata ainda não integrada para este destino');setIsMesaOpen(true);setIsMesaCollapsed(false);});
+  React.useEffect(()=>{const open=(e:Event)=>{void exactPreviewHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:exact-delivery-preview',open);return()=>window.removeEventListener('pulso:exact-delivery-preview',open);},[setIsMesaOpen,setIsMesaCollapsed]);
   const eixoTargetHandler=React.useRef(openEixoTarget);eixoTargetHandler.current=openEixoTarget;
   React.useEffect(()=>{const open=(e:Event)=>{void eixoTargetHandler.current((e as CustomEvent<EixoTarget>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:open-eixo-target',open);return()=>window.removeEventListener('pulso:open-eixo-target',open)},[]);
   function prepareBenchConversation(text:string){
@@ -7156,6 +7099,7 @@ ${data.transcription}`, {
             <MesaPanel
               isOpen
               artifact={activeMesaArtifact}
+              editorContent={activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:activeMesaArtifact.kind==='finance-reference'?<FinanceReferencePreview referenceId={activeMesaArtifact.id} onOpen={()=>void presenceDestinationHandler.current({type:'bench',bench:'lastro',sourceId:activeMesaArtifact.id,label:activeMesaArtifact.title,contextId:activeMesaArtifact.contextId}).catch(error=>setToastMessage(error.message))}/>:undefined}
               onClose={() => setIsMesaOpen(false)}
               onSave={(_id, content) => {
                 setActiveMesaArtifact(previous => previous ? { ...previous, content } : null);
@@ -7278,7 +7222,7 @@ ${data.transcription}`, {
               window.dispatchEvent(new CustomEvent('pulso-theme-change', { detail: next }));
             }}
             className="text-xs font-light tracking-widest text-[#fbf9f5]/80 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
-            data-mobile-secondary="true" title="Alternar Cor"
+            aria-label="alternar cor" title="Alternar Cor"
           >
             [ ⏀ ]
           </button>
@@ -7863,8 +7807,8 @@ ${data.transcription}`, {
                   </div>
                 )}
                 <button
-                  onClick={() => setPendingAttachments(prev => prev.filter(p => p.id !== att.id))}
-                  className="absolute -top-1.5 -right-1.5 w-4 h-4 bg-black/80 border border-white/20 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                  aria-label={`remover anexo ${att.name}`} onClick={() => setPendingAttachments(prev => prev.filter(p => p.id !== att.id))}
+                  className="absolute -top-2 -right-2 min-w-11 min-h-11 bg-transparent flex items-center justify-center opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity cursor-pointer"
                 >
                   <svg width="6" height="6" viewBox="0 0 12 12" fill="none"><line x1="2" y1="2" x2="10" y2="10" stroke="white" strokeWidth="2" strokeLinecap="round"/><line x1="10" y1="2" x2="2" y2="10" stroke="white" strokeWidth="2" strokeLinecap="round"/></svg>
                 </button>
@@ -7909,7 +7853,7 @@ ${data.transcription}`, {
               type="file"
               multiple
               ref={fileInputRef}
-              onChange={(e) => handleAttachFiles(e.target.files)}
+              onChange={(e) => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ''; void handleAttachFiles(files); }}
               className="hidden"
             />
             <input
@@ -7917,13 +7861,13 @@ ${data.transcription}`, {
               accept="image/*"
               capture="environment"
               ref={cameraInputRef}
-              onChange={(e) => handleAttachFiles(e.target.files)}
+              onChange={(e) => { const files = Array.from(e.currentTarget.files || []); e.currentTarget.value = ''; void handleAttachFiles(files); }}
               className="hidden"
             />
             <button
               onClick={() => setIsAttachmentMenuOpen(!isAttachmentMenuOpen)}
-              className="p-1.5 text-[#fbf9f5]/60 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none"
-              title="Anexar arquivos"
+              className="min-h-11 min-w-11 p-1.5 text-[#fbf9f5]/60 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none"
+              title="Anexar arquivos" aria-label="anexar arquivos" aria-expanded={isAttachmentMenuOpen}
             >
               <Paperclip size={14} strokeWidth={1.5} />
             </button>
@@ -7941,7 +7885,7 @@ ${data.transcription}`, {
                   </div>
                   <div className="flex flex-col gap-6">
                     <button
-                      onClick={() => { fileInputRef.current?.setAttribute('accept', '*'); fileInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
+                      onClick={() => { fileInputRef.current?.removeAttribute('accept'); fileInputRef.current?.click(); setIsAttachmentMenuOpen(false); }}
                       className="flex items-center gap-2.5 py-0.5 text-left bg-transparent border-none outline-none text-[12px] tracking-[0.12em] uppercase font-sans transition-colors cursor-pointer text-[#fbf9f5]/80 hover:text-white"
                     >
                       <FileText size={12} strokeWidth={1.5} />
@@ -8137,8 +8081,8 @@ ${data.transcription}`, {
 
           <button
             onClick={() => submitComposer(sendTargetContextNode)}
-            disabled={!inputMessage.trim() && voiceMode !== 'recording_once'}
-            className="p-1.5 text-[#fbf9f5]/60 hover:text-white disabled:opacity-20 disabled:hover:text-[#fbf9f5]/60 transition-colors bg-transparent border-none cursor-pointer outline-none"
+            aria-label="enviar mensagem" disabled={!inputMessage.trim() && !pendingAttachments.length && voiceMode !== 'recording_once'}
+            className="min-h-11 min-w-11 p-1.5 text-[#fbf9f5]/60 hover:text-white disabled:opacity-20 disabled:hover:text-[#fbf9f5]/60 transition-colors bg-transparent border-none cursor-pointer outline-none"
           >
             <Send size={14} strokeWidth={1.5} />
           </button>
@@ -8275,16 +8219,16 @@ ${data.transcription}`, {
 
       
           <div aria-hidden={!isStudioHome||liveExpanded||!agentDockRequested} inert={!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} ready={activeContextNode.contextId!==LOADING_PLACEHOLDER_NODE.contextId} onChoose={id=>void chooseBench(id)}/></div>
-          {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}} chatbotxTarget={vinculoRequestedChatbotx?{contextId:vinculoRequestedChatbotx.contextId,flowId:vinculoRequestedChatbotx.objectId,revision:vinculoRequestedChatbotx.revision,nonce:vinculoRequestedChatbotx.nonce}:undefined} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
-          {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace scope={ambienteView==='business'?'business':'self'} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
-          {pendingBench==='prumo'&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace key={benchContextNode.contextId+':'+(prumoRequestedMeeting||'setup')} contextId={benchContextNode.contextId} ambiente={ambienteView} requestedMeetingId={prumoRequestedMeeting} requestedCorvo={prumoRequestedCorvo} onClose={()=>{setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo(undefined);setPendingBench(null);}} onPrepareRequest={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
+          {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace requestedSource={operationsRequestedSource?.app===pendingBench?operationsRequestedSource:undefined} key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}} chatbotxTarget={vinculoRequestedChatbotx?{contextId:vinculoRequestedChatbotx.contextId,flowId:vinculoRequestedChatbotx.objectId,revision:vinculoRequestedChatbotx.revision,nonce:vinculoRequestedChatbotx.nonce}:undefined} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
+          {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace requestedReference={lastroRequestedReference} scope={ambienteView==='business'?'business':'self'} onClose={()=>setPendingBench(null)} onPrepareRequest={prepareBenchConversation}/></div>}
+          {pendingBench==='prumo'&&<div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace onRegisterLeave={registerOperationsLeave} key={benchContextNode.contextId+':'+(prumoRequestedMeeting||'setup')} contextId={benchContextNode.contextId} ambiente={ambienteView} requestedMeetingId={prumoRequestedMeeting} requestedCorvo={prumoRequestedCorvo} onClose={()=>{setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo(undefined);setPendingBench(null);}} onPrepareRequest={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
           {pendingIdentity&&<section aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">
             <h1 className="text-xl tracking-widest"><AgentGlyph glyph={pendingIdentity.glyph}/> {pendingIdentity.name}</h1><p className="text-xs">bancada em preparação</p><p className="text-xs text-white/40">{AMBIENTE_LABELS[ambienteView].toUpperCase()} · {benchContextNode.label}</p>
             {pendingConversation?<button className="text-xs" onClick={()=>{selectChatForWriting(pendingConversation);toggleLive(true);}}>abrir conversa com {pendingIdentity.name}</button>:<p className="text-xs text-white/40">sem conversa deste ofício vinculada à área atual</p>}
             <button className="text-xs" onClick={()=>{setStudioHomeRequested(true);setAgentDockRequested(true);}}>voltar ao dock</button>
           </section>}
           {isTramaOpen && <div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 ${tramaExpanded?'right-0 md:right-6':MINIAPP_SIDE_PANEL} z-[65] pointer-events-auto overflow-hidden pulso-surface-glass`}>
-            <TramaWorkspace onRegisterLeave={registerTramaLeave} onOpenStudio={async text=>{const source=benchContextNode;if(!await changeAmbiente('studio'))return;const next=[draftsByContextRef.current[source.contextId]||'',text].filter(Boolean).join('\n\n');persistDraft(source.contextId,next);selectChatForWriting(source);setInputMessage(next);void chooseMiniapp('verbo',true,source);}} expanded={tramaExpanded} onExpand={()=>setTramaExpanded(v=>!v)} onQueueEdit={queueTramaEdit} onReadEdit={readTramaEdit} key={benchContextNode.contextId} contextId={benchContextNode.contextId} contextLabel={benchContextNode.label} onClose={()=>setIsTramaOpen(false)} onPrepareRequest={prepareBenchConversation}/>
+            <TramaWorkspace requestedSource={tramaRequestedSource} onRegisterLeave={registerTramaLeave} onOpenStudio={async text=>{const source=benchContextNode;if(!await changeAmbiente('studio'))return;const next=[draftsByContextRef.current[source.contextId]||'',text].filter(Boolean).join('\n\n');persistDraft(source.contextId,next);selectChatForWriting(source);setInputMessage(next);void chooseMiniapp('verbo',true,source);}} expanded={tramaExpanded} onExpand={()=>setTramaExpanded(v=>!v)} onQueueEdit={queueTramaEdit} onReadEdit={readTramaEdit} key={benchContextNode.contextId} contextId={benchContextNode.contextId} contextLabel={benchContextNode.label} onClose={()=>setIsTramaOpen(false)} onPrepareRequest={prepareBenchConversation}/>
           </div>}
           {isEixoOpen && <div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass">
             <EixoWorkspace requestedTarget={eixoRequestedTarget} onOpenVerbo={async(contextId,id)=>{const node=allContextNodes.find(n=>n.contextId===contextId);if(!node)throw Error('conversa do documento indisponível · documento preservado');if(!await preserveWorkspace())throw Error('salve a edição antes de abrir o VERBO');await chooseMiniapp('verbo',true,node);setVerboRequestedProject({id,nonce:crypto.randomUUID()});}} showOrganization={eixoOrganization} onShowOrganization={setEixoOrganization} organization={<ContextOrganization areas={dynamicAreas} sessions={allContextNodes} initialAreaId={benchContextNode.areaId} onAreaConfig={setAreaConfigPanelAreaId} onConversation={node=>{selectChatForWriting(node);toggleLive(true);}}/>} ambiente={ambienteView} onRegisterLeave={registerEixoLeave} key={benchContextNode.contextId} contextId={benchContextNode.contextId} contextLabel={benchContextNode.label} onClose={()=>setIsEixoOpen(false)} onPrepareRequest={prepareBenchConversation}/>
@@ -8302,14 +8246,14 @@ ${data.transcription}`, {
           </div>}
 
           {isVerboOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${verboExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
-            <VerboWorkspace requestedProject={verboRequestedProject} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
+            <VerboWorkspace requestedProject={verboRequestedProject} requestedSource={studioRequestedSource?.app==='verbo'?studioRequestedSource:undefined} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
               onExpand={()=>{setVerboExpanded(v=>!v);setIsMesaCollapsed(true);}} onClose={()=>{setVerboRequestedProject(undefined);setActiveMiniapp(null);}}
               onPrepareRequest={prepareBenchConversation}
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
           </div>}
 
           {isRitmoOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ritmoExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
-            <RitmoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} requestedAutoClip={ritmoRequestedAutoClip} mesaVisible={isMesaOpen && !isMesaCollapsed}
+            <RitmoWorkspace requestedSource={studioRequestedSource?.app==='ritmo'?studioRequestedSource:undefined} ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} requestedAutoClip={ritmoRequestedAutoClip} mesaVisible={isMesaOpen && !isMesaCollapsed}
               onQueueExport={async(prompt,target)=>{
                 if(authService.getCurrentUser()?.uid!==target.ownerId||benchContextNode.contextId!==target.contextId||!bindingMatches('ritmo',miniappBinding,target.contextId)||miniappBinding?.projectId!==target.projectId)throw Error('o contexto da conversa mudou · reabra a montagem para exportar');
                 if(process.env.NEXT_PUBLIC_PULSO_PREVIEW==='1')throw Error('esta prévia não executa pedidos reais');
@@ -8325,7 +8269,7 @@ ${data.transcription}`, {
           </div>}
 
           {activeMiniapp==='eco' && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ecoExpanded?'right-0 md:right-6':MINIAPP_SIDE_PANEL}`}>
-            <EcoWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ecoContextId} contextId={ecoContextId} expanded={ecoExpanded} onRegisterLeave={registerEcoLeave} onClose={()=>setActiveMiniapp(null)} onExpand={()=>{setEcoExpanded(v=>!v);setIsMesaCollapsed(true);}}/>
+            <EcoWorkspace ambiente={ambienteView} requestedSource={studioRequestedSource?.app==='eco'?studioRequestedSource:undefined} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ecoContextId} contextId={ecoContextId} expanded={ecoExpanded} onRegisterLeave={registerEcoLeave} onClose={()=>setActiveMiniapp(null)} onExpand={()=>{setEcoExpanded(v=>!v);setIsMesaCollapsed(true);}}/>
           </div>}
 
           {/* Mesa Panel (Split Screen) - Global Right Half */}
@@ -8359,7 +8303,7 @@ ${data.transcription}`, {
                     setIsMesaOpen(false);
                   }}
                   artifact={activeMesaArtifact}
-                  editorContent={activeMesaArtifact.kind==='response'?<div className="p-6 h-full min-h-0 overflow-auto"><PulsoMessageContent sender="lotus" text={activeMesaArtifact.content} contextId={activeMesaArtifact.contextId} onOpenMesa={item=>setActiveMesaArtifact(item)}/></div>:undefined}
+                  editorContent={activeMesaArtifact.kind==='response'?<div className="p-6 h-full min-h-0 overflow-auto"><PulsoMessageContent sender="lotus" text={activeMesaArtifact.content} contextId={activeMesaArtifact.contextId} onOpenMesa={item=>setActiveMesaArtifact(item)}/></div>:activeMesaArtifact.kind==='portable-package'?<PortableCreativePackagePreview packageId={activeMesaArtifact.id}/>:activeMesaArtifact.kind==='finance-reference'?<FinanceReferencePreview referenceId={activeMesaArtifact.id} onOpen={()=>void presenceDestinationHandler.current({type:'bench',bench:'lastro',sourceId:activeMesaArtifact.id,label:activeMesaArtifact.title,contextId:activeMesaArtifact.contextId}).catch(error=>setToastMessage(error.message))}/>:activeMesaArtifact.kind==='bench-object'&&activeMesaArtifact.benchObject?<ExactBenchObjectPreview {...activeMesaArtifact.benchObject}/>:undefined}
                   sharedComposer={isFormaOpen}
                   onRequestRevision={async request => {
                     if (activeMesaArtifact.contextId !== activeContextNode.contextId) throw new Error('revision_context_not_ready');
@@ -8486,7 +8430,7 @@ ${data.transcription}`, {
               </button>
             </div>
 
-            <div className="flex flex-col gap-6 overflow-y-auto overscroll-contain no-scrollbar max-h-[calc(100dvh-10rem)]">
+            <div className="flex flex-col gap-4 overflow-y-auto overscroll-contain no-scrollbar max-h-[calc(100dvh-10rem)]">
               <DndContext id="pulso-area-mobile" sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancelOrEnd}>
                 <SortableContext items={dynamicAreas.map(a => a.id)} strategy={verticalListSortingStrategy}>
               {dynamicAreas.map((area) => {
@@ -8534,7 +8478,7 @@ ${data.transcription}`, {
                     </div>
 
                     {isExpanded && (
-                      <div className="flex flex-col gap-3 pl-6 pb-1 animate-fade-in">
+                      <div className="flex flex-col gap-0.5 pl-6 pb-1 animate-fade-in">
                         <SortableContext items={areaContexts.map(c => c.contextId)} strategy={verticalListSortingStrategy}>
                           {areaContexts.map((ctx) => (
                             <SortableChatItemMobile
@@ -8986,130 +8930,12 @@ ${data.transcription}`, {
         </div>
       )}
 
-      {previewImage && (
-        <div 
-          className="fixed inset-0 z-[150] flex items-center justify-center bg-black/85 backdrop-blur-md animate-fade-in cursor-zoom-out p-4 md:p-8"
-          onClick={() => setPreviewImage(null)}
-        >
-          <button 
-            className="absolute top-6 right-6 p-2 rounded-full bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-            onClick={(e) => { e.stopPropagation(); setPreviewImage(null); }}
-          >
-            <X size={20} />
-          </button>
-          <div 
-            className="relative max-w-full max-h-full flex flex-col items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img 
-              src={previewImage.url} 
-              alt={previewImage.name} 
-              className="max-w-full max-h-[85vh] object-contain rounded-lg border border-white/10 shadow-2xl animate-scale-in"
-            />
-            <div className="mt-4 px-4 py-2 bg-black/60 backdrop-blur-md border border-white/10 rounded-full text-xs font-light text-[#fbf9f5]/90 tracking-wide flex items-center gap-4">
-              <span className="truncate max-w-[200px] md:max-w-[400px] font-medium">{previewImage.name}</span>
-              <span className="text-[10px] text-[#fbf9f5]/40">{previewImage.sizeBytes ? `${(previewImage.sizeBytes/1024/1024).toFixed(2)} MB` : ''}</span>
-              <a 
-                href={previewImage.url} 
-                download={previewImage.name} 
-                target="_blank" 
-                rel="noreferrer"
-                className="text-[#b8283e] hover:text-[#b8283e]/85 transition-colors cursor-pointer flex items-center gap-1 text-[10px] uppercase font-bold tracking-widest"
-              >
-                <Download size={12} />
-                <span>Download</span>
-              </a>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewImage && <AttachmentViewer key={previewImage.id} attachment={previewImage} index={0} count={1} onClose={()=>setPreviewImage(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
-      {previewPdf && (
-        <div className="fixed inset-0 z-[140] flex justify-end bg-black/40 backdrop-blur-sm animate-fade-in">
-          <div className="absolute inset-0" onClick={() => setPreviewPdf(null)} />
-          
-          <div className="relative w-full md:w-[600px] lg:w-[700px] xl:w-[800px] h-full bg-[#0d0d0d] border-l border-white/10 shadow-2xl flex flex-col animate-slide-in-right z-10">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-white/10 bg-black/20">
-              <div className="flex items-center gap-3 min-w-0">
-                <FileText size={18} className="text-[#b8283e]" />
-                <div className="min-w-0">
-                  <h3 className="text-sm font-semibold tracking-wide text-white truncate lowercase">{previewPdf.name}</h3>
-                  <p className="text-[9px] text-[#fbf9f5]/40 uppercase tracking-widest mt-0.5">
-                    pdf • {previewPdf.sizeBytes ? `${(previewPdf.sizeBytes / 1024).toFixed(1)} kb` : ''}
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex items-center gap-2">
-                <a 
-                  href={previewPdf.url} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Abrir em Nova Aba"
-                >
-                  <ExternalLink size={14} />
-                </a>
-                <a 
-                  href={previewPdf.url} 
-                  download={previewPdf.name} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Baixar Arquivo"
-                >
-                  <Download size={14} />
-                </a>
-                <button 
-                  onClick={() => setPreviewPdf(null)}
-                  className="p-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors border border-white/10 cursor-pointer"
-                  title="Fechar"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 bg-[#141414] relative flex flex-col items-center justify-center p-6">
-              <iframe 
-                src={`${previewPdf.url}#toolbar=0`}
-                className="w-full h-full border-none rounded-lg bg-white"
-                title={previewPdf.name}
-              />
-              
-              <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-black/80 backdrop-blur-md border border-white/10 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4 text-center max-w-sm sm:max-w-md shadow-2xl">
-                <div className="text-left min-w-0 flex-1">
-                  <p className="text-[11px] font-medium text-white">Visualização de PDF</p>
-                  <p className="text-[9px] text-white/60 lowercase">Caso a pré-visualização não carregue, escolha uma opção abaixo:</p>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <a 
-                    href={previewPdf.url} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-[#b8283e] hover:bg-[#b8283e]/90 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
-                  >
-                    <ExternalLink size={12} />
-                    <span>Abrir Aba</span>
-                  </a>
-                  <a 
-                    href={previewPdf.url} 
-                    download={previewPdf.name} 
-                    target="_blank" 
-                    rel="noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-colors border border-white/10 cursor-pointer"
-                  >
-                    <Download size={12} />
-                    <span>Baixar</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {previewPdf && <AttachmentViewer key={previewPdf.id} attachment={previewPdf} index={0} count={1} onClose={()=>setPreviewPdf(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
       <ReminderBanner notice={reminderPopup} onClose={()=>setReminderPopup(null)} onOpen={async n=>{await openEixoTarget({contextId:n.contextId,taskId:n.taskId});}}/>
+      {!!crossEnvironmentNotices.length&&<aside aria-label="entregas de outros Ambientes" className="fixed top-20 right-4 md:right-8 z-[112] w-[min(22rem,calc(100vw-2rem))] pulso-surface-glass p-4 space-y-3"><header className="flex items-center justify-between"><span className="text-[9px] tracking-widest text-white/45">OUTROS AMBIENTES</span><button className="bg-transparent border-0 min-w-8 min-h-8" aria-label="dispensar avisos de outros Ambientes" onClick={()=>setCrossEnvironmentNotices([])}>×</button></header>{crossEnvironmentNotices.map(notice=><article key={notice.id} className="border-t border-white/10 pt-3"><p className="text-[10px] text-white/45">{notice.ambiente.toUpperCase()} · {notice.contextLabel}</p><p className="text-xs line-clamp-2 mt-2">{notice.text||notice.attachments.map(item=>item.name).join(' · ')}</p><div className="flex gap-4 mt-3 text-[10px]"><button onClick={()=>{setActiveMesaArtifact({id:'cross-'+notice.id,title:notice.contextLabel,content:[notice.text,notice.attachments.length?'\n\nANEXOS\n'+notice.attachments.map(item=>'- '+item.name).join('\n'):''].join(''),contextId:notice.contextId,kind:'response'});setIsMesaOpen(true);setIsMesaCollapsed(false);}}>ver na LENTE</button><button onClick={()=>setCrossEnvironmentNotices(current=>current.filter(item=>item.id!==notice.id))}>dispensar</button></div></article>)}</aside>}
       {toastMessage && (
         <div role="status" data-transient-notice className="fixed bottom-8 left-1/2 -translate-x-1/2 z-[100] bg-black/60 backdrop-blur-md border border-white/10 text-[#fbf9f5] px-6 py-2.5 rounded-full shadow-2xl flex items-center gap-2 animate-fade-in text-[10px] tracking-widest lowercase select-none">
           <span>{toastMessage}</span>

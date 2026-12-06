@@ -9,7 +9,8 @@ import { ArrowDown, X } from 'lucide-react';
 import type { PulsoContextNode } from '../types/pulso.types';
 import type { Message as PaneMessage } from '../pages/LivePage';
 import { toRenderableConversationText } from '../lib/conversationText';
-import { normalizeConversationAttachments } from '../lib/conversationAttachments';
+import { normalizeConversationAttachments, selectConversationAttachmentValue } from '../lib/conversationAttachments';
+import { responseDeliveryDate, sortConversationMessages } from '../lib/conversationTimeline';
 import { useConversationReadingAnchor } from '../hooks/useConversationReadingAnchor';
 import { getAssistantResponseText, resolveAssistantIdentity } from '../lib/assistantIdentity';
 import { buildProgressTimeline } from '../lib/progressTimeline';
@@ -100,11 +101,9 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
         const responseText = toRenderableConversationText(getAssistantResponseText(data));
         const accepted = VISIBLE_RESPONSE_STATUSES.includes(data.status || '');
         const assistantIdentity = resolveAssistantIdentity(data, contextNode.openclawSessionKey);
-        const responseAttachments = normalizeConversationAttachments(
-          data.openclawResult?.attachments || data.responseAttachments || (data.requestType === 'active_message' ? data.attachments : undefined)
-        );
+        const responseAttachments = normalizeConversationAttachments(selectConversationAttachmentValue(data),contextNode.contextId);
         if (accepted && (responseText?.trim() || responseAttachments.length > 0)) {
-          const responseTimestamp = conversationDate(data.updatedAt) || timestamp;
+          const responseTimestamp = responseDeliveryDate(data, timestamp);
           items.push({
             id: `lotus-${docSnap.id}`,
             sender: 'lotus',
@@ -126,7 +125,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           });
         }
       });
-      items.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+      sortConversationMessages(items);
       setMessages(items);
 
       const latestRequest = [...snapshot.docs]

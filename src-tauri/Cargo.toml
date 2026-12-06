@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.5"
+version = "0.1.7"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -27,3 +27,8 @@ base64 = "0.22"
 ed25519-dalek = { version = "2.2", features = ["pkcs8"] }
 tauri-plugin-shell = "2.2.0"
 tauri-plugin-http = "2.5.9"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "=0.6.4"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSSavePanel", "NSPanel", "NSResponder", "NSWindow", "NSApplication"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSURL", "NSData", "NSError"] }

@@ -9,6 +9,7 @@ use ed25519_dalek::{pkcs8::DecodePrivateKey, Signer, SigningKey};
 use serde::{Deserialize, Serialize};
 
 mod agent;
+use agent::attachment_save::attachment_save_original;
 use agent::local_machine::{local_open_url, execute_applescript, local_music_play};
 use agent::presence_broker::local_presence_read;
 use agent::voice_recording::{
@@ -172,6 +173,7 @@ pub fn run() {
     .plugin(tauri_plugin_shell::init())
     .plugin(tauri_plugin_http::init())
     .invoke_handler(tauri::generate_handler![
+      attachment_save_original,
       local_open_url,
       execute_applescript,
       local_music_play,

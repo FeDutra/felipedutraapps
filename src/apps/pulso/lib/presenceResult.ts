@@ -2,7 +2,7 @@
 export const PULSO_DOCUMENT_PATTERN=/<p(?:ulso|olso|uls)-doc\s+id="([^"]+)"\s+title="([^"]+)">([\s\S]*?)<\/p(?:ulso|olso|uls)-doc>/i;
 export const PRESENCE_BENCHES=['eixo','trama','forma','verbo','ritmo','eco','forja','lastro','vinculo','vetor'] as const;
 export type PresenceBench=typeof PRESENCE_BENCHES[number];
-export const PRESENCE_NAV_PATTERN=/<pulso-nav\s+bench="(eixo|trama|forma|verbo|ritmo|eco|forja|lastro|vinculo|vetor)"(?:\s+source-id="([a-z0-9][a-z0-9._-]{2,79})")?(?:\s+title="([^"]+)")?\s*\/>/g;
+export const PRESENCE_NAV_PATTERN=/<pulso-nav\s+bench="(eixo|trama|forma|verbo|ritmo|eco|forja|lastro|vinculo|vetor)"(?:\s+source-id="([a-z0-9][a-z0-9._:-]{2,159})")?(?:\s+title="([^"]+)")?\s*\/>/g;
 export const EIXO_DESTINATION_PATTERN=/<pulso-eixo\s+project-id="([a-f0-9-]{36})"(?:\s+task-id="([a-f0-9-]{36})")?\s*\/>/g;
 export type EixoDestination={projectId:string;taskId?:string};
 export function eixoDestinations(text:string):EixoDestination[]{
@@ -42,5 +42,13 @@ export function deliveryDestinationError(target:PresenceDestination):string|null
  if(target.type==='project')return null;
  if(!target.sourceId)return 'destino exato não informado · acesso à entrega pendente';
  if(target.bench!=='forma')return 'abertura desta entrega ainda não integrada · bancada genérica não será aberta';
+ return null;
+}
+
+/** Delivery controls must not silently degrade into ordinary dock navigation. */
+export function deliveryDestinationError(target:PresenceDestination):string|null{
+ if(target.type==='project')return null;
+ if(!target.sourceId)return 'destino exato não informado · acesso à entrega pendente';
+ if(!['trama','forma','verbo','ritmo','eco','lastro','vinculo','vetor'].includes(target.bench))return 'abertura desta entrega ainda não integrada · bancada genérica não será aberta';
  return null;
 }

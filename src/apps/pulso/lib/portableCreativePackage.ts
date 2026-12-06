@@ -1,0 +1,28 @@
+export type PortablePackageManifest={specVersion:string;name:string;version:string;description:string;license:string;licenseFile:string;motion:string;design:{path:string;format:string;specVersion?:string};skill?:string;inputs?:string;files:Array<{path:string;role:string;sha256:string;license?:string;source?:string}>;dependencies?:Array<{name:string;kind:string;version:string;source:string;path?:string}>;extensions?:Record<string,unknown>};
+export type PortablePackageRecord={id:string;contextId:string;destination:'forma'|'ritmo';manifest:PortablePackageManifest;importedAt:number;files:Array<{path:string;role:string;sha256:string;blob:Blob}>};
+const DB='pulso-portable-creative-packages',STORE='packages',MAX_FILES=200,MAX_FILE_BYTES=32*1024*1024,MAX_PACKAGE_BYTES=100*1024*1024;
+const portablePath=/^(?![./])(?!.*(?:^|\/)\.\.?\/)(?!.*[\\?#])[\p{L}\p{N}._ -]+(?:\/[\p{L}\p{N}._ -]+)*$/u;
+const openDb=()=>new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open(DB,1);request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains(STORE))request.result.createObjectStore(STORE,{keyPath:'id'});};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error('package_store_unavailable'));});
+const putRecord=async(record:PortablePackageRecord)=>{const db=await openDb();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(record);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});db.close();};
+export const readPortablePackage=async(id:string)=>{const db=await openDb();const result=await new Promise<PortablePackageRecord|undefined>((resolve,reject)=>{const request=db.transaction(STORE).objectStore(STORE).get(id);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});db.close();return result;};
+const hex=async(blob:Blob)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(value=>value.toString(16).padStart(2,'0')).join('');
+const relativePath=(file:File,root:string)=>{const raw=(file.webkitRelativePath||file.name).normalize('NFC');return raw.startsWith(root+'/')?raw.slice(root.length+1):raw;};
+export async function inspectPortableCreativePackage(files:FileList|File[],contextId:string,destination:'forma'|'ritmo'){
+ const input=[...files];if(!input.length)throw Error('selecione a pasta do pacote');if(input.length>MAX_FILES)throw Error(`pacote excede ${MAX_FILES} arquivos`);if(input.some(file=>file.size>MAX_FILE_BYTES))throw Error('um arquivo excede 32 MB');if(input.reduce((sum,file)=>sum+file.size,0)>MAX_PACKAGE_BYTES)throw Error('pacote excede 100 MB');
+ const first=(input[0].webkitRelativePath||'').split('/')[0],root=first&&input.every(file=>(file.webkitRelativePath||'').startsWith(first+'/'))?first:'';
+ const resolved=input.map(file=>[relativePath(file,root),file] as const),entries=new Map(resolved);
+ if(entries.size!==input.length)throw Error('pacote contém caminhos duplicados');
+ const portableNames=new Set<string>();
+ for(const path of entries.keys()){
+  if(!portablePath.test(path)||path.split('/').some(part=>part==='.'||part==='..'||!part.trim()))throw Error(`caminho não portável: ${path}`);
+  const portableName=path.normalize('NFC').toLocaleLowerCase('en-US');
+  if(portableNames.has(portableName))throw Error(`colisão de caminho entre sistemas: ${path}`);
+  portableNames.add(portableName);
+ }
+ const manifestFile=entries.get('motion-package.json');if(!manifestFile)throw Error('motion-package.json ausente na raiz');let manifest:PortablePackageManifest;try{manifest=JSON.parse(await manifestFile.text());}catch{throw Error('manifesto JSON inválido');}
+ if(manifest.specVersion!=='0.2')throw Error('versão de pacote não suportada');if(!/^[a-z0-9][a-z0-9-]{0,63}$/.test(manifest.name||''))throw Error('nome de pacote inválido');if(!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(manifest.version||''))throw Error('versão de conteúdo inválida');if(!Array.isArray(manifest.files)||!manifest.files.length)throw Error('inventário vazio');
+ const declared=new Set(manifest.files.map(item=>item.path));if(declared.size!==manifest.files.length)throw Error('inventário contém caminhos duplicados');for(const required of [manifest.motion,manifest.design?.path,manifest.licenseFile])if(!required||!declared.has(required))throw Error(`entrada obrigatória fora do inventário: ${required||'ausente'}`);const actual=[...entries.keys()].filter(path=>path!=='motion-package.json'),extra=actual.find(path=>!declared.has(path)),missing=manifest.files.find(item=>!entries.has(item.path));if(extra)throw Error(`arquivo não inventariado: ${extra}`);if(missing)throw Error(`arquivo declarado ausente: ${missing.path}`);
+ const stored=[] as PortablePackageRecord['files'];for(const item of manifest.files){if(!portablePath.test(item.path)||!/^[a-f0-9]{64}$/.test(item.sha256))throw Error(`entrada inválida: ${item.path}`);const blob=entries.get(item.path)!,digest=await hex(blob);if(digest!==item.sha256)throw Error(`hash divergente: ${item.path}`);stored.push({path:item.path,role:item.role,sha256:digest,blob});}
+ const id=`motion-package:${manifest.name}:${manifest.version}:${(await hex(manifestFile)).slice(0,16)}`;return {id,contextId,destination,manifest,importedAt:Date.now(),files:stored} satisfies PortablePackageRecord;
+}
+export async function importPortableCreativePackage(files:FileList|File[],contextId:string,destination:'forma'|'ritmo'){const record=await inspectPortableCreativePackage(files,contextId,destination);await putRecord(record);return record;}

@@ -1,3 +1,65 @@
+# Rollback — release integrada PULSO 0.1.7 (03/12/2026)
+
+- Baseline de fonte: `1117963ff6000377cd89873c50360fdceac6aabc`.
+- Branch de integração: `release/pulso-attachments-chat-20261203`.
+- A promoção só pode usar um único SHA para Hosting, DMGs Intel/ARM e
+  manifestos. Artefato parcial não deve ser apresentado como release completa.
+- O corte altera cliente, empacotamento, runtime de anexos/continuidade e
+  persistências aditivas. Não remove documentos históricos, rascunhos, áudio,
+  fatos financeiros, credenciais nem vínculos existentes.
+
+## Web
+
+1. Registrar o release/versão anterior do Firebase Hosting antes da promoção.
+2. Se a verificação autenticada falhar, restaurar esse release pelo pipeline
+   oficial; não retirar autenticação nem publicar uma árvore local avulsa.
+3. Preservar os documentos criados pela 0.1.7 para auditoria. Cliente anterior
+   ignora campos aditivos de anexos, reuniões, fontes e finanças.
+
+## Runtime PULSO
+
+1. Antes de reiniciar `pulso-firestore-worker.service`, registrar SHA-256 e blob
+   Git do worker carregado e preservar o adapter anterior no diretório de prova.
+2. Para reverter, restaurar exatamente esses dois arquivos e reiniciar somente
+   `pulso-firestore-worker.service`; não reiniciar Gateway, voz, workbench ou
+   outros serviços.
+3. Não reabrir nem reenviar pedidos concluídos. Pedidos preservados continuam
+   com o mesmo ID e devem ser reconciliados, nunca duplicados.
+
+## Apps macOS
+
+1. Antes de cada instalação, mover `/Applications/PULSO.app` para um bundle de
+   rollback datado na mesma máquina e registrar versão, arquitetura e hash.
+2. Instalar somente o DMG cuja arquitetura e SHA coincidam com o manifesto CI
+   do SHA final; verificar assinatura, executável principal, sidecar Kokoro e
+   recursos antes de abrir.
+3. Se a canária falhar, encerrar somente PULSO e seu sidecar, preservar o bundle
+   novo como contingência e restaurar o backup datado. Não remover dados em
+   `~/Library/Application Support`, áudios recuperáveis ou rascunhos.
+
+---
+
+# Rollback — transições locais e entrada de Ambiente (03/12/2026)
+
+- Baseline: `1117963ff6000377cd89873c50360fdceac6aabc`.
+- Branch: `fix/pulso-local-motion-entry-20261203`.
+- Escopo: impedir que estados locais do LIVE acionem o fade/blur da casca
+  inteira; manter movimento apenas nos painéis correspondentes; abrir a
+  navegação direta ao entrar ou trocar de Ambiente; remover somente a
+  autoentrada de voz, preservando a Presença manual e os rascunhos por sessão.
+- Fora de escopo: Core, runtime de voz, posição/tamanho da Orbe, LIVE do Studio,
+  publicação, serviço existente e aplicativos instalados.
+
+## Reversão
+
+1. Reverter o commit desta frente ou restaurar `navigationMotion.ts`,
+   `LivePage.tsx` e os testes para a baseline acima.
+2. Reconstruir o cliente web/nativo somente na promoção autorizada pela Lótus.
+3. Nenhum dado, rascunho, credencial, serviço ou migração precisa ser revertido;
+   a mudança não altera schemas nem persistência.
+
+---
+
 # Rollback — Presença ampliada no iMac (17/10/2026)
 
 - Baseline instalada: `74d028c6`.
@@ -981,9 +1043,41 @@ Baseline 698d5728. Reverter somente MessageRenderer.tsx e regras pulso-chat-mark
 
 Core convergência v1 é decisão/documentação: não troca runtime. Reverter a documentação não reativa serviços; nenhum corte de execução realizado nesta rodada.
 
+## Release web + apps · anexos, acompanhamento e integrações · 03/12/2026
+
+Baseline de fonte: `1117963ff6000377cd89873c50360fdceac6aabc`
+(`origin/main` após `git fetch --prune origin`). Trabalho isolado em
+`release/pulso-attachments-chat-20261203`; a candidata compartilhada
+`47df78bd` permanece somente como fonte de comparação e não será publicada.
+
+Antes de promover:
+
+1. registrar o release Hosting vigente, SHA, configuração efetiva e hashes do
+   artefato nativo instalado em cada Mac;
+2. preservar cada bundle instalado em backup datado, sem mover Application
+   Support, preferências, Chaves, dados ou rascunhos;
+3. aceitar somente artefato CI cujo `headSha` corresponda ao SHA final desta
+   linha e conferir manifesto, arquitetura, assinatura, sidecars e recursos;
+4. manter web, iMac/MacBook Pro Intel e Air arm64 como destinos independentes.
+
+Reversão:
+
+1. web: restaurar o release Hosting registrado imediatamente antes da promoção
+   ou recompilar o baseline acima se o rollback exigir fonte;
+2. apps: encerrar apenas a PULSO após janela anunciada, restaurar atomicamente o
+   backup correspondente à máquina e relançar; não apagar dados locais;
+3. adapter/runtime: restaurar o arquivo e a unidade/configuração preservados
+   antes da alteração, somente se essa camada tiver sido promovida, e verificar
+   PID, origem, autenticação e consumidores após o retorno;
+4. Firestore/Storage: preservar pedidos e anexos já materializados; esta release
+   não autoriza limpeza retroativa nem reexecução de efeitos de cliente;
+5. confirmar no consumidor real que chat, anexos, intervenção, navegação, voz e
+   rascunhos voltaram ao estado anterior antes de encerrar a reversão.
+
 
 ## Candidata 0.1.5 · 01/12/2026
 Baseline web 58efeaef e desktop 698d5728. Antes de instalação, preservar o bundle atual fora de /Applications com assinatura e hash. Voltar por troca atômica do bundle, sem remover Application Support, preferências, keychains ou bancos. Nenhuma migração de dados neste corte. Preparação da fonte é reversível por git revert do commit desta candidata.
+
 
 ## Alinhamento srv e PRUMO · 01/12/2026
 Candidata derivada de main 0.1.5 + LASTRO/PRUMO + correção de voz 4f3b6bd7. Checkout anterior e ajustes locais preservados; ver docs/PULSO-CANDIDATE-ALIGNMENT-v1.md e docs/PULSO-SRV-LOCAL-ROLLBACK-HISTORY-20261201.md. Reversão do runner mantém origem/portal/dados; não reiniciar Gateway nem alterar aplicativos dos Macs.
@@ -1020,3 +1114,4 @@ Corte isolado sobre a candidata 9e36dd4c; sem alterações de schema ou dados do
 ## ChatbotX · editor visual v2 · 05/12/2026
 
 Base de reversão do código: `2a02294e`. Preservar engine/journal/rascunhos/gatilho inativo; a v1 mantém nós e arestas avançados ao editar texto. Não reaplicar automaticamente `proof/chatbotx-v2/before.json`, pois isso perderia edições posteriores. Detalhes em `docs/PULSO-CHATBOTX-v2.md`; hotfix de catálogo em `docs/PULSO-CHATBOTX-CANAIS-v1.md`. Nenhum restart, deploy oficial ou rollback de dado executado por este registro.
+

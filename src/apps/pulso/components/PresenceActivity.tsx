@@ -22,7 +22,7 @@ export const PresenceActivityView=React.memo(function PresenceActivityView({acti
   <button className="pulso-activity-toggle" aria-label={collapsed?'expandir acompanhamento':'recolher acompanhamento'} aria-expanded={!collapsed} onClick={()=>setCollapsed(v=>!v)}><span>{activity.name.toLowerCase()} · {activity.state}</span><span aria-hidden="true">{collapsed?<ChevronUp size={13}/>:<ChevronDown size={13}/>}</span></button>
   {!collapsed&&<><p className="text-[10px] opacity-60 px-3">{activity.title}</p><div ref={scroll} onScroll={()=>{const e=scroll.current;if(e)follow.current=e.scrollHeight-e.scrollTop-e.clientHeight<30;}} className="pulso-activity-body">
     {(history?activity.comments:activity.finalText?[]:latest?[latest]:[]).map(c=><div key={c.id} data-activity-comment={c.id}><PulsoMessageContent sender="lotus" text={c.text} contextId={activity.contextId} onOpenMesa={onOpen}/></div>)}
-    {activity.finalText&&<PulsoMessageContent sender="lotus" text={activity.finalText} contextId={activity.contextId} onOpenMesa={onOpen}/>}
+    {activity.finalText&&<PulsoMessageContent sender="lotus" text={activity.finalText} attachments={activity.attachments} contextId={activity.contextId} onOpenMesa={onOpen}/>}
     {!!activity.attachments.length&&<MessageAttachments attachments={activity.attachments}/>}
     {activity.pending&&!latest&&<span className="text-[10px] opacity-50" role="status">aguardando retorno</span>}
     {activity.taskTarget&&<PulsoMessageContent sender="lotus" text={`<pulso-eixo project-id="${activity.taskTarget.projectId}" task-id="${activity.taskTarget.taskId}" />`} contextId={activity.contextId} onOpenMesa={onOpen}/>}

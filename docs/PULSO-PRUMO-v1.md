@@ -6,6 +6,8 @@
 
 ID técnico `administrativo`, nome de trabalho **PRUMO**, glifo **⋈**, descrição curta **administração**. Nome aprovado por Fe em 01/12/2026; glifo ⋈ é a nova proposta em avaliação. O glifo coincide com `IDENTITY.md` e `agent-manifest.json` do workspace administrativo. O dock não recebe rótulo verboso sobre essa decisão provisória.
 
+ID técnico `administrativo`, nome de trabalho **PRUMO**, glifo **⋈**, descrição curta **administração**. Nome e glifo são provisórios; a escolha final continua com Fe. O glifo coincide com `IDENTITY.md` e `agent-manifest.json` do workspace administrativo. O dock não recebe rótulo verboso sobre essa decisão provisória.
+
 O registro central em `src/apps/pulso/lib/assistantIdentity.ts` resolve a identidade por `agentId`, metadados de resultado e sessão `agent:administrativo:…`. LASTRO, EIXO e o fallback Lótus permanecem iguais.
 
 ## Entrada no BUSINESS

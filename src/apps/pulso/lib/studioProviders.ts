@@ -8,6 +8,7 @@ export const STUDIO_PROVIDERS = [
  {id:'remotion',name:'Remotion',kind:'motion-engine',auth:['local-cli'],url:'https://www.remotion.dev/docs/',note:'motor já presente para motion, tipografia e templates. licença empresarial depende do enquadramento.'},
 ] as const;
 export type StudioProviderId=typeof STUDIO_PROVIDERS[number]['id'];
+export function studioProviderState(provider:StudioProviderId,configured=false){if(provider==='remotion')return{state:'implemented' as const,label:'motor local presente · execução por projeto'};if(configured)return{state:'configured_unverified' as const,label:'configurado · autenticação e executor não verificados'};return{state:'not_integrated' as const,label:['codex','claude-code'].includes(provider)?'direção disponível · executor não verificado':'conexão não verificada'};}
 export type StudioBrief={client:string;objective:string;audience:string;channel:string;format:string;brand:string;constraints:string;references:string;};
 export const EMPTY_STUDIO_BRIEF:StudioBrief={client:'',objective:'',audience:'',channel:'',format:'9:16',brand:'',constraints:'',references:''};
 export function compileStudioDirection(provider:StudioProviderId,intent:string,brief:StudioBrief,system:string,seconds:number){

@@ -152,6 +152,8 @@ export interface OpenClawResult {
   /** Who processed this — 'openclaw' or any future agent id */
   processedBy: string;
   processedAt: string | Date;
+  /** Immutable moment when the final response became deliverable. */
+  responseDeliveredAt?: string | Date;
   createdAt?: string | Date;
   /** Natural-language response to surface in the Lótus Live chat bubble */
   responseText: string;
@@ -519,6 +521,27 @@ export interface Source extends BaseEntity {
   externalId?: string;
   syncMode: 'manual' | 'semi_auto' | 'auto' | 'incerto';
   lastSyncAt?: Date;
+  monitoring?: SourceMonitoringContract;
+}
+
+export interface SourceMonitoringContract {
+  enabled: boolean;
+  mode: 'incremental';
+  state: 'registered_pending_executor'|'active'|'paused'|'error';
+  ownerAgentId: string;
+  deliveryContextId: string;
+  what: string;
+  why: string;
+  where: string;
+  cadence: string;
+  method: string;
+  costPolicy: string;
+  autonomy: 'read_and_reconcile';
+  continuity: string;
+  learning: string;
+  lastCursor?: string;
+  lastObservedAt?: Date;
+  lastError?: string;
 }
 
 export interface Person extends BaseEntity {
