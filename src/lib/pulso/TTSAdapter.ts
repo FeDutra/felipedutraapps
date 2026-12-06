@@ -1,3 +1,4 @@
+import {keepScreenAwakeForMedia} from './audio/ScreenWakeLock';
 export type TTSProvider = 'local_kokoro_sidecar' | 'local_kokoro' | 'kokoro_http';
 
 const isTauriApp = (): boolean => {
@@ -170,6 +171,7 @@ export class TTSAdapter {
   private globalPlaySessionId = 0;
   private currentPlaySessionId = 0;
   private currentAudio: HTMLAudioElement | null = null;
+  private disposeScreenWakeMedia: (() => void) | null = null;
   private currentAbortController: AbortController | null = null;
   private sessionStartTime = 0;
 
@@ -177,6 +179,7 @@ export class TTSAdapter {
    * Cancel any active speaking.
    */
   public cancel() {
+    this.disposeScreenWakeMedia?.(); this.disposeScreenWakeMedia = null;
     if (this.currentPlaySessionId !== 0) {
       console.log('[PULSO_TTS_STOP_REQUESTED]');
       const elapsed = Math.round(performance.now() - this.sessionStartTime);
@@ -730,10 +733,15 @@ export class TTSAdapter {
         audio.src = url;
         audio.volume = this.preferences.volume;
         this.currentAudio = audio;
+        this.disposeScreenWakeMedia?.();
+        const disposeWake = keepScreenAwakeForMedia(audio);
+        this.disposeScreenWakeMedia = disposeWake;
 
         let audioStartedTime = performance.now();
 
         audio.onended = () => {
+          disposeWake();
+          if (this.disposeScreenWakeMedia === disposeWake) this.disposeScreenWakeMedia = null;
           URL.revokeObjectURL(url);
           if (this.currentAudio === audio) this.currentAudio = null;
           audioEndedTime = performance.now();
@@ -748,6 +756,8 @@ export class TTSAdapter {
         };
 
         audio.onerror = (e) => {
+          disposeWake();
+          if (this.disposeScreenWakeMedia === disposeWake) this.disposeScreenWakeMedia = null;
           URL.revokeObjectURL(url);
           if (this.currentAudio === audio) this.currentAudio = null;
           if (!isSessionActive()) return;

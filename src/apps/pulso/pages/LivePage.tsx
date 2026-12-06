@@ -1,4 +1,5 @@
 'use client';
+import {VoiceScreenAwake} from '../components/VoiceScreenAwake';
 import {AttachmentViewer,MessageAttachments} from '../components/chat/MessageAttachments';
 import {listStudioSources} from '../services/studioLibrary';
 import {resolveEixoDelivery} from '../lib/eixoDelivery';
@@ -2874,42 +2875,6 @@ function LivePageContent() {
 
   const [voiceMode, setVoiceMode] = React.useState<VoiceMode>('off');
 
-  const wakeLockRef = React.useRef<any>(null);
-
-  React.useEffect(() => {
-    async function requestLock() {
-      if (typeof window !== 'undefined' && 'wakeLock' in navigator && !wakeLockRef.current) {
-        try {
-          wakeLockRef.current = await (navigator as any).wakeLock.request('screen');
-          console.log('[WakeLock] Screen Wake Lock acquired.');
-        } catch (err) {
-          console.warn('[WakeLock] Failed to acquire wake lock:', err);
-        }
-      }
-    }
-
-    function releaseLock() {
-      if (wakeLockRef.current) {
-        wakeLockRef.current.release().then(() => {
-          wakeLockRef.current = null;
-          console.log('[WakeLock] Screen Wake Lock released.');
-        }).catch((err: any) => {
-          console.error('[WakeLock] Failed to release wake lock:', err);
-        });
-      }
-    }
-
-    if (voiceMode === 'recording_meeting') {
-      requestLock();
-    } else {
-      releaseLock();
-    }
-
-    return () => {
-      releaseLock();
-    };
-  }, [voiceMode]);
-  
   // Meeting Recorder Hook
   const activeMeetingIdRef = React.useRef<string | null>(null);
   const activeMeetingContextRef = React.useRef<PulsoContextNode | null>(null);
@@ -7074,6 +7039,7 @@ ${data.transcription}`, {
 
     return (
       <>
+        <VoiceScreenAwake active={voiceMode !== 'off'} />
         <BrowserLotusSurface
           context={browserNavigationContext}
           contextNode={sendTargetContextNode}
@@ -7127,6 +7093,7 @@ ${data.transcription}`, {
       }`}
     >
 
+      <VoiceScreenAwake active={voiceMode !== 'off' || meetingCapture.status === 'recording'} />
       {orbEntryPhase !== 'settled' && (
         <div
           aria-hidden="true"
