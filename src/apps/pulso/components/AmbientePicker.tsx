@@ -1,4 +1,5 @@
 'use client';
+import {useClientProfiles} from './ClientProfiles';
 import {navigationIsCommitting} from '../lib/navigationMotion';
 import React,{useEffect,useRef} from 'react';
 import {createPortal} from 'react-dom';
@@ -19,6 +20,7 @@ export function AmbienteGlyph({id,size=18}:{id:AmbienteView;size?:number}){
  </svg>;
 }
 export function AmbientePicker({view,onChange,onClose}:{view:AmbienteView;onChange:(id:AmbienteView)=>void;onClose:()=>void}){
+ const {profile}=useClientProfiles();
  const reducedMotion=useReducedMotion();
  const root=useRef<HTMLDivElement>(null),close=useRef(onClose);
  useEffect(()=>{close.current=onClose;},[onClose]);
@@ -32,6 +34,6 @@ export function AmbientePicker({view,onChange,onClose}:{view:AmbienteView;onChan
  // Portal removes the transformed/filtered header as the fixed-position containing block.
  return createPortal(<motion.div ref={root} role="dialog" aria-modal="true" aria-label="ambientes" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0,transition:{duration:0}}} transition={{duration:navigationIsCommitting()||reducedMotion?0:.52,ease:[0.4,0,0.2,1]}} className="fixed inset-0 z-[120] pulso-surface-glass pulso-glass-screen" onClick={onClose}>
   <button aria-label="fechar ambientes" className="absolute right-8 top-8 text-white/50 hover:text-white" onClick={onClose}><X size={18} strokeWidth={1}/></button>
-  <CenteredDock title="AMBIENTES" label="selecionar ambiente">{AMBIENTES.map(id=><button key={id} aria-pressed={view===id} onClick={event=>{event.stopPropagation();onChange(id);}} className={'pulso-dock-item transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/50 '+(view===id?'text-white drop-shadow-[0_0_16px_#ffffff55] animate-pulse pulso-ambiente-selected':'text-white/45 hover:text-white')}><span className="pulso-dock-glyph"><AmbienteGlyph id={id} size={38}/></span><span className="pulso-dock-name text-[11px] tracking-[.2em] uppercase">{AMBIENTE_LABELS[id]}</span><span aria-hidden="true" className="pulso-dock-description"/></button>)}</CenteredDock>
+  <CenteredDock title="AMBIENTES" label="selecionar ambiente">{profile.ambienteIds.map(id=><button key={id} aria-pressed={view===id} onClick={event=>{event.stopPropagation();onChange(id);}} className={'pulso-dock-item transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-white/50 '+(view===id?'text-white drop-shadow-[0_0_16px_#ffffff55] animate-pulse pulso-ambiente-selected':'text-white/45 hover:text-white')}><span className="pulso-dock-glyph"><AmbienteGlyph id={id} size={38}/></span><span className="pulso-dock-name text-[11px] tracking-[.2em] uppercase">{AMBIENTE_LABELS[id]}</span><span aria-hidden="true" className="pulso-dock-description"/></button>)}</CenteredDock>
  </motion.div>,document.body);
 }

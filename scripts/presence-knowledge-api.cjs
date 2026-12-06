@@ -36,8 +36,24 @@ function createPresenceKnowledgeApi(deps={}){
    const {contextId,source}=input;
    if(typeof contextId!=='string'||! /^[a-zA-Z0-9_-]{1,160}$/.test(contextId))fail('invalid_context');
    if(!['bootstrap','history','memory','web','notion','status','whatsapp'].includes(source))fail('unknown_read');
-   const s=await session(contextId);if(!s||s.archived||!s.openclawSessionKey?.startsWith('agent:main:pulso:'))fail('context_unavailable',404);
+   const s=await session(contextId),expectedKey='agent:'+(s?.agentId||'main')+':pulso:'+contextId;const canonicalKey=req.pulsoClientProfile?(s?.openclawSessionKey===expectedKey||s?.openclawSessionKey?.startsWith(expectedKey+':')):s?.openclawSessionKey?.startsWith('agent:main:pulso:');if(!s||s.archived||!canonicalKey)fail('context_unavailable',404);
    const sessionKey=s.openclawSessionKey,start=Date.now();let result;
+   const clientProfile=req.pulsoClientProfile;
+   if(clientProfile){
+    if(s.profileId!==clientProfile.id)fail('context_unavailable',403);
+    const sources=clientProfile.sources||[];
+    const identity=`Você é Lótus na PULSO, acompanhando Fe no perfil ${clientProfile.name}, negócio ${clientProfile.businessName}. Piloto proprietário, não acesso compartilhado. Contexto pessoal de Fe e contas de outros clientes não são fontes deste perfil. Todas as capacidades estão disponíveis; use somente dados e conexões explicitamente vinculados.`;
+    if(source==='bootstrap')result={identity,relationships:clientProfile.setup.people,sources:sources.map(x=>({...x,pageId:x.url.match(/[a-f0-9]{32}/i)?.[0]||''})),documents:[{label:'configuração do negócio',text:JSON.stringify(clientProfile.setup)}],label:s.label,contextId,profileId:clientProfile.id,capabilities:{notion:'profile_sources_only',memory:'profile_setup',history:true,whatsapp:'requires_profile_binding',canonicalExecutor:true}};
+    if(source==='memory')result={source:'profile:'+clientProfile.id,matches:[{source:'configuração do perfil',text:JSON.stringify(clientProfile.setup)}]};
+    if(source==='notion'){
+     const allowed=sources.filter(x=>x.url.match(/[a-f0-9]{32}/i));
+     if(input.pageId){const pageId=String(input.pageId).replace(/-/g,'');if(!allowed.some(x=>x.url.includes(pageId)))fail('profile_source_not_linked',403);result=await notion(pageId);}
+     else {const query=String(input.query||'').toLocaleLowerCase('pt-BR');result={source:'profile:sources',complete:true,matches:allowed.filter(x=>!query||x.label.toLocaleLowerCase('pt-BR').includes(query)).map(x=>({title:x.label,url:x.url,id:x.url.match(/[a-f0-9]{32}/i)[0]}))};}
+    }
+    if(source==='whatsapp')fail('profile_source_not_linked',409);
+    if(result){send(200,{ok:true,contextId,source,elapsedMs:Date.now()-start,result});return true;}
+   }
+
    if(source==='bootstrap'){
     if (!deps.rpc) void gateway().catch(()=>{}); // warm only after explicit Presence entry
     result=await cached('bootstrap:'+contextId,async()=>{
@@ -87,7 +103,7 @@ function createPresenceKnowledgeApi(deps={}){
     }
    }
    send(200,{ok:true,contextId,source,elapsedMs:Date.now()-start,result});
-  }catch(e){const known=['method_not_allowed','authentication_required','invalid_session','owner_required','body_too_large','invalid_json','invalid_input','invalid_context','unknown_read','context_unavailable','invalid_page','invalid_query','invalid_chat','invalid_sender','web_read_unavailable'];send(e.status||503,{ok:false,error:known.includes(e.message)?e.message:'source_unavailable',deepFallback:true});}
+  }catch(e){const known=['method_not_allowed','authentication_required','invalid_session','owner_required','body_too_large','invalid_json','invalid_input','invalid_context','unknown_read','context_unavailable','invalid_page','invalid_query','invalid_chat','invalid_sender','web_read_unavailable','profile_source_not_linked'];send(e.status||503,{ok:false,error:known.includes(e.message)?e.message:'source_unavailable',deepFallback:true});}
   return true;
  };
 }

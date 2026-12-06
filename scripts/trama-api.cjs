@@ -27,7 +27,8 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
    const {contextId,mode,action}=input;if(typeof contextId!=='string'||!contextId||contextId.length>180||!['demo','work'].includes(mode))fail('contexto inválido');
    // Read-only adapters only. A technical preview identity must not inherit Fe's social accounts.
    const personal=user.email==='felipemachadodutra@gmail.com'&&user.email_verified===true;
-   const catalog=personal&&mode==='work'?await registry():{profiles:[]};const profiles=mode==='demo'?[require('../src/apps/pulso/lib/demoProject.json').profile]:catalog.ownerEmail===user.email?catalog.profiles:[];
+   const clientProfile=req.pulsoClientProfile;
+   const catalog=personal&&mode==='work'&&!clientProfile?await registry():{profiles:[]};const profiles=mode==='demo'?[require('../src/apps/pulso/lib/demoProject.json').profile]:catalog.ownerEmail===user.email?catalog.profiles:[];
    if(action==='performance'){
     if(!personal||mode!=='work')fail('desempenho exige a conta titular',403);
     const profile=profiles.find(p=>p.id===input.profileId);if(!profile)fail('perfil fora deste contexto',403);
@@ -39,6 +40,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
     send(200,{observations,notice:observations.length?'leitura registrada · não é monitoramento contínuo':'nenhuma leitura registrada para os perfis deste recorte'});return true;
    }
    if(action==='engine'){
+    if(clientProfile){send(200,{authenticated:false,scope:'client-profile',channels:[],notice:'associe os canais deste negócio · contas pessoais não são herdadas'});return true;}
     if(!personal||mode!=='work'){send(200,{authenticated:false,scope:'technical-preview',channels:[],notice:'sessão técnica · canais pessoais não são compartilhados'});return true;}
     const channels=await engine('/integrations');send(200,{authenticated:true,channels:channels.map(c=>({id:c.id,name:c.name,identifier:c.identifier,profile:c.profile,disabled:!!c.disabled})),notice:channels.length?'canais consultados no Postiz':'Postiz autenticado · nenhum canal conectado'});return true;
    }

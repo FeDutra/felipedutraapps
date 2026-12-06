@@ -1,3 +1,4 @@
+import {getClientProfile} from '../lib/clientProfiles';
 /**
  * @file firestorePaths.ts
  * @description Centralized Firestore path builders for the PULSO workspace.
@@ -5,78 +6,79 @@
 
 const WORKSPACE_ID = process.env.NEXT_PUBLIC_PULSO_WORKSPACE_ID || 'felipe_dutra';
 const BASE_PATH = `workspaces/${WORKSPACE_ID}`;
+const scopedBase=()=>getClientProfile().kind==='owner'?BASE_PATH:`${BASE_PATH}/pulso_client_profiles/${getClientProfile().id}`;
 
 export const firestorePaths = {
   areas: () => `${BASE_PATH}/pulso_areas`,
   area: (id: string) => `${BASE_PATH}/pulso_areas/${id}`,
   
-  projects: () => `${BASE_PATH}/pulso_projects`,
-  project: (id: string) => `${BASE_PATH}/pulso_projects/${id}`,
+  projects: () => `${scopedBase()}/pulso_projects`,
+  project: (id: string) => `${scopedBase()}/pulso_projects/${id}`,
   
-  inboxItems: () => `${BASE_PATH}/pulso_inbox_items`,
-  inboxItem: (id: string) => `${BASE_PATH}/pulso_inbox_items/${id}`,
+  inboxItems: () => `${scopedBase()}/pulso_inbox_items`,
+  inboxItem: (id: string) => `${scopedBase()}/pulso_inbox_items/${id}`,
   
-  tasks: () => `${BASE_PATH}/pulso_tasks`,
-  task: (id: string) => `${BASE_PATH}/pulso_tasks/${id}`,
+  tasks: () => `${scopedBase()}/pulso_tasks`,
+  task: (id: string) => `${scopedBase()}/pulso_tasks/${id}`,
   
-  decisions: () => `${BASE_PATH}/pulso_decisions`,
-  decision: (id: string) => `${BASE_PATH}/pulso_decisions/${id}`,
+  decisions: () => `${scopedBase()}/pulso_decisions`,
+  decision: (id: string) => `${scopedBase()}/pulso_decisions/${id}`,
   
-  notes: () => `${BASE_PATH}/pulso_notes`,
-  note: (id: string) => `${BASE_PATH}/pulso_notes/${id}`,
+  notes: () => `${scopedBase()}/pulso_notes`,
+  note: (id: string) => `${scopedBase()}/pulso_notes/${id}`,
   
-  meetings: () => `${BASE_PATH}/pulso_meetings`,
-  meeting: (id: string) => `${BASE_PATH}/pulso_meetings/${id}`,
+  meetings: () => `${scopedBase()}/pulso_meetings`,
+  meeting: (id: string) => `${scopedBase()}/pulso_meetings/${id}`,
   
-  alerts: () => `${BASE_PATH}/pulso_alerts`,
-  alert: (id: string) => `${BASE_PATH}/pulso_alerts/${id}`,
+  alerts: () => `${scopedBase()}/pulso_alerts`,
+  alert: (id: string) => `${scopedBase()}/pulso_alerts/${id}`,
 
-  logs: () => `${BASE_PATH}/pulso_logs`,
-  log: (id: string) => `${BASE_PATH}/pulso_logs/${id}`,
+  logs: () => `${scopedBase()}/pulso_logs`,
+  log: (id: string) => `${scopedBase()}/pulso_logs/${id}`,
 
-  routines: () => `${BASE_PATH}/pulso_routines`,
-  routine: (id: string) => `${BASE_PATH}/pulso_routines/${id}`,
+  routines: () => `${scopedBase()}/pulso_routines`,
+  routine: (id: string) => `${scopedBase()}/pulso_routines/${id}`,
 
   agents: () => `${BASE_PATH}/pulso_agents`,
   agent: (id: string) => `${BASE_PATH}/pulso_agents/${id}`,
 
-  sources: () => `${BASE_PATH}/pulso_sources`,
-  source: (id: string) => `${BASE_PATH}/pulso_sources/${id}`,
+  sources: () => `${scopedBase()}/pulso_sources`,
+  source: (id: string) => `${scopedBase()}/pulso_sources/${id}`,
 
-  people: () => `${BASE_PATH}/pulso_people`,
-  person: (id: string) => `${BASE_PATH}/pulso_people/${id}`,
+  people: () => `${scopedBase()}/pulso_people`,
+  person: (id: string) => `${scopedBase()}/pulso_people/${id}`,
 
-  syncJobs: () => `${BASE_PATH}/pulso_sync_jobs`,
-  syncJob: (id: string) => `${BASE_PATH}/pulso_sync_jobs/${id}`,
+  syncJobs: () => `${scopedBase()}/pulso_sync_jobs`,
+  syncJob: (id: string) => `${scopedBase()}/pulso_sync_jobs/${id}`,
 
-  ingestionEvents: () => `${BASE_PATH}/pulso_ingestion_events`,
-  ingestionEvent: (id: string) => `${BASE_PATH}/pulso_ingestion_events/${id}`,
+  ingestionEvents: () => `${scopedBase()}/pulso_ingestion_events`,
+  ingestionEvent: (id: string) => `${scopedBase()}/pulso_ingestion_events/${id}`,
 
-  events: () => `${BASE_PATH}/pulso_events`,
-  event: (id: string) => `${BASE_PATH}/pulso_events/${id}`,
+  events: () => `${scopedBase()}/pulso_events`,
+  event: (id: string) => `${scopedBase()}/pulso_events/${id}`,
 
   requests: () => `${BASE_PATH}/pulso_requests`,
   request: (id: string) => `${BASE_PATH}/pulso_requests/${id}`,
 
-  customContexts: () => `${BASE_PATH}/pulso_custom_contexts`,
-  customContext: (id: string) => `${BASE_PATH}/pulso_custom_contexts/${id}`,
+  customContexts: () => `${scopedBase()}/pulso_custom_contexts`,
+  customContext: (id: string) => `${scopedBase()}/pulso_custom_contexts/${id}`,
 
   /** v2: Session entities — replace pulso_custom_contexts as the source of truth */
   sessions: () => `${BASE_PATH}/pulso_sessions`,
   session: (id: string) => `${BASE_PATH}/pulso_sessions/${id}`,
 
   /** PULSO Correspondência */
-  correspondenceSubscribers: () => `${BASE_PATH}/correspondence_subscribers`,
-  correspondenceSubscriber: (id: string) => `${BASE_PATH}/correspondence_subscribers/${id}`,
+  correspondenceSubscribers: () => `${scopedBase()}/correspondence_subscribers`,
+  correspondenceSubscriber: (id: string) => `${scopedBase()}/correspondence_subscribers/${id}`,
 
   /** Downloads do EP Pulsão iniciados em musicaocre.com.br */
-  musicOcreDownloads: () => `${BASE_PATH}/music_ocre_downloads`,
-  musicOcreDownload: (id: string) => `${BASE_PATH}/music_ocre_downloads/${id}`,
+  musicOcreDownloads: () => `${scopedBase()}/music_ocre_downloads`,
+  musicOcreDownload: (id: string) => `${scopedBase()}/music_ocre_downloads/${id}`,
 
   /** Conversas iniciadas na presença pública de Lótus em felipedutra.com */
-  publicConversations: () => `${BASE_PATH}/public_conversations`,
-  publicConversation: (id: string) => `${BASE_PATH}/public_conversations/${id}`,
-  publicConversationRequests: (id: string) => `${BASE_PATH}/public_conversations/${id}/requests`,
+  publicConversations: () => `${scopedBase()}/public_conversations`,
+  publicConversation: (id: string) => `${scopedBase()}/public_conversations/${id}`,
+  publicConversationRequests: (id: string) => `${scopedBase()}/public_conversations/${id}/requests`,
 
   /**
    * Sanitized operational projections produced by the PULSO Operator Bridge.
@@ -87,6 +89,6 @@ export const firestorePaths = {
   operatorRuntime: () => `${BASE_PATH}/pulso_operator_runtime`,
   operatorRuntimeState: () => `${BASE_PATH}/pulso_operator_runtime/current`,
 
-  meta: () => `${BASE_PATH}/pulso_meta`,
-  seedStatus: (version: string) => `${BASE_PATH}/pulso_meta/seed_${version}`
+  meta: () => `${scopedBase()}/pulso_meta`,
+  seedStatus: (version: string) => `${scopedBase()}/pulso_meta/seed_${version}`
 };

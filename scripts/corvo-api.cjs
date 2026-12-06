@@ -5,8 +5,8 @@ const common=require('./oss-integration-common.cjs');
 const ROOT=path.join(common.STATE_ROOT,'corvo');
 const PILOT='/root/.openclaw/workspace/artifacts/pulso-oss-pilots-20261205/corvo';
 let active=false;
-function setupFile(){return path.join(ROOT,'setup.json');}
-function readSetup(){return fs.existsSync(setupFile())?JSON.parse(fs.readFileSync(setupFile(),'utf8')):{enabled:false,mode:'simulation',provider:'fake',realCertification:'not_configured'};}
+function setupFile(profileId){return profileId?path.join(ROOT,'profiles',common.safeId(profileId,'profileId'),'setup.json'):path.join(ROOT,'setup.json');}
+function readSetup(profileId){return fs.existsSync(setupFile(profileId))?JSON.parse(fs.readFileSync(setupFile(profileId),'utf8')):{enabled:false,mode:'simulation',provider:'fake',realCertification:'not_configured'};}
 function manifestFile(objectId){return path.join(ROOT,'objects',common.safeId(objectId,'objectId')+'.json');}
 function publicRecord(value){return value?{...value,files:Object.fromEntries(Object.entries(value.files||{}).map(([kind,item])=>[kind,{...item,path:undefined,url:'/api/miniapps/corvo/files/'+encodeURIComponent(value.contextId)+'/'+encodeURIComponent(value.objectId)+'/'+encodeURIComponent(value.revision)+'/'+kind+'?access='+encodeURIComponent(value.access)}]))}:null;}
 function createCorvoApi(){
@@ -26,18 +26,19 @@ function createCorvoApi(){
     if(req.method==='HEAD'){res.end();return true;}fs.createReadStream(target).pipe(res);return true;
    }
    await common.verifyOwner(req,'corvo-api');
+   const profileId=req.pulsoClientProfile?.id;
    if(pathname==='/api/miniapps/corvo/status'){
     if(req.method!=='GET')throw Object.assign(Error('method_not_allowed'),{status:405});
-    common.send(res,200,{available:fs.existsSync(path.join(PILOT,'corvo-cli.sh')),active,setup:readSetup(),upstream:{repository:'https://github.com/corvo-technology/corvo-nfse',commit:'4ef9f5c16469418efb24d473c8921f66d2bc4de0',license:'AGPL-3.0'},sdk:{name:'open-nfse',version:'0.11.0'},claims:{simulationOnly:true,legalValidity:false,realInvoice:false,credentials:false,sourceIsolation:'subprocess separado'}});return true;
+    common.send(res,200,{available:fs.existsSync(path.join(PILOT,'corvo-cli.sh')),active,setup:readSetup(profileId),upstream:{repository:'https://github.com/corvo-technology/corvo-nfse',commit:'4ef9f5c16469418efb24d473c8921f66d2bc4de0',license:'AGPL-3.0'},sdk:{name:'open-nfse',version:'0.11.0'},claims:{simulationOnly:true,legalValidity:false,realInvoice:false,credentials:false,sourceIsolation:'subprocess separado'}});return true;
    }
    if(pathname==='/api/miniapps/corvo/setup'){
     if(req.method!=='POST')throw Object.assign(Error('method_not_allowed'),{status:405});
     const body=await common.jsonBody(req);if(body.enabled!==true&&body.enabled!==false)throw Object.assign(Error('invalid_setup'),{status:400});
-    const setup={enabled:body.enabled,mode:'simulation',provider:'fake',realCertification:'not_configured',updatedAt:new Date().toISOString()};common.atomicJson(setupFile(),setup);common.send(res,200,{setup});return true;
+    const setup={enabled:body.enabled,mode:'simulation',provider:'fake',realCertification:'not_configured',updatedAt:new Date().toISOString()};common.atomicJson(setupFile(profileId),setup);common.send(res,200,{setup});return true;
    }
    if(pathname==='/api/miniapps/corvo/simulate'){
     if(req.method!=='POST')throw Object.assign(Error('method_not_allowed'),{status:405});
-    if(!readSetup().enabled)throw Object.assign(Error('simulation_not_enabled'),{status:409});
+    if(!readSetup(profileId).enabled)throw Object.assign(Error('simulation_not_enabled'),{status:409});
     if(active)throw Object.assign(Error('corvo_worker_busy'),{status:429});
     const body=await common.jsonBody(req),contextId=common.safeId(body.contextId,'contextId'),companyId=common.safeId(body.companyId||'synthetic-pulso-review','companyId');
     if(!companyId.startsWith('synthetic-'))throw Object.assign(Error('synthetic_company_required'),{status:400});

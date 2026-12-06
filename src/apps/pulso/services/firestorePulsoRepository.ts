@@ -1,3 +1,4 @@
+import {getClientProfile,recordInClientProfile,clientProfileContext} from '../lib/clientProfiles';
 import { 
   runTransaction,
   collection, 
@@ -103,7 +104,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   async getAreas() {
     const snap = await getDocs(collection(db!, firestorePaths.areas()));
-    return snap.docs.map(d => this.toData<Area>(d));
+    return snap.docs.map(d => this.toData<Area>(d)).filter(a=>recordInClientProfile(a));
   }
 
   async getAreaById(id: string) {
@@ -115,6 +116,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const id = area.id || `area_${Date.now()}`;
     const data = { 
       ...area, 
+      profileId: getClientProfile().id,
       id, 
       updatedAt: serverTimestamp(),
       createdAt: area.createdAt || serverTimestamp() 
@@ -526,7 +528,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
   async getRawRequests(limitCount = 20) {
     const qSimple = query(collection(db!, firestorePaths.requests()), limit(limitCount));
     const snapSimple = await getDocs(qSimple);
-    return snapSimple.docs.map(d => ({ ...d.data(), id: d.id }));
+    return snapSimple.docs.map(d => ({ ...d.data(), id: d.id })).filter(r=>recordInClientProfile(r));
   }
 
   async getRequests(limitCount = 20, includeArchived?: boolean) {
@@ -538,14 +540,14 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     try {
       const q = query(collection(db!, firestorePaths.requests()), ...constraints, orderBy("requestedAt", "desc"), limit(limitCount));
       const snap = await getDocs(q);
-      const docs = snap.docs.map(d => this.toData<PulsoRequest>(d));
+      const docs = snap.docs.map(d => this.toData<PulsoRequest>(d)).filter(r=>recordInClientProfile(r));
       console.log('FirestorePulsoRepository: getRequests successfully fetched', docs.length, 'documents with index query');
       return docs;
     } catch (error: any) {
       console.warn('FirestorePulsoRepository: getRequests index query failed, falling back to simple query. Error:', error);
       const qSimple = query(collection(db!, firestorePaths.requests()), ...constraints); // No limit during Firestore query
       const snapSimple = await getDocs(qSimple);
-      const results = snapSimple.docs.map(d => this.toData<PulsoRequest>(d));
+      const results = snapSimple.docs.map(d => this.toData<PulsoRequest>(d)).filter(r=>recordInClientProfile(r));
       console.log('FirestorePulsoRepository: getRequests successfully fetched', results.length, 'documents with simple fallback query');
       const sorted = results.sort((a: any, b: any) => {
         const tA = a.requestedAt?.getTime?.() || (a as any).createdAt?.getTime?.() || a.updatedAt?.getTime?.() || 0;
@@ -561,11 +563,11 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     try {
       const q = query(collection(db!, firestorePaths.requests()), ...constraints, orderBy("requestedAt", "desc"), limit(50));
       const snap = await getDocs(q);
-      return snap.docs.map(d => this.toData<PulsoRequest>(d));
+      return snap.docs.map(d => this.toData<PulsoRequest>(d)).filter(r=>recordInClientProfile(r));
     } catch (error: any) {
       const qSimple = query(collection(db!, firestorePaths.requests()), ...constraints); // No limit during query
       const snapSimple = await getDocs(qSimple);
-      const results = snapSimple.docs.map(d => this.toData<PulsoRequest>(d));
+      const results = snapSimple.docs.map(d => this.toData<PulsoRequest>(d)).filter(r=>recordInClientProfile(r));
       const sorted = results.sort((a: any, b: any) => {
         const tA = a.requestedAt?.getTime?.() || (a as any).createdAt?.getTime?.() || a.updatedAt?.getTime?.() || 0;
         const tB = b.requestedAt?.getTime?.() || (b as any).createdAt?.getTime?.() || b.updatedAt?.getTime?.() || 0;
@@ -581,6 +583,8 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
     const data = { 
       ...cleanData, 
+      profileId: getClientProfile().id,
+      clientProfile: clientProfileContext(),
       id, 
       status: request.status || 'requested',
       archived: false,
@@ -628,7 +632,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const snap = await getDocs(collection(db!, firestorePaths.sessions()));
     const all = snap.docs.map(d => this.toData<Session>(d));
     return all
-      .filter(s => !s.archived)
+      .filter(s => !s.archived && recordInClientProfile(s))
       .sort((a: any, b: any) => {
         const dateA = a.createdAt instanceof Date ? a.createdAt.getTime() : 0;
         const dateB = b.createdAt instanceof Date ? b.createdAt.getTime() : 0;
@@ -642,6 +646,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const now = serverTimestamp();
     const data = sanitizeForFirestore({
       ...session,
+      profileId: getClientProfile().id,
       id,
       updatedAt: now,
       createdAt: session.createdAt ? session.createdAt : now,

@@ -38,6 +38,8 @@ import {WorkspaceChatOnlyError,workspaceAssistantFor,workspacePrompt,type Worksp
 import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/miniappAgentContext';
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
+import {ClientProfilesProvider,ClientProfileControl,useClientProfiles} from '../components/ClientProfiles';
+import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext} from '../lib/clientProfiles';
 import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
 import { AMBIENTE_LABELS, initialAmbienteMembership, isAmbiente, normalizeAmbientes, type AmbienteView } from '../lib/ambientes';
@@ -1692,8 +1694,11 @@ function BrowserLotusSurface({ context, contextNode, assistantName, messages, in
 }
 
 
-export default function LivePage() { return <ContextRelationsProvider><LivePageContent/></ContextRelationsProvider>; }
+export default function LivePage() { return <ClientProfilesProvider><ContextRelationsProvider><LivePageContent/></ContextRelationsProvider></ClientProfilesProvider>; }
 function LivePageContent() {
+  const {profile:clientProfile}=useClientProfiles();
+  const profileDefaultSessions = clientProfile.kind==='owner'?DEFAULT_SESSIONS:[];
+
   const {graph:contextGraph,update:updateContextGraph,ready:contextGraphReady}=useContextRelations();
   const relationReceiverRef=React.useRef<(contextId:string,requestId:string,text:string)=>void>(()=>{});
   const [eixoOrganization,setEixoOrganization]=React.useState(true);
@@ -1720,8 +1725,8 @@ function LivePageContent() {
   const [ambienteView, setAmbienteView] = useNavigationState<AmbienteView>('business');
   React.useEffect(() => {
     try {
-      const saved = localStorage.getItem('pulso-ambiente-view');
-      if (isAmbiente(saved)) setAmbienteView(saved);
+      const saved = localStorage.getItem(profileStorageKey('pulso-ambiente-view'));
+      if (isAmbiente(saved)&&clientProfile.ambienteIds.includes(saved)) setAmbienteView(saved);
     } catch { /* The Business dock is usable without storage. */ }
   }, []);
   const ambienteChanging=React.useRef(false);
@@ -1905,8 +1910,8 @@ function LivePageContent() {
   }, [sessions]);
   /**
    * v2: Load sessions from Firestore pulso_sessions.
-   * On first run (empty collection), seeds the DEFAULT_SESSIONS list.
-   * Falls back to DEFAULT_SESSIONS locally if not in Firestore mode.
+   * On first run (empty collection), seeds the profileDefaultSessions list.
+   * Falls back to profileDefaultSessions locally if not in Firestore mode.
    */
   React.useEffect(() => {
     let unlisten: any;
@@ -1939,7 +1944,7 @@ function LivePageContent() {
         let stored = await sessionsService.getAll();
         if (cancelled) return;
         if (!stored.length) {
-          for (const seed of DEFAULT_SESSIONS) {
+          for (const seed of profileDefaultSessions) {
             if (cancelled) return;
             await sessionsService.createSession(seed);
           }
@@ -1968,13 +1973,13 @@ function LivePageContent() {
           null
         );
         if (!snap) {
-          setSessions(DEFAULT_SESSIONS.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
+          setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
           setSessionsLoaded(true);
         } else if (snap.empty) {
           console.log('[PULSO_SESSIONS] Seeding default sessions...');
           // Seed all default sessions in parallel
           await Promise.all(
-            DEFAULT_SESSIONS.map(s =>
+            profileDefaultSessions.map(s =>
               sessionsService.createSession(s).catch(err =>
                 console.error('[PULSO_SESSIONS] Seed failed for', s.id, err)
               )
@@ -2007,12 +2012,12 @@ function LivePageContent() {
                 return;
               }
               const data = raw as Session;
-              if (!data.archived) {
+              if (!data.archived && recordInClientProfile(data)) {
                 loaded.push(sessionToContextNode({ ...data, id: docSnap.id }));
               }
             });
-            // Sort: default sessions first (by their DEFAULT_SESSIONS order), then custom ones by createdAt
-            const defaultOrder = DEFAULT_SESSIONS.map(s => s.id);
+            // Sort: default sessions first (by their profileDefaultSessions order), then custom ones by createdAt
+            const defaultOrder = profileDefaultSessions.map(s => s.id);
             loaded.sort((a, b) => {
               const ai = defaultOrder.indexOf(a.contextId);
               const bi = defaultOrder.indexOf(b.contextId);
@@ -2022,21 +2027,21 @@ function LivePageContent() {
               return 0;
             });
             setSessions(loaded.length > 0 ? loaded : [LOADING_PLACEHOLDER_NODE]);
-            const restoreView = safeStorageGet('pulso-ambiente-view') || 'business';
-            const remembered = safeStorageGet('pulso_ambiente_session:' + restoreView) || safeStorageGet('pulso_active_session_id');
+            const restoreView = safeStorageGet(profileStorageKey('pulso-ambiente-view')) || 'business';
+            const remembered = safeStorageGet(profileStorageKey('pulso_ambiente_session:' + restoreView)) || safeStorageGet(profileStorageKey('pulso_active_session_id'));
             if (!snapshot.metadata.fromCache || (remembered && loaded.some(s => s.contextId === remembered))) setSessionsHydrated(true);
             setSessionsLoaded(true);
           },
           (err) => {
             console.error('[PULSO_SESSIONS] onSnapshot error:', err);
             // Fallback to defaults
-            setSessions(DEFAULT_SESSIONS.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
+            setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
             setSessionsLoaded(true);
           }
         );
       } catch (e) {
         console.error('[PULSO_SESSIONS] Failed to subscribe:', e);
-        setSessions(DEFAULT_SESSIONS.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
+        setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
         setSessionsLoaded(true);
       }
     };
@@ -2403,9 +2408,9 @@ function LivePageContent() {
   const restoreTargetRef = React.useRef<string | null>(null);
   React.useEffect(() => {
     if (!sessionsLoaded || !sessionsHydrated || sessionRestoredRef.current) return;
-    const view = (safeStorageGet('pulso-ambiente-view') || 'business') as AmbienteView;
+    const view = (safeStorageGet(profileStorageKey('pulso-ambiente-view')) || 'business') as AmbienteView;
     const savedId = new URLSearchParams(window.location.search).get('miniapp') === 'mena-livva-v02'
-      ? 'pulso_business' : safeStorageGet('pulso_ambiente_session:' + view) || safeStorageGet('pulso_active_session_id');
+      ? 'pulso_business' : safeStorageGet(profileStorageKey('pulso_ambiente_session:' + view)) || safeStorageGet(profileStorageKey('pulso_active_session_id'));
     const found = restoreAmbienteSession(sessions, view, savedId, safeArray(state?.allAreas));
     if (!found) return;
     sessionRestoredRef.current = true;
@@ -2423,8 +2428,8 @@ function LivePageContent() {
     // Bench context changes must not replace the last conversation used in LIVE.
     if (liveExpanded) {
       const focused = splitContextNodes.find(node => node.contextId === focusedPaneContextId) || activeContextNode;
-      safeStorageSet('pulso_active_session_id', focused.contextId);
-      safeStorageSet('pulso_ambiente_session:' + ambienteView, focused.contextId);
+      safeStorageSet(profileStorageKey('pulso_active_session_id'), focused.contextId);
+      safeStorageSet(profileStorageKey('pulso_ambiente_session:' + ambienteView), focused.contextId);
     }
   }, [activeContextNode, ambienteView, liveExpanded, focusedPaneContextId, splitContextNodes, markContextAsRead]);
   // Load and listen to read status from localStorage/Firestore
@@ -2510,7 +2515,7 @@ function LivePageContent() {
 
     // A label is not an identity: stale subscriptions and simultaneous creates
     // must never reopen/overwrite an existing conversation with the same name.
-    const contextId = freshChatContextId(areaId, label);
+    const contextId = (clientProfile.kind==='owner'?'':`client_${clientProfile.id}_`)+freshChatContextId(areaId, label);
     const originPaneId = focusedPaneContextId || activeContextNode.contextId;
     const replaceSecondary = secondaryContextIds.includes(originPaneId);
 
@@ -2568,7 +2573,7 @@ function LivePageContent() {
     const list: Array<{ id: string; name: string; order: number; ambienteIds?: unknown }> = [];
 
     // Add all static base areas in order
-    AREA_ORDER.forEach((id, idx) => {
+    (clientProfile.kind==='owner'?AREA_ORDER:[]).forEach((id, idx) => {
       list.push({ id, name: AREA_NAMES[id] || id.replace('area_', ''), order: idx });
     });
 
@@ -2970,8 +2975,8 @@ function LivePageContent() {
     const activationKey = ambienteView + ':' + contextId;
     if (lastActivatedContextIdRef.current === activationKey) return;
     lastActivatedContextIdRef.current = activationKey;
-    safeStorageSet('pulso_active_session_id', contextId);
-    safeStorageSet('pulso_ambiente_session:' + ambienteView, contextId);
+    safeStorageSet(profileStorageKey('pulso_active_session_id'), contextId);
+    safeStorageSet(profileStorageKey('pulso_ambiente_session:' + ambienteView), contextId);
     const activatedAt = new Date();
     setSessions(current => current.map(session => (
       session.contextId === contextId ? { ...session, lastActivatedAt: activatedAt } : session
@@ -4037,7 +4042,7 @@ function LivePageContent() {
         });
 
         console.log('[PULSO_ONSNAPSHOT] Mensagens carregadas do Firestore:', {
-          activeSessionId: safeStorageGet('pulso_active_session_id'),
+          activeSessionId: safeStorageGet(profileStorageKey('pulso_active_session_id')),
           contextId: activeContextNode.contextId,
           snapshotMessagesCount: chatHistory.length,
           sourceOfMessages: 'firestore_snapshot',
@@ -4127,6 +4132,7 @@ function LivePageContent() {
           const nextMap = { ...prev };
           snapshot.docChanges().forEach((change: any) => {
             const docId = change.doc.id;
+            if(!contextInClientProfile(docId))return;
             if (change.type === 'removed') {
               delete nextMap[docId];
             } else {
@@ -4176,6 +4182,7 @@ function LivePageContent() {
 
           snapshot.forEach((docSnap: any) => {
             const req = docSnap.data();
+            if(!recordInClientProfile(req))return;
             const contextId = req.contextId;
             if(req.status==='success'&&req.requestType==='conversation_command'&&req.contextId)relationReceiverRef.current(req.contextId,req.id||docSnap.id,getAssistantResponseText(req)||'');
             const responseText = toRenderableConversationText(getAssistantResponseText(req));
@@ -4200,6 +4207,7 @@ function LivePageContent() {
           if (!globalIncomingReadyRef.current) {
             snapshot.forEach((docSnap: any) => {
               const req = docSnap.data();
+            if(!recordInClientProfile(req))return;
               if(req.status==='success'&&req.requestType==='conversation_command'&&req.contextId)relationReceiverRef.current(req.contextId,req.id||docSnap.id,getAssistantResponseText(req)||'');
             const responseText = toRenderableConversationText(getAssistantResponseText(req));
               if (responseText?.trim() || getAssistantAttachments(req).length > 0) globalIncomingSeenRef.current.add(docSnap.id);
@@ -4211,6 +4219,7 @@ function LivePageContent() {
           snapshot.docChanges().forEach((change: any) => {
             if (change.type === 'removed') return;
             const req = change.doc.data();
+            if(!recordInClientProfile(req))return;
             const requestId = change.doc.id;
             const contextId = req.contextId;
             if(req.status==='success'&&req.requestType==='conversation_command'&&req.contextId)relationReceiverRef.current(req.contextId,requestId,getAssistantResponseText(req)||'');
@@ -4367,6 +4376,7 @@ function LivePageContent() {
         deviceId: getPresenceDeviceId(),
         deviceClass: isTauri ? 'desktop_local' : 'web_mobile',
         ...options?.context,
+        clientProfile: clientProfileContext(),
         ambiente: buildAmbienteContext(activeSession || {}, ambienteView),
       },
       contextWindow: [],
@@ -5125,10 +5135,10 @@ function LivePageContent() {
     surface: presenceWorkspaceSurface,
     mesa: isMesaOpen && !isMesaCollapsed && activeMesaArtifact?.contextId === presenceTargetNode.contextId
       ? {id: activeMesaArtifact.id, title: activeMesaArtifact.title, content: activeMesaArtifact.content.slice(0, 6000)} : undefined,
-    workingContext: contextStatesMap[presenceTargetNode.contextId]?.strongState?.workingContext?.slice(0, 6000),
+    workingContext: [clientProfile.kind==='client'?JSON.stringify(clientProfileContext()):'',contextStatesMap[presenceTargetNode.contextId]?.strongState?.workingContext?.slice(0, 6000)||''].filter(Boolean).join('\n').slice(0,12000),
     recent: (presenceSessionNode ? presenceRecentMessages : messages).filter(message => message.contextId === presenceTargetNode.contextId && message.sender !== 'system')
       .slice(-10).map(message => ({role: message.sender === 'user' ? 'user' : 'assistant', text: message.text.slice(0, 1600)})),
-  }), [presenceTargetNode.contextId, presenceTargetNode.label, contextStatesMap, messages, presenceSessionNode, presenceRecentMessages, presenceWorkspaceSurface, isMesaOpen, isMesaCollapsed, activeMesaArtifact]);
+  }), [clientProfile, presenceTargetNode.contextId, presenceTargetNode.label, contextStatesMap, messages, presenceSessionNode, presenceRecentMessages, presenceWorkspaceSurface, isMesaOpen, isMesaCollapsed, activeMesaArtifact]);
 
   React.useLayoutEffect(() => {
     voiceSessionControllerRef.current?.updateConversationBindings({
@@ -6951,6 +6961,7 @@ ${data.transcription}`, {
   const cornerEdge=211*cornerHome.scale+16;
   const cornerOrb=cornerOrbPosition?{x:Math.max(cornerEdge,Math.min(windowWidth-cornerEdge,cornerOrbPosition.x)),y:Math.max(cornerEdge,Math.min(windowHeight-cornerEdge,cornerOrbPosition.y))}:cornerHome;
   const changeAmbiente = async (view: AmbienteView) => {
+    if(isAmbiente(view)&&!clientProfile.ambienteIds.includes(view))return false;
     if(view===ambienteView){navigatePulso(()=>{if(presenceSurface==='chat')exitPresenceMode();setAmbientePickerOpen(false);setAgentDockRequested(true);setStudioHomeRequested(true);setLiveExpanded(false);});return true;}
     if(ambienteChanging.current)return false;
     ambienteChanging.current=true;
@@ -6962,12 +6973,12 @@ ${data.transcription}`, {
       }
       persistDraft(sendTargetContextNode.contextId,inputMessage);
       // The explicit LIVE selection is already saved; do not replace split focus with its main pane.
-      safeStorageSet('pulso_ambiente_split:'+ambienteView,JSON.stringify(secondaryContextIds));
+      safeStorageSet(profileStorageKey('pulso_ambiente_split:'+ambienteView),JSON.stringify(secondaryContextIds));
       const candidates=allContextNodes.filter(n=>n.contextId==='pulso_'+view||(isAmbiente(view)&&normalizeAmbientes(n.ambienteIds).includes(view))||areaInAmbiente(safeArray(state?.allAreas).find(a=>a.id===n.areaId)||{id:n.areaId},view));
-      const destination=restoreAmbienteSession(allContextNodes,view,safeStorageGet('pulso_ambiente_session:'+view),safeArray(state?.allAreas));
+      const destination=restoreAmbienteSession(allContextNodes,view,safeStorageGet(profileStorageKey('pulso_ambiente_session:'+view)),safeArray(state?.allAreas));
       navigatePulso(() => {
       setActiveContextNode(destination||LOADING_PLACEHOLDER_NODE);
-      let restoredSplit:string[]=[];try{restoredSplit=JSON.parse(safeStorageGet('pulso_ambiente_split:'+view)||'[]').filter((id:string)=>candidates.some(n=>n.contextId===id)&&id!==destination?.contextId);}catch{/* optional */}
+      let restoredSplit:string[]=[];try{restoredSplit=JSON.parse(safeStorageGet(profileStorageKey('pulso_ambiente_split:'+view))||'[]').filter((id:string)=>candidates.some(n=>n.contextId===id)&&id!==destination?.contextId);}catch{/* optional */}
       setSecondaryContextIds(restoredSplit);setFocusedPaneContextId(destination?.contextId||null);
       window.dispatchEvent(new Event('pulso:close-contextual-mesa'));
       setLiveExpanded(false);setWorkspaceNode(null);setPendingBench(null);
@@ -6980,7 +6991,7 @@ ${data.transcription}`, {
       if(presenceMode)exitPresenceMode();
       setAmbienteView(view);setAmbientePickerOpen(false);
       });
-      try { localStorage.setItem('pulso-ambiente-view',view); } catch { /* optional */ }
+      try { localStorage.setItem(profileStorageKey('pulso-ambiente-view'),view); } catch { /* optional */ }
       return true;
     } catch {
       setToastMessage('não consegui preservar a edição · a bancada permanece aberta');
@@ -6995,7 +7006,7 @@ ${data.transcription}`, {
     if(guard&&!await guard()){setToastMessage('não consegui preservar a edição · a bancada permanece aberta');return false;}return true;
   }
   function toggleLive(open:boolean){
-    if(open&&!liveExpanded){const restored=restoreAmbienteSession(allContextNodes,ambienteView,safeStorageGet('pulso_ambiente_session:'+ambienteView),safeArray(state?.allAreas));if(restored){if(!splitContextNodes.some(node=>node.contextId===restored.contextId))setActiveContextNode(restored);setFocusedPaneContextId(restored.contextId);}}
+    if(open&&!liveExpanded){const restored=restoreAmbienteSession(allContextNodes,ambienteView,safeStorageGet(profileStorageKey('pulso_ambiente_session:'+ambienteView)),safeArray(state?.allAreas));if(restored){if(!splitContextNodes.some(node=>node.contextId===restored.contextId))setActiveContextNode(restored);setFocusedPaneContextId(restored.contextId);}}
     if(!open){liveFocusRef.current=document.activeElement as HTMLElement;setIsMobileMenuOpen(false);setIsContextSheetOpen(false);setHoveredAreaId(null);setIsSidebarOpen(false);}
     if(open!==liveExpanded)liveFocusPendingRef.current=true;
     setLiveExpanded(open);
@@ -7020,11 +7031,11 @@ ${data.transcription}`, {
   async function openEixoTarget(target:EixoTarget){
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
     const u=await authService.ensurePulsoAuthReady();
-    const response=await fetch('/api/pulso/eixo',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await u.getIdToken()},body:JSON.stringify({action:'read'})});
+    const response=await fetch('/api/pulso/eixo',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await u.getIdToken()},body:JSON.stringify({action:'read',contextId:activeContextNode.contextId})});
     if(!response.ok)throw Error('não foi possível abrir o destino');
     const data=await response.json();
     const {project,contextId:canonicalContext,ambiente}=resolveEixoDelivery(data,target);
-    const node=allContextNodes.find(n=>n.contextId===(canonicalContext||target.contextId));
+    const node=allContextNodes.find(n=>n.contextId===(canonicalContext||target.contextId))||(clientProfile.kind==='client'&&clientProfile.linkedProjectIds.includes(project.id)?activeContextNode:undefined);
     if(!node)throw Error('conversa da entrega não localizada · trabalho preservado');
     const destination=ambiente as AmbienteView;
     if(destination!==ambienteView&&!await changeAmbiente(destination))throw Error('troca de ambiente interrompida');
@@ -7253,6 +7264,7 @@ ${data.transcription}`, {
         </div>
 
         <div className="ml-auto flex items-center gap-2 md:gap-6">
+          <ClientProfileControl beforeChange={async()=>{if(pendingAttachments.length||Object.keys(uploadingFiles).length||recordingCycleActiveRef.current||['recording_once','transcribing','submitting','recording_meeting'].includes(voiceState)){setToastMessage('conclua o envio ou a gravação antes de trocar de perfil · material preservado');return false;}if(!await preserveWorkspace())return false;persistDraft(sendTargetContextNode.contextId,currentTextRef.current);exitPresenceMode();return true;}}/>
           <button type="button" aria-label={'trocar ambiente · '+AMBIENTE_LABELS[ambienteView]} aria-haspopup="dialog" aria-expanded={ambientePickerOpen} onClick={()=>setAmbientePickerOpen(true)} className="bg-transparent border-none text-white/60 hover:text-white"><AmbienteGlyph id={ambienteView}/></button>
           <AnimatePresence>{ambientePickerOpen&&<AmbientePicker view={ambienteView} onChange={view=>{void changeAmbiente(view);}} onClose={()=>setAmbientePickerOpen(false)}/>}</AnimatePresence>
           <button
@@ -7510,7 +7522,7 @@ ${data.transcription}`, {
                       .replace(/[^a-z0-9\s-]/g, '')
                       .replace(/\s+/g, '-')
                       .replace(/-+/g, '-');
-                    const areaId = `area_${slug}_${crypto.randomUUID().slice(0,8)}`;
+                    const areaId = (clientProfile.kind==='owner'?'area':`client_${clientProfile.id}`)+`_${slug}_${crypto.randomUUID().slice(0,8)}`;
                     try {
                       await areasService.saveArea({
                         id: areaId,
