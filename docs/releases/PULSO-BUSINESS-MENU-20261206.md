@@ -29,6 +29,11 @@ Evidências de execução ficam em `artifacts/pulso-business-menu-20261206/` no 
 
 Emulação móvel Chromium não equivale a Safari físico. Menu de ferramenta não prova integração de e-mail, WhatsApp, finanças nem envio externo.
 
+## Correções encontradas na prova integrada
+
+- CONTA adota o mesmo blur direto da lente NEGÓCIO; o backdrop por pseudo-elemento anterior deixava o dock competir visualmente com o conteúdo.
+- Listener das sessões recebe `includeMetadataChanges:true`: `getDocs` aquece o cache antes da assinatura, e a confirmação do servidor pode ser somente metadado. Sem esse evento, um navegador novo sem sessão lembrada mantinha `sessionsHydrated=false` e o dock desabilitado apesar de sessões canônicas presentes. Mantida exigência de confirmação do servidor, sem sessão artificial, remoção de guarda ou mudança de isolamento.
+
 ## Reversão
 
 Manter worktree e build estático anterior intactos. A promoção privada é de responsabilidade da Lótus: deve parar apenas o runner da candidata, apontar o mesmo endereço/portas/autenticação ao build validado e reler o manifesto. Para reverter, relançar o runner anterior na pasta `pulso-client-candidate-20261206` com o lançador/env protegidos existentes. Não executar reset, rollback de dados ou publicação no Hosting. Nenhuma migração de dados foi introduzida neste corte.

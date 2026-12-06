@@ -2006,6 +2006,9 @@ function LivePageContent() {
       try {
         unsubscribe = onSnapshot(
           collection(db!, firestorePaths.sessions()),
+          // getDocs above warms the cache. The server may confirm identical
+          // documents with metadata only; restoration must receive that event.
+          { includeMetadataChanges: true },
           (snapshot) => {
             const loaded: PulsoContextNode[] = [];
             snapshot.forEach((docSnap) => {
