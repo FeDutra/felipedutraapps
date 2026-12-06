@@ -1,11 +1,21 @@
+'use client';
 import React,{useEffect,useRef,useState} from 'react';
 import {PrumoEnginesWorkspace} from './PrumoEnginesWorkspace';
 import {PrumoRecordsWorkspace} from './PrumoRecordsWorkspace';
+import {PrumoToolMenu,type PrumoTool} from './PrumoToolMenu';
 type Props=React.ComponentProps<typeof PrumoEnginesWorkspace>&{onRegisterLeave?:(guard:null|(()=>Promise<boolean>))=>void};
 export function PrumoWorkspace(props:Props){
- const [mode,setMode]=useState(props.requestedMeetingId||props.requestedCorvo?'engines':'records');
+ const initialTool:PrumoTool=props.requestedCorvo?'fiscal':props.requestedMeetingId?'meetings':'records';
+ const [tool,setTool]=useState<PrumoTool>(initialTool);
+ const [visited,setVisited]=useState({records:initialTool==='records',engines:initialTool!=='records'});
  const leave=useRef<null|(()=>Promise<boolean>)>(null);
- useEffect(()=>{if(props.requestedMeetingId||props.requestedCorvo)setMode('engines');},[props.requestedMeetingId,props.requestedCorvo]);
+ useEffect(()=>{if(!props.requestedMeetingId&&!props.requestedCorvo)return;let cancelled=false;void(async()=>{if(leave.current&&!await leave.current())return;if(cancelled)return;setVisited(value=>({...value,engines:true}));setTool(props.requestedCorvo?'fiscal':'meetings');})();return()=>{cancelled=true;};},[props.requestedMeetingId,props.requestedCorvo]);
  const register=(guard:null|(()=>Promise<boolean>))=>{leave.current=guard;props.onRegisterLeave?.(guard);};
- return <div className="h-full flex flex-col min-h-0"><nav aria-label="aplicativos PRUMO" className="flex gap-6 px-6 py-3 text-[10px] tracking-widest"><button aria-pressed={mode==='records'} onClick={()=>setMode('records')}>DOCUMENTOS</button><button aria-pressed={mode==='engines'} onClick={async()=>{if(leave.current&&!await leave.current())return;setMode('engines');}}>FISCAL / REUNIÕES</button></nav><div className="flex-1 min-h-0">{mode==='records'?<PrumoRecordsWorkspace {...props} onRegisterLeave={register}/>:<PrumoEnginesWorkspace {...props}/>}</div></div>;
+ async function select(next:PrumoTool){if(next===tool)return true;if(tool==='records'&&leave.current&&!await leave.current())return false;setVisited(value=>({...value,[next==='records'?'records':'engines']:true}));setTool(next);return true;}
+ // Editors mount only on first use. Keeping a visited editor mounted retains its
+ // local fields and object identity; neither implementation polls in the background.
+ return <div className="h-full flex flex-col min-h-0" data-prumo-tools="compact-v1"><PrumoToolMenu value={tool} onChange={select}/><div className="flex-1 min-h-0">
+  {visited.records&&<div key={'records-'+props.contextId} hidden={tool!=='records'} className="h-full"><PrumoRecordsWorkspace {...props} onRegisterLeave={register}/></div>}
+  {visited.engines&&<div key={'engines-'+props.contextId} hidden={tool==='records'} className="h-full"><PrumoEnginesWorkspace {...props} controlledTab={tool==='records'?undefined:tool} compactNavigation onClose={()=>{void Promise.resolve(leave.current?.()??true).then(ok=>{if(ok)props.onClose();});}}/></div>}
+ </div></div>;
 }

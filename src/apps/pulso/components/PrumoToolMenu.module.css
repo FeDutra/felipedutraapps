@@ -1,0 +1,10 @@
+.root{position:relative;z-index:8;align-self:flex-start;color:rgb(var(--pulso-ink-rgb,251 249 245));margin:0 16px;max-width:calc(100% - 32px)}
+.trigger{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 8px;color:inherit;background:none;border:0;font-size:10px;letter-spacing:.12em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.trigger:hover,.trigger[aria-expanded=true]{opacity:1}
+.trigger:focus-visible,.item:focus-visible{outline:1px solid currentColor;outline-offset:2px;border-radius:4px}
+.menu{position:absolute;left:0;top:100%;width:240px;max-width:calc(100vw - 48px);padding:8px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.28);border-radius:12px;box-shadow:0 12px 38px rgb(0 0 0/.08);animation:emerge .14s ease-out}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:10px;color:inherit;border:0;border-radius:6px;background:none;text-align:left;font-size:10px;letter-spacing:.08em;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.item>span{flex:1}.item small{display:block;font-size:10px;letter-spacing:0;margin-top:4px;opacity:.65}.item:hover,.item:focus-visible{background:rgb(var(--pulso-ink-rgb,251 249 245)/.07)}
+.item:disabled{opacity:.5;cursor:wait}
+@keyframes emerge{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.menu{animation:none}}
