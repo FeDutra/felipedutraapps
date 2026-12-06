@@ -40,5 +40,5 @@ export function projectPresenceActivity(records:ActivityRecord[], contextId:stri
  const demand=(request?.context as {workDemand?:{taskId?:string;projectId?:string}}|undefined)?.workDemand;
  const taskTarget=demand?.taskId&&demand?.projectId&&/^[a-zA-Z0-9_-]+$/.test(demand.taskId)&&/^[a-zA-Z0-9_-]+$/.test(demand.projectId)?{taskId:demand.taskId,projectId:demand.projectId}:null;
  const state=pending?'em andamento':failed?'interrompido':outcome?.state==='completed'&&outcome.evidence?'concluído':outcome?.state==='awaiting_user'?'aguardando você':outcome?.state==='blocked'?'bloqueado':outcome?.state==='continue'?'pendente':finalText?'resposta':'sem retorno';
- return {id,contextId,createdAt:time(request||group[0]),title:(request?visibleConversationInput(request):'resultado').slice(0,100),comments,finalText,attachments,attachments,pending,failed,state,taskTarget,name:resolveAssistantIdentity(finalRecord||request,sessionKey).name};
+ return {id,contextId,createdAt:time(request||group[0]),title:(request?visibleConversationInput(request):'resultado').slice(0,100),comments,finalText,attachments,pending,failed,state,taskTarget,name:resolveAssistantIdentity(finalRecord||request,sessionKey).name};
 }

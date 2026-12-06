@@ -41,14 +41,6 @@ export function presenceResult(text:string,explicitDocument=false){
 export function deliveryDestinationError(target:PresenceDestination):string|null{
  if(target.type==='project')return null;
  if(!target.sourceId)return 'destino exato não informado · acesso à entrega pendente';
- if(target.bench!=='forma')return 'abertura desta entrega ainda não integrada · bancada genérica não será aberta';
- return null;
-}
-
-/** Delivery controls must not silently degrade into ordinary dock navigation. */
-export function deliveryDestinationError(target:PresenceDestination):string|null{
- if(target.type==='project')return null;
- if(!target.sourceId)return 'destino exato não informado · acesso à entrega pendente';
  if(!['trama','forma','verbo','ritmo','eco','lastro','vinculo','vetor'].includes(target.bench))return 'abertura desta entrega ainda não integrada · bancada genérica não será aberta';
  return null;
 }

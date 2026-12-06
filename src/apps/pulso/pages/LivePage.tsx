@@ -2962,11 +2962,11 @@ function LivePageContent() {
   React.useEffect(()=>{const receive=(event:Event)=>{const n=(event as CustomEvent<ReminderNotice>).detail;if(n&&typeof n.id==='string'&&typeof n.taskId==='string'&&typeof n.contextId==='string'&&typeof n.text==='string')setReminderPopup(n);};window.addEventListener('pulso:reminder-notice',receive);return()=>window.removeEventListener('pulso:reminder-notice',receive);},[]);
   const [toastMessage, setToastMessage] = React.useState<string | null>(null);
   React.useEffect(()=>{
-    if(!meetingRecoveryError)return;
-    setToastMessage(`reunião preservada com pendência · ${meetingRecoveryError}`);
+    if(!meetingCapture.error)return;
+    setToastMessage(`reunião preservada com pendência · ${meetingCapture.error}`);
     const timer=window.setTimeout(()=>setToastMessage(null),7000);
     return()=>window.clearTimeout(timer);
-  },[meetingRecoveryError]);
+  },[meetingCapture.error]);
   React.useEffect(()=>{if(!toastMessage)return;const timer=setTimeout(()=>setToastMessage(null),6500);return()=>clearTimeout(timer);},[toastMessage]);
   React.useEffect(()=>{queueMicrotask(()=>setToastMessage(null));},[sendTargetContextNode.contextId,composerApp,ambienteView]);
   React.useEffect(()=>{relationReceiverRef.current=(contextId,requestId,text)=>{
@@ -7063,7 +7063,7 @@ ${data.transcription}`, {
     const latestMesaArtifact = [...currentMessages]
       .reverse()
       .map(message => parsePulsoDocument(message.text || '', message.contextId || undefined).artifact)
-      .find((artifact): artifact is MesaArtifact => Boolean(artifact)) || null;
+      .find(artifact => Boolean(artifact)) || null;
 
     if (isBrowserMesaSurface) {
       return <BrowserMesaSurface artifact={latestMesaArtifact} context={browserNavigationContext} />;
@@ -7253,6 +7253,7 @@ ${data.transcription}`, {
             {isHeaderMenuOpen && <MenuLens label="mais opções" align="end" className="pulso-more-menu" onClose={() => setIsHeaderMenuOpen(false)}>
                 <div className="flex flex-col gap-7 w-full max-w-[220px]" onClick={(e) => e.stopPropagation()}>
                   <ClientProfileBusinessMenu onOpen={()=>setIsHeaderMenuOpen(false)}/>
+                  {clientProfile.kind!=='client'&&<>
                   <div className="flex items-center justify-between select-none">
                     <span className="text-[9px] font-light tracking-[0.24em] text-[#fbf9f5]/35 uppercase">menu</span>
                     <button
@@ -7360,6 +7361,7 @@ ${data.transcription}`, {
                       <span>sistema</span>
                     </button>
                   </div>
+                  </>}
                 </div>
             </MenuLens>}
           </div>
