@@ -3176,7 +3176,7 @@ function LivePageContent() {
   // ── Voice Input State ────────────────────────────────────────────────
   const [voiceError, setVoiceError] = React.useState<string | null>(null);
   const [recoverableWebAudio,setRecoverableWebAudio]=React.useState<WebRecording[]>([]);
-  React.useEffect(()=>{let cancelled=false;const refresh=()=>{const owner=authService.getCurrentUser()?.uid;if(!owner)return;void listWebRecordings(owner,sendTargetContextNode.contextId).then(items=>{if(!cancelled)setRecoverableWebAudio(items);}).catch(()=>{});};refresh();window.addEventListener('pulso:web-recording-change',refresh);return()=>{cancelled=true;window.removeEventListener('pulso:web-recording-change',refresh);};},[sendTargetContextNode.contextId]);
+  React.useEffect(()=>{let cancelled=false;const refresh=()=>{void authService.ensurePulsoAuthReady().then(user=>listWebRecordings(user.uid,sendTargetContextNode.contextId)).then(items=>{if(!cancelled)setRecoverableWebAudio(items);}).catch(()=>{});};refresh();window.addEventListener('pulso:web-recording-change',refresh);return()=>{cancelled=true;window.removeEventListener('pulso:web-recording-change',refresh);};},[sendTargetContextNode.contextId]);
   React.useEffect(() => {
     const onTtsError = (event: Event) => setVoiceError((event as CustomEvent<{message: string}>).detail.message);
     window.addEventListener('pulso:tts-error', onTtsError);
