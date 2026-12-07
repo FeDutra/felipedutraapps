@@ -1723,7 +1723,7 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .pulso-composer-shell {max-height:min(450px,48dvh);overflow-y:auto;overscroll-behavior:contain;}
  .pulso-composer-attachments {max-height:min(112px,18dvh);overflow-y:auto;flex-shrink:0;}
  .pulso-composer-row {flex-wrap:wrap;flex-shrink:0;min-width:0;column-gap:4px;row-gap:4px;}
- .pulso-composer-row>textarea {order:-1;flex:1 0 100%;width:100%;min-width:0;max-width:100%;max-height:min(144px,18dvh);}
+ .pulso-composer-row>textarea {order:-1;flex:1 0 100%;width:100%;min-width:0;min-height:44px;touch-action:manipulation;-webkit-user-select:text;user-select:text;max-width:100%;max-height:min(144px,18dvh);}
  .pulso-composer-row>button,.pulso-composer-row>.relative,.pulso-composer-tools {flex-shrink:0;}
  .pulso-composer-row>button,.pulso-composer-row .pulso-recording-actions button {min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center;}
  .pulso-composer-row>[data-recording-button] {margin-left:auto;}

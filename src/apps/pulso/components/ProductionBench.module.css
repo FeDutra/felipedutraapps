@@ -20,3 +20,8 @@
 .host :global(.production-bench[data-compact="true"]) .instrumentDock{left:50%;right:auto;top:auto;bottom:6px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);max-height:58px;overflow-x:auto;overflow-y:hidden;flex-direction:row;padding:3px 6px}
 .host :global(.production-bench[data-compact="true"]) .instrumentDock :global(.production-tool-rail){flex-direction:row}
 @media(prefers-reduced-motion:reduce){.instrumentDock :global(.production-tool-button),.fallbackInstrument{transition:none}}
+
+/* The library trigger and the native view picker share one mobile row. */
+.host :global(.production-bench[data-compact="true"] .production-work > .bench-mobile-select){margin-left:60px;width:calc(100% - 76px);min-height:60px;font-size:13px!important}
+.libraryHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;font-size:11px}
+.libraryHeading button{width:44px;min-height:44px;justify-content:center}

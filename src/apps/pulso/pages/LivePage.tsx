@@ -7897,7 +7897,13 @@ ${data.transcription}`, {
           </div>
         )}
 
-        <div data-recording-layout={voiceMode === 'recording_once' ? 'active' : 'idle'} className="pulso-composer-row w-full flex items-center gap-1.5 sm:gap-3.5 border-b border-white/20 focus-within:border-white transition-colors py-2 px-1 relative">
+        <div onClick={(event) => {
+          // iOS only opens its keyboard from the trusted gesture itself. The
+          // empty control-row space is part of the writing surface, not a dead zone.
+          const target = event.target as HTMLElement;
+          if (target.closest('button,a,input,textarea,select,[role="button"],[contenteditable="true"]')) return;
+          textareaRef.current?.focus({ preventScroll: true });
+        }} data-recording-layout={voiceMode === 'recording_once' ? 'active' : 'idle'} className="pulso-composer-row w-full flex items-center gap-1.5 sm:gap-3.5 border-b border-white/20 focus-within:border-white transition-colors py-2 px-1 relative">
           {(['recording_once','transcribing','submitting'].includes(voiceState)) && (
             <div role="status" aria-live="polite" data-audio-state={voiceState} className="pulso-audio-status absolute -top-5 left-1 text-[10px] flex items-center gap-2 pointer-events-none">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current"/>
@@ -7994,7 +8000,7 @@ ${data.transcription}`, {
             const runtimeStatus = activeSession?.runtimeStatus || 'ready';
             const errorMessage = activeSession?.errorMessage || '';
             
-            let placeholderText = "";
+            let placeholderText = "escreva uma mensagem";
             let isBlocked = false;
 
             if (runtimeStatus === 'bootstrapping') {
