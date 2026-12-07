@@ -19,7 +19,7 @@ export function CrmWorkspace({ownerId,contextId,applications,onQueue,onRead,onPr
  const profile=getClientProfile(),boundWorkspace=profile.id==='bruno'?'bruno':null;
  const choices=profile.kind==='owner'?[['felipe','FELIPE DUTRA'],['guayi','GUAYI']]:boundWorkspace?[[boundWorkspace,'BRUNO ARACATY']]:[];
  const [workspace,setWorkspace]=useState(boundWorkspace||'felipe'),[view,setView]=useState('leitura'),[data,setData]=useState<Snapshot|null>(null),[selected,setSelected]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[draft,setDraft]=useState<Draft|null>(null),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[errorStatus,setErrorStatus]=useState<number|null>(null),[selectedTask,setSelectedTask]=useState(''),[tool,setTool]=useState('acompanhamento'),[ready,setReady]=useState(false);
- const identity=ownerId+':'+profile.id+':'+contextId,scope=useRef(''),attempt=useRef<{payload:Record<string,unknown>;key:string}|null>(null);
+ const identity=ownerId+':'+contextId,scope=useRef(''),attempt=useRef<{payload:Record<string,unknown>;key:string}|null>(null);
  const draftRaw=useRef<string|null>(null);
  const row=data?.records.find(x=>x.id===selected);
  const cache=(ws:string,id:string)=>'pulso:crm:v1:'+identity+':'+ws+':'+id;
