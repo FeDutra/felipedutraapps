@@ -1,6 +1,7 @@
 'use client';
 import React,{createContext,useContext,useEffect,useState} from 'react';
 import dynamic from 'next/dynamic';
+import {Check} from 'lucide-react';
 import {AnimatePresence} from 'framer-motion';
 import {ContextGlass} from './ContextGlass';
 import './business-workspace.css';
@@ -46,8 +47,8 @@ export function ClientProfileControl({beforeChange}:{beforeChange:()=>Promise<bo
  const state=useClientProfiles(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  if(!state.enabled||state.profiles.length<2)return null;
  return <><button type="button" aria-label={'trocar perfil · '+state.profile.name} aria-haspopup="dialog" aria-expanded={open} className="text-[10px] md:text-xs tracking-wide bg-transparent border-none min-h-10 opacity-70 hover:opacity-100" onClick={()=>{setError('');setOpen(true)}}>[ {state.profile.name.toLocaleLowerCase('pt-BR')} ]</button>
- <AnimatePresence>{open&&<ContextGlass label="trocar negócio" onClose={()=>setOpen(false)}><header className="flex justify-between items-center gap-6 mb-6"><h2 className="text-xs tracking-widest">TROCAR NEGÓCIO</h2><button onClick={()=>setOpen(false)} aria-label="fechar perfis" className="py-3">×</button></header>
- <div className="flex flex-col gap-3" role="group" aria-label="selecionar perfil">{state.profiles.map(p=><button key={p.id} aria-pressed={p.id===state.profile.id} disabled={busy} className="text-sm py-3 text-left disabled:opacity-50" onClick={async()=>{if(p.id===state.profile.id){setOpen(false);return;}setBusy(true);setError('');try{if(await beforeChange()){await state.select(p.id);setOpen(false);}}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}>{p.name}{p.id===state.profile.id?' · atual':''}</button>)}</div>
+ <AnimatePresence>{open&&<ContextGlass label="trocar negócio" onClose={()=>setOpen(false)}><header className="flex justify-between items-center gap-6 mb-6"><h2 className="text-xs tracking-widest">TROCAR NEGÓCIO</h2><button onClick={()=>setOpen(false)} aria-label="fechar perfis" className="min-h-11 min-w-11">×</button></header>
+ <div className="flex flex-col gap-3" role="group" aria-label="selecionar perfil">{state.profiles.map(p=><button key={p.id} aria-pressed={p.id===state.profile.id} disabled={busy} className="pulso-profile-option flex items-center justify-between gap-6 text-sm py-3 text-left" onClick={async()=>{if(p.id===state.profile.id){setOpen(false);return;}setBusy(true);setError('');try{if(await beforeChange()){await state.select(p.id);setOpen(false);}}catch(e){setError((e as Error).message);}finally{setBusy(false);}}}><span>{p.name}</span>{p.id===state.profile.id&&<Check data-profile-active aria-label="perfil ativo" size={16} strokeWidth={1.5}/>}</button>)}</div>
  {error&&<p role="alert" className="text-sm mt-5">{error}</p>}
  </ContextGlass>}</AnimatePresence></>;
 }

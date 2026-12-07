@@ -1748,3 +1748,16 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 
 /* PRUMO record focus owns the upper surface; other benches keep header clearance. */
 .pulso-studio-surface[data-prumo-focus="true"] { top:env(safe-area-inset-top,0px)!important; }
+
+/* Context lenses sample the page themselves, at every viewport size.
+   A pseudo-element under the opacity animation cannot reach the page backdrop. */
+.pulso-surface-glass.pulso-context-lens {
+  background:rgb(var(--pulso-surface-rgb,12 12 12) / .12);
+  color:rgb(var(--pulso-ink-rgb,255 255 255) / .88);
+}
+.pulso-surface-glass.pulso-context-lens::before {content:none;}
+.pulso-profile-option {opacity:.62;transition:opacity 180ms ease;}
+.pulso-profile-option[aria-pressed="true"],.pulso-profile-option:hover,.pulso-profile-option:focus-visible {opacity:1;}
+.pulso-profile-option:disabled {cursor:wait;}
+.pulso-profile-option:focus-visible {outline:1px solid currentColor;outline-offset:4px;}
+@media(prefers-reduced-motion:reduce){.pulso-profile-option {transition:none;}}

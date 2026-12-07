@@ -71,3 +71,17 @@ test('source attachment is additive, revisioned, isolated and does not change ac
 });
 
 test('client source library requires canonical profile context before consulting catalog',async()=>{const guard=createClientProfileBoundary({profiles:services,session});for(const context of ['pulso_studio','client_sara_invented','']){const r=req({});r.method='GET';r.url='/api/miniapps/studio-library?contextId='+context;const out=res();assert.equal(await guard(r,out,'/api/miniapps/studio-library'),null);assert.equal(out.status,403);}const r=req({});r.method='GET';r.url='/api/miniapps/studio-library?contextId=client_sara_business';assert.equal(await guard(r,res(),'/api/miniapps/studio-library'),r);});
+
+
+test('profile API distinguishes invalid session from missing backend dependencies without exposing details',async()=>{
+ for(const code of ['auth/id-token-expired','auth/argument-error','auth/invalid-id-token','auth/id-token-revoked']){
+  const api=createClientProfilesApi({verify:async()=>{throw Object.assign(Error('private token must not be disclosed'),{code});}}),out=res();
+  await api.handle(req({action:'select',profileId:'sara'}),out,'/api/pulso/client-profiles');
+  assert.equal(out.status,401);assert.match(out.body,/sessão não confirmada/);assert.ok(!out.body.includes('private token'));
+ }
+ for(const [code,message] of [['MODULE_NOT_FOUND',"Cannot find module 'firebase-admin/firestore'"],['app/invalid-credential','private key credentials'],['auth/internal-error','Failed to obtain Firebase token']]){
+  const api=createClientProfilesApi({verify:async()=>{throw Object.assign(Error(message),{code});}}),out=res();
+  await api.handle(req({action:'select',profileId:'sara'}),out,'/api/pulso/client-profiles');
+  assert.equal(out.status,503);assert.match(out.body,/não é necessário refazer login/);assert.ok(!out.body.includes(message));assert.ok(!out.body.includes('sessão não confirmada'));
+ }
+});
