@@ -10,6 +10,8 @@ Origem: Fe não conseguia escrever no celular (MENA/TRAMA), apesar da prova ante
 - Em ProductionBench, a biblioteca sobrepunha o seletor móvel de vistas. O seletor agora reserva a faixa do botão, mantendo todas as opções.
 - A biblioteca móvel só podia ser dispensada pelo mesmo botão encoberto ou Escape. Agora tem fechar explícito por toque com restauração de foco. Nenhum objeto, vista ou instrumento foi removido.
 
+- A consulta inicial da FORMA WEB usava a mesma trava das gravações e impedia abrir outra bancada enquanto a fonte não respondia. A guarda agora permite sair de inicialização sem edição, mantendo a trava durante escrita e preservando salvamento de rascunho.
+
 ## Provas
 
 Artefatos da rodada: `artifacts/pulso-mobile-composer-hit-20261207/` no workspace operacional. Script autenticado: `agents/forja/tmp/mobile-composer-regression.cjs` (Chromium/WebKit, candidata compilada ou origem oficial).
