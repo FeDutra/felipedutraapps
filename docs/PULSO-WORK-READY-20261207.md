@@ -27,3 +27,8 @@ Evidências privadas fora do repositório público: artifacts/pulso-work-ready-2
 - Fontes Open Design já existentes, sem republicar nem mudar matéria autoral. Fontes históricas MENA identificadas como importadas em 25/11/2026; não sobrescrevem SURA V2/Livva v34 publicados depois.
 - Catálogo preparado em `artifacts/pulso-work-ready-20261207/studio-catalog.json`; promoção pelo ambiente do runtime. Rollback: devolver caminho anterior do catálogo com drop-in anterior do serviço.
 - VERBO: oito documentos reais nos quatro perfis, importação idempotente, estado rascunho e origem preservados; Ju é cópia de trabalho explicitamente independente do contexto legado.
+
+## Chat móvel e entrega exata
+- FORJA `4b9745ed`: visualViewport real (altura e offset), instrumentos comuns por portal, acervo recolhível sem desmontar edição, carregamento sob demanda dos editores e memorização da lista de pedidos.
+- Prova emulada com layout 844 e área visível 500: compositor tocável em 320/390/430 px, sem erro de página. Não equivale a aceite físico no Safari.
+- Entrega VERBO por `client`, `context`, `ambiente`, `verbo-project`: `mesa=1` abre o editor contextual existente com salvar no mesmo objeto; sem `mesa=1` abre a bancada no documento. Valida contexto, existência e continuidade antes de abrir.

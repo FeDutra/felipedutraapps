@@ -1099,6 +1099,7 @@ const EstudioWorkspace = dynamic(() => import('../components/EstudioWorkspace'),
   loading: () => <div className="p-8 text-white/50 text-xs font-mono">Carregando estúdio...</div>
 });
 
+const EixoVerboDocuments=dynamic(()=>import('../components/EixoVerboDocuments').then(module=>module.EixoVerboDocuments),{ssr:false});
 const BenchLoading = () => <div role="status" className="p-8 text-xs opacity-50">abrindo bancada…</div>;
 const LastroWorkspace=dynamic(()=>import('../components/finance/LastroWorkspace'),{ssr:false,loading:BenchLoading});
 const FinanceReferencePreview=dynamic(()=>import('../components/finance/FinanceReferencePreview').then(module=>module.FinanceReferencePreview),{ssr:false,loading:BenchLoading});
@@ -6980,6 +6981,7 @@ ${data.transcription}`, {
     prumoLinkConsumed.current=true;
     void chooseBench('prumo',activeContextNode).then(opened=>{if(opened)setPrumoRequestedRecord('prumo-demo-immersive-v1');});
   },[sessionsHydrated,activeContextNode.contextId]);
+  const [exactVerboMesa,setExactVerboMesa]=React.useState<{contextId:string;id:string}|null>(null);
   const verboLinkPhase=React.useRef('initial');
   const verboRouteScope=React.useRef('');verboRouteScope.current=[clientProfile.id,ambienteView,activeMiniapp,pendingBench].join(':');
   React.useEffect(()=>{
@@ -6995,7 +6997,8 @@ ${data.transcription}`, {
     void(async()=>{const scope=verboRouteScope.current,user=await authService.ensurePulsoAuthReady();const snap=await getDocFromServer(doc(db!,verboArcaCollection,verboArcaId(user.uid,contextId)));const book=snap.exists()?parseVerbo(snap.data().book):null,id=query.get('verbo-project')!;
       if(!book?.projects.some(p=>p.id===id))throw Error('documento VERBO ausente neste contexto · nenhum projeto genérico foi aberto');
       if(verboRouteScope.current!==scope||authService.getCurrentUser()?.uid!==user.uid)throw Error('contexto alterado durante a abertura · trabalho preservado');
-      if(!await chooseMiniapp('verbo',true,node))throw Error('há edição pendente · documento atual preservado');setVerboRequestedProject({id,nonce:crypto.randomUUID()});
+      if(query.get('mesa')==='1'){if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');setExactVerboMesa({contextId,id});}
+      else{if(!await chooseMiniapp('verbo',true,node))throw Error('há edição pendente · documento atual preservado');setVerboRequestedProject({id,nonce:crypto.randomUUID()});}
     })().catch(e=>setToastMessage(e.message)).finally(()=>{verboLinkPhase.current='done';});
   },[sessionsHydrated,ambienteView,allContextNodes,clientProfile]);
   async function openEixoTarget(target:EixoTarget){
@@ -7063,7 +7066,7 @@ ${data.transcription}`, {
   const prumoFocusVisible=windowWidth>=768&&pendingBench==='prumo'&&prumoRecordsFocused&&!isBenchHidden&&!ambientePickerOpen&&!immersivePresence;
   const prumoChatInLive=false;
   const benchBottom=windowWidth<768
-    ? Math.min(Math.max(64,composerDockHeight),Math.max(148,Math.floor(windowHeight*.48)))+visualViewportBottom
+    ? Math.max(64,composerDockHeight)+visualViewportBottom
     : Math.max(144,composerDockHeight);
   const orbOuterScale = isWorkspaceMode && orbHasEntered ? 0.42 : 1;
   const orbVisualScaleClass = !orbHasAligned
@@ -8983,6 +8986,7 @@ ${data.transcription}`, {
         </div>
       )}
 
+      {exactVerboMesa&&<EixoVerboDocuments key={exactVerboMesa.contextId+':'+exactVerboMesa.id} contextId={exactVerboMesa.contextId} requestedDocument={exactVerboMesa.id} hideLibrary onClose={()=>setExactVerboMesa(null)} onOpenVerbo={async(contextId,id)=>{const node=allContextNodes.find(n=>n.contextId===contextId);if(!node||!await chooseMiniapp('verbo',true,node))throw Error('não foi possível abrir o documento · contexto preservado');setVerboRequestedProject({id,nonce:crypto.randomUUID()});}}/>}
       {previewImage && <AttachmentViewer key={previewImage.id} attachment={previewImage} index={0} count={1} onClose={()=>setPreviewImage(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
 
       {previewPdf && <AttachmentViewer key={previewPdf.id} attachment={previewPdf} index={0} count={1} onClose={()=>setPreviewPdf(null)} onPrevious={()=>{}} onNext={()=>{}}/>}
