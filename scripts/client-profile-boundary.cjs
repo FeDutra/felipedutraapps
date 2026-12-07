@@ -9,11 +9,11 @@ function createClientProfileBoundary({profiles,session}){
    await profiles.verify(req);const profile=await profiles.get(id);if(profile.kind!=='client')throw Error('perfil inválido');
    // Audio and uploads remain opaque streams. Their adapters own MIME/size parsing.
    if(pathname==='/api/pulso/transcribe'){req.pulsoClientProfile=profile;return req;}
-   const scoped=['/api/pulso/verbo-documents','/api/pulso/eixo','/api/pulso/trama','/api/pulso/presence/knowledge','/api/miniapps/studio-native','/api/miniapps/forma-web','/api/pulso/vinculo/chatbotx'];
+   const scoped=['/api/pulso/verbo-documents','/api/pulso/eixo','/api/pulso/trama','/api/pulso/presence/knowledge','/api/miniapps/studio-native','/api/miniapps/studio-library','/api/miniapps/forma-web','/api/pulso/vinculo/chatbotx'];
    const miniapp=/^\/api\/miniapps\/(autoclip|corvo|meetily)(?:\/|$)/.test(pathname);
    const safe=scoped.includes(pathname)||miniapp;
    // A legacy globally curated catalogue is not the client's library.
-   if(pathname==='/api/miniapps/studio-library'||pathname==='/api/miniapps/forma'){
+   if(pathname==='/api/miniapps/forma'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({items:[],projects:[],notice:'nenhuma fonte vinculada a este perfil'}));return null;
    }
    if(!safe)return send(409,'associe a conta ou fonte deste negócio na configuração do perfil · nenhuma conta pessoal foi herdada');

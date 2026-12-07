@@ -20,3 +20,10 @@ Evidências privadas fora do repositório público: artifacts/pulso-work-ready-2
 
 ## Fontes e acervo reais
 `client-profiles` ganhou `appendSources` titular-autenticado, revisão obrigatória, adição sem remover/rebatizar fontes existentes, snapshot anterior e deduplicação. Não associa conta nem habilita conector por catálogo. Conteúdo vai pelo motor `verbo-documents`, com requestId, expectedStamp, revisão e provenance. DNA usa `imported` e mantém `informed/confirmed` existentes. Fontes e acervo de Bruno só podem vir de seu workspace canônico. 24 testes de isolamento/revisões/modelos/DNA/VERBO passaram antes da integração frontend.
+
+## Acervo real por contexto
+- Catálogo com `contextItems` explícito: MENA 8 fontes, Bruno 6, Ju 1; Sara sem fonte visual presumida. Contextos legados preservados; nenhum cliente herda catálogo pessoal.
+- Mesma filtragem no índice, autorização de arquivos por grant e abertura do fonte Open Design; arquivo de outro contexto recusado. 357 arquivos conferidos por hash sem divergência em relação ao catálogo anterior.
+- Fontes Open Design já existentes, sem republicar nem mudar matéria autoral. Fontes históricas MENA identificadas como importadas em 25/11/2026; não sobrescrevem SURA V2/Livva v34 publicados depois.
+- Catálogo preparado em `artifacts/pulso-work-ready-20261207/studio-catalog.json`; promoção pelo ambiente do runtime. Rollback: devolver caminho anterior do catálogo com drop-in anterior do serviço.
+- VERBO: oito documentos reais nos quatro perfis, importação idempotente, estado rascunho e origem preservados; Ju é cópia de trabalho explicitamente independente do contexto legado.

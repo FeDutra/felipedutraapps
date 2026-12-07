@@ -69,3 +69,5 @@ test('source attachment is additive, revisioned, isolated and does not change ac
  for(const url of ['file:///private/file','javascript:alert(1)','https://user:secret@example.com/private'])assert.equal((await call({...input,revision:2,sources:[{label:'invalid',url}]})).status,409);
  assert.equal((await api.get('mena')).revision,2);assert.deepEqual(docs.get('workspaces/felipe_dutra/pulso_client_profiles/mena/revisions/1').sources,before.sources);
 });
+
+test('client source library requires canonical profile context before consulting catalog',async()=>{const guard=createClientProfileBoundary({profiles:services,session});for(const context of ['pulso_studio','client_sara_invented','']){const r=req({});r.method='GET';r.url='/api/miniapps/studio-library?contextId='+context;const out=res();assert.equal(await guard(r,out,'/api/miniapps/studio-library'),null);assert.equal(out.status,403);}const r=req({});r.method='GET';r.url='/api/miniapps/studio-library?contextId=client_sara_business';assert.equal(await guard(r,res(),'/api/miniapps/studio-library'),r);});

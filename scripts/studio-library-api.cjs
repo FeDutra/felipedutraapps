@@ -4,7 +4,13 @@ const ROOT='/api/miniapps/studio-library';
 const CATALOG=process.env.PULSO_STUDIO_LIBRARY_FILE||'/root/.openclaw/workspace/artifacts/studio-real-20261130/catalog.json';
 const grants=new Map();
 function catalog(){return JSON.parse(fs.readFileSync(CATALOG,'utf8'));}
-function sourceProject(owner,context,id){const c=catalog();return c.owner===owner&&c.contexts.includes(context)?c.items.find(p=>p.engineProjectId===id):undefined;}
+function scopedItems(c,owner,context){
+ if(c.owner!==owner)return null;
+ if(c.contexts.includes(context))return c.items;
+ const ids=c.contextItems?.[context];
+ return Array.isArray(ids)?c.items.filter(p=>ids.includes(p.id)):null;
+}
+function sourceProject(owner,context,id){return scopedItems(catalog(),owner,context)?.find(p=>p.engineProjectId===id);}
 function publicItem({root,files,...item}){return {...item,files:files.map(({name,bytes,sha256,mime})=>({name,bytes,sha256,mime}))};}
 function createStudioLibraryApi({verify}={}){let verifier=verify;return async(req,res,pathname)=>{
  if(pathname!==ROOT&&!pathname.startsWith(ROOT+'/files/'))return false;
@@ -15,10 +21,10 @@ function createStudioLibraryApi({verify}={}){let verifier=verify;return async(re
   if(token){if(!verifier){const{initializeApp,getApps}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth');const a=getApps().find(a=>a.name==='studio-library')||initializeApp({projectId:'felipedutraapps'},'studio-library');verifier=async t=>(await getAuth(a).verifyIdToken(t)).uid;}owner=await verifier(token);context=new URL(req.url,'http://private').searchParams.get('contextId');}
   else{const key=new URL(req.url,'http://private').searchParams.get('access')||(req.headers.cookie||'').split(';').map(s=>s.trim()).find(s=>s.startsWith('pulso_studio_read='))?.split('=')[1];const g=grants.get(key);if(g&&g.until>Date.now()){owner=g.owner;context=g.context;}else if(key)grants.delete(key);}
   if(!owner){send(401,{error:'sessão necessária'});return true;}
-  if(owner!==c.owner||!c.contexts.includes(context)){send(403,{error:'acervo não vinculado a este contexto'});return true;}
+  const items=scopedItems(c,owner,context);if(!items){send(403,{error:'acervo não vinculado a este contexto'});return true;}
   if(!['GET','HEAD'].includes(req.method)){send(405,{error:'somente leitura'});return true;}
-  if(pathname===ROOT){for(const[k,v]of grants)if(v.until<Date.now())grants.delete(k);const key=crypto.randomBytes(24).toString('hex');grants.set(key,{owner,context,until:Date.now()+3600000});res.setHeader('Set-Cookie',`pulso_studio_read=${key}; Path=${ROOT}/files/; HttpOnly; SameSite=Strict; Max-Age=3600`);send(200,{items:c.items.map(p=>({...publicItem(p),accessKey:key}))});return true;}
-  const rest=pathname.slice((ROOT+'/files/').length),slash=rest.indexOf('/'),id=rest.slice(0,slash),name=rest.slice(slash+1);const item=c.items.find(x=>x.id===id),meta=item?.files.find(f=>f.name===name);
+  if(pathname===ROOT){for(const[k,v]of grants)if(v.until<Date.now())grants.delete(k);const key=crypto.randomBytes(24).toString('hex');grants.set(key,{owner,context,until:Date.now()+3600000});res.setHeader('Set-Cookie',`pulso_studio_read=${key}; Path=${ROOT}/files/; HttpOnly; SameSite=Strict; Max-Age=3600`);send(200,{items:items.map(p=>({...publicItem(p),accessKey:key}))});return true;}
+  const rest=pathname.slice((ROOT+'/files/').length),slash=rest.indexOf('/'),id=rest.slice(0,slash),name=rest.slice(slash+1);const item=items.find(x=>x.id===id),meta=item?.files.find(f=>f.name===name);
   if(!meta){send(404,{error:'arquivo não catalogado'});return true;}
   const root=fs.realpathSync(item.root),file=fs.realpathSync(path.join(root,name));if(!file.startsWith(root+path.sep))throw Error('invalid_path');const stat=fs.statSync(file);
   const headers={'content-type':meta.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','accept-ranges':'bytes'};
@@ -29,4 +35,4 @@ function createStudioLibraryApi({verify}={}){let verifier=verify;return async(re
   headers['content-length']=end-start+1;res.writeHead(status,headers);if(req.method==='HEAD')res.end();else fs.createReadStream(file,{start,end}).on('error',()=>res.destroy()).pipe(res);return true;
  }catch(e){if(!res.headersSent)send(400,{error:'não foi possível abrir a fonte autorizada'});else res.destroy();return true;}
 };}
-module.exports={createStudioLibraryApi,sourceProject,ROOT};
+module.exports={createStudioLibraryApi,sourceProject,scopedItems,ROOT};
