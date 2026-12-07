@@ -46,3 +46,8 @@
 .surface{padding-right:90px;padding-bottom:64px}
 @media(max-width:760px){.tools{right:12px}.surface{padding-right:82px;padding-left:24px}.toolPanel{right:60px;width:calc(100vw - 96px)}.workspace .title{font-size:27px!important}}
 @media(max-height:650px){.tools{bottom:22px}.satellite{transform:none}.toolPanel{bottom:0;max-height:calc(100cqh - 94px)}}
+/* Keep the lower-right corner owned by the existing orb. */
+.tools{top:124px;bottom:auto}
+.constellation{inset:60px 0 auto auto;max-height:calc(100cqh - 210px)}
+.toolPanel{top:0;bottom:auto;max-height:calc(100cqh - 148px)}
+@media(max-height:650px){.tools{top:118px;bottom:auto}.toolPanel{top:0;bottom:auto;max-height:calc(100cqh - 138px)}}
