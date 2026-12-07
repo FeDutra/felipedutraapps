@@ -1,3 +1,4 @@
+import {sanitizeForFirestore} from '../lib/firestorePayload';
 import {getClientProfile,recordInClientProfile,clientProfileContext} from '../lib/clientProfiles';
 import { 
   runTransaction,
@@ -27,29 +28,7 @@ import {
 } from "../types/pulso.types";
 
 
-/**
- * Helper to recursively remove undefined values from objects before sending to Firestore.
- * Firestore throws errors on undefined fields.
- */
-function sanitizeForFirestore(obj: any): any {
-  if (obj === undefined) return null;
-  if (obj === null || typeof obj !== 'object') return obj;
-  if (Array.isArray(obj)) {
-    return obj.map(item => sanitizeForFirestore(item));
-  }
-  // Only deep sanitize plain objects to avoid breaking Firestore FieldValues/Timestamps
-  if (obj.constructor !== Object) {
-    return obj;
-  }
 
-  const result: any = {};
-  for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) {
-      result[key] = sanitizeForFirestore(value);
-    }
-  }
-  return result;
-}
 
 /**
  * @class FirestorePulsoRepository
@@ -581,7 +560,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const id = request.id || `req_${Date.now()}`;
     const cleanData = sanitizeForFirestore(request);
 
-    const data = { 
+    const data = sanitizeForFirestore({ 
       ...cleanData, 
       profileId: getClientProfile().id,
       clientProfile: clientProfileContext(),
@@ -591,7 +570,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
       createdAt: (request as any).createdAt || serverTimestamp(),
       requestedAt: serverTimestamp(),
       updatedAt: serverTimestamp() 
-    };
+    });
     
     console.log('FirestorePulsoRepository: Attempting saveRequest with ID:', id, 'Path:', firestorePaths.request(id), 'Data:', data);
     try {
