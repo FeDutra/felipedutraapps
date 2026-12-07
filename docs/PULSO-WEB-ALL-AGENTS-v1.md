@@ -20,3 +20,7 @@ Build, políticas de voz/glifos, testes focais de atribuição/perfil/transporte
 Preserva provas e limites da candidata. Contas ainda não autenticadas, notificações físicas, fiscal real, acervo universal, DAW completa, projetos novos e qualidade profissional de todos os motores não são anunciados como resolvidos. Reuso para Sara/Ju/Bruno/Dani/Murilo exige contextos próprios, não cópia de dados.
 
 Runtime oficial usa launcher versionado, mantendo env protegido e estado canônico; vínculo LASTRO de leitura preservado no processo persistente. Manifesto de release usa no-store.
+
+## Patch focal de erro CRM
+
+Falha de ponte/rede não solicita novo login. Somente HTTP401 confirmado oferece reautenticação; estado indisponível preserva rascunhos, erro e snapshot anterior quando existente. Seis testes focais de render/contrato. Nenhuma mudança de consumidor, credencial ou menu.
