@@ -1,5 +1,5 @@
 const {OWNER}=require('./eixo-engine.cjs');
-function createEixoApi({engine={run:require('./eixo-client.cjs').call},verify,campaignEngine,linkProfileProject}={}){
+function createEixoApi({engine={run:require('./eixo-client.cjs').call},verify,campaignEngine,linkProfileProject,listProfileProjects=async()=>[]}={}){
  let check=verify; let campaigns=campaignEngine;
  return async(req,res,p)=>{
   if(p.replace(/\/$/,'')!=='/api/pulso/eixo')return false;
@@ -20,6 +20,15 @@ function createEixoApi({engine={run:require('./eixo-client.cjs').call},verify,ca
     if(input.action==='addReminder')throw Error('execução e lembretes deste perfil precisam do vínculo de runtime · rascunho preservado');
    }
  if (String(input.action).startsWith('campaign')) { campaigns ||= require('./campaign-engine.cjs').createCampaignEngine(); data=campaigns.run(u.uid,input); } else { data=await engine.run(input); } if(profile&&input.action==='read'){const allowed=new Set(profile.linkedProjectIds||[]);data={...data,projects:data.projects.filter(p=>allowed.has(p.id)),tasks:data.tasks.filter(t=>allowed.has(t.project_id)),reminders:data.reminders.filter(r=>data.tasks.some(t=>allowed.has(t.project_id)&&t.id===r.task_id))};}
+   // Human owner view excludes projects explicitly transferred to business profiles.
+   // The engine and getTask remain intact for operational coordination and recovery.
+   if(!profile&&input.action==='read'){
+    const bindings=await listProfileProjects();
+    const transferred=new Set(bindings.flatMap(p=>p.projectIds));
+    const visibleTasks=data.tasks.filter(t=>!transferred.has(t.project_id));
+    const taskIds=new Set(visibleTasks.map(t=>t.id));
+    data={...data,projects:data.projects.filter(p=>!transferred.has(p.id)),tasks:visibleTasks,reminders:data.reminders.filter(r=>taskIds.has(r.task_id))};
+   }
    if(profile&&input.action==='createProject'){if(!linkProfileProject)throw Error('vínculo do perfil indisponível');await linkProfileProject(profile.id,data.id);}
    send(200,data);
   }catch(e){send(409,{error:/fetch failed|ECONNREFUSED/.test(e.message)?'central temporariamente indisponível · rascunho preservado':e.message})}return true;

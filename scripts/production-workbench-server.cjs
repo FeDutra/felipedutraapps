@@ -13,7 +13,7 @@ const handlers=[
  require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
  require('./autoclip-api.cjs').createAutoClipApi(),require('./corvo-api.cjs').createCorvoApi(),require('./meetily-api.cjs').createMeetilyApi(),
  require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),
- require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi({linkProfileProject:clientProfiles.linkProject}),require('./crm-api.cjs').createCrmApi(),
+ require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi({linkProfileProject:clientProfiles.linkProject,listProfileProjects:clientProfiles.projectBindings}),require('./crm-api.cjs').createCrmApi(),
  require('./mail-connections-api.cjs').createMailConnectionsApi(),require('./vinculo-mail-api.cjs').createVinculoMailApi(),
  require('./chatbotx-api.cjs').createChatbotxApi(),
  require('./autoresponder-api.cjs').createAutoresponderApi(),require('./correspondencias-api.cjs').createCorrespondenciasApi(),
