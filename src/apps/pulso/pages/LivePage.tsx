@@ -7748,7 +7748,7 @@ ${data.transcription}`, {
 
         {/* Pending Attachments Tray — staged files waiting to be sent */}
         {pendingAttachments.length > 0 && (
-          <div className="w-full flex flex-wrap gap-2 px-1 py-2 border-b border-white/10">
+          <div className="pulso-composer-attachments w-full flex flex-wrap gap-2 px-1 py-2 border-b border-white/10">
             {pendingAttachments.map(att => (
               <div key={att.id} className="relative flex flex-col items-center gap-1 group">
                 {att.type === 'image' ? (
@@ -7812,7 +7812,7 @@ ${data.transcription}`, {
           </div>
         )}
 
-        <div className="w-full flex items-center gap-1.5 sm:gap-3.5 border-b border-white/20 focus-within:border-white transition-colors py-2 px-1 relative">
+        <div data-recording-layout={voiceMode === 'recording_once' ? 'active' : 'idle'} className="pulso-composer-row w-full flex items-center gap-1.5 sm:gap-3.5 border-b border-white/20 focus-within:border-white transition-colors py-2 px-1 relative">
           {(['recording_once','transcribing','submitting'].includes(voiceState)) && (
             <div role="status" aria-live="polite" data-audio-state={voiceState} className="pulso-audio-status absolute -top-5 left-1 text-[10px] flex items-center gap-2 pointer-events-none">
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current"/>
@@ -8022,7 +8022,7 @@ ${data.transcription}`, {
           </button>
 
           {voiceMode === 'recording_once' && (
-            <div className="flex items-center gap-2 animate-fade-in">
+            <div className="pulso-recording-actions flex items-center gap-2 animate-fade-in">
               <span className="text-[8px] tabular-nums tracking-[0.12em] text-[#fbf9f5]/45 select-none" aria-live="polite">
                 {`${Math.floor(recordingElapsedSeconds / 60)}:${String(recordingElapsedSeconds % 60).padStart(2, '0')} / 7:00`}
               </span>
