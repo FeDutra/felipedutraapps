@@ -7,8 +7,9 @@ ROOT=Path(os.environ.get('PULSO_CRM_ROOT','/root/.openclaw/private/pulso-crm'))
 STAGES={'NEW':'Novo interesse','SCREENING':'Orientação inicial','MEETING':'Intenção de vaga','PROPOSAL':'Análise pedagógica','OPTION_CRECHE':'Creche','CUSTOMER':'Aprovado · sem bolsa','OPTION_6':'Assistência social · com bolsa','OPTION_7':'Documentação','OPTION_8':'Matrícula concluída','OPTION_9':'Nutrição','ETAPA_DA_MATRICULA':'Encerrado'}
 WORKSPACE='52a2f83d-f2dc-4cb5-b479-cc676c21757c'
 CONFIGS={
- 'guayi':{'id':WORKSPACE,'name':'GUAYI','secret':'TWENTY_GUAYI_AUTH_HEADER','stages':STAGES},
- 'felipe':{'id':'bb2cf6f2-5d52-4a7a-a2fd-1eed3c018bd8','name':'Felipe Dutra','secret':'TWENTY_FELIPE_AUTH_HEADER','stages':{'NEW':'New','SCREENING':'Screening','MEETING':'Meeting','PROPOSAL':'Proposal','CUSTOMER':'Customer'}}
+ 'guayi':{'id':WORKSPACE,'name':'GUAYI','secret':'TWENTY_GUAYI_AUTH_HEADER','origin':'https://crm.felipedutra.com','stages':STAGES},
+ 'felipe':{'id':'bb2cf6f2-5d52-4a7a-a2fd-1eed3c018bd8','name':'Felipe Dutra','secret':'TWENTY_FELIPE_AUTH_HEADER','origin':'https://crm.felipedutra.com','stages':{'NEW':'New','SCREENING':'Screening','MEETING':'Meeting','PROPOSAL':'Proposal','CUSTOMER':'Customer'}},
+ 'bruno':{'id':'fc85f7c4-bfcd-473b-88d1-7d623ba44610','name':'BRUNO ARACATY','secret':'TWENTY_BRUNO_AUTH_HEADER','origin':'https://bruno.crm.felipedutra.com','stages':{'NEW':'Novo','SCREENING':'Qualificação','MEETING':'Reunião','PROPOSAL':'Proposta','CUSTOMER':'Cliente'}}
 }
 CONTEXT=ContextVar('crm_workspace',default='guayi')
 def digest(x): return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
@@ -16,11 +17,11 @@ VERIFIED=set()
 def api(path,method='GET',body=None):
  workspace=CONTEXT.get();config=CONFIGS[workspace]
  if workspace not in VERIFIED:
-  req=urllib.request.Request('https://crm.felipedutra.com/metadata',headers={'Authorization':os.environ[config['secret']],'Content-Type':'application/json'},data=json.dumps({'query':'{ currentWorkspace { id displayName } }'}).encode())
+  req=urllib.request.Request(config['origin']+'/metadata',headers={'Authorization':os.environ[config['secret']],'Content-Type':'application/json'},data=json.dumps({'query':'{ currentWorkspace { id displayName } }'}).encode())
   identity=json.load(urllib.request.urlopen(req,timeout=30))
   if identity.get('data',{}).get('currentWorkspace',{}).get('id')!=config['id']:raise ValueError('credencial não corresponde ao workspace esperado')
   VERIFIED.add(workspace)
- req=urllib.request.Request('https://crm.felipedutra.com/rest/'+path,method=method,headers={'Authorization':os.environ[CONFIGS[CONTEXT.get()]['secret']],'Content-Type':'application/json'},data=json.dumps(body).encode() if body is not None else None)
+ req=urllib.request.Request(config['origin']+'/rest/'+path,method=method,headers={'Authorization':os.environ[CONFIGS[CONTEXT.get()]['secret']],'Content-Type':'application/json'},data=json.dumps(body).encode() if body is not None else None)
  return json.load(urllib.request.urlopen(req,timeout=30))
 def listing(kind):
  rows=[];after=None
@@ -61,7 +62,7 @@ def run(x):
 
 def run_scoped(x):
  workspace=CONTEXT.get();config=CONFIGS[workspace]
- if workspace=='felipe' and x.get('action')=='saveFollowup':raise ValueError('acompanhamento pessoal usa tarefas nativas; campos institucionais indisponíveis')
+ if workspace!='guayi' and x.get('action')=='saveFollowup':raise ValueError('este CRM usa tarefas nativas; campos de acompanhamento institucional indisponíveis')
  action=x.get('action')
  if action=='read':
   people=listing('people');opps=listing('opportunities');tasks=listing('tasks');companies=listing('companies');notes=listing('notes');targets=listing('noteTargets')

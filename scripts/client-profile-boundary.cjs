@@ -16,7 +16,8 @@ function createClientProfileBoundary({profiles,session}){
    if(pathname==='/api/miniapps/forma'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({items:[],projects:[],notice:'nenhuma fonte vinculada a este perfil'}));return null;
    }
-   if(!safe)return send(409,'associe a conta ou fonte deste negócio na configuração do perfil · nenhuma conta pessoal foi herdada');
+   const boundCrm=pathname==='/api/pulso/vinculo/crm'&&profile.id==='bruno';
+   if(!safe&&!boundCrm)return send(409,'associe a conta ou fonte deste negócio na configuração do perfil · nenhuma conta pessoal foi herdada');
    const upload=/^\/api\/miniapps\/(autoclip|meetily)\/upload\/(source|transcript|export|audio)$/.test(pathname);
    let input={},raw=null;
    if(req.method==='POST'&&!upload){const parts=[];let size=0;for await(const b of req){size+=b.length;if(size>48*1024*1024)throw Error('pedido acima do limite');parts.push(b);}raw=Buffer.concat(parts);input=JSON.parse(raw.toString()||'{}');}
@@ -25,6 +26,7 @@ function createClientProfileBoundary({profiles,session}){
    const candidates=[input.contextId,url.searchParams.get('contextId'),req.headers['x-pulso-context-id'],fileContext&&decodeURIComponent(fileContext)].filter(Boolean);
    if(candidates.some(value=>typeof value!=='string'||value!==candidates[0]))return send(403,'contextos divergentes no pedido');
    const contextId=candidates[0];
+   if(boundCrm&&input.workspace!=='bruno')return send(403,'o CRM não pertence a este perfil');
    if(contextId){const s=await session(contextId);if(!s||s.archived||s.profileId!==profile.id)return send(403,'o contexto não pertence a este perfil');}
    const capabilityStatus=req.method==='GET'&&/^\/api\/miniapps\/(autoclip|corvo|meetily)\/status$/.test(pathname)&&!url.searchParams.has('objectId');
    // Corvo setup is a simulation-only preference stored separately by profile.
