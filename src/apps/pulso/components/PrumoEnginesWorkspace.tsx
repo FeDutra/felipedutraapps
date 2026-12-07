@@ -11,7 +11,7 @@ import {MiniappHeader} from './MiniappHeader';
 import {MeetingResultCard} from './MeetingResultCard';
 import {corvoMesaArtifact,readCorvoObject,type CorvoObject} from './CorvoResult';
 import type {CorvoExactTarget} from '../lib/exactDelivery';
-import {ProductionBench} from './ProductionBench';
+import {PrumoEngineFrame} from './PrumoEngineFrame';
 import type {MesaArtifact} from './MesaPanel';
 
 type Tab='setup'|'fiscal'|'meetings';
@@ -48,10 +48,8 @@ export function PrumoEnginesWorkspace({contextId,ambiente,onClose,onPrepareReque
   <section><p className="text-[9px] tracking-[.18em] opacity-40">CORVO</p><p>{corvo?.available?'MOTOR INSTALADO':'INDISPONÍVEL'}</p><p className={quiet}>{corvo?.setup?.enabled?'SIMULAÇÃO ATIVA':'SIMULAÇÃO DESATIVADA'}<br/>CERTIFICAÇÃO REAL NÃO CONFIGURADA</p></section>
   <section><p className="text-[9px] tracking-[.18em] opacity-40">MEETILY</p><p>{meetily?.available?'BRIDGE INSTALADO':'INDISPONÍVEL'}</p><p className={quiet}>IMPORTAÇÃO SEM RETRANSCRIÇÃO<br/>NÃO É CAPTURA NEM ASR</p></section>
  </div>;
- return <section aria-label="bancada PRUMO" className="h-full flex flex-col overflow-hidden" style={{color:'rgb(var(--pulso-ink-rgb, 251 249 245))'}}>
-  <MiniappHeader name={identity.name} glyph={identity.glyph} description="administração, setup e registros" contextLabel={AMBIENTE_LABELS[ambiente].toUpperCase()} onClose={onClose}/>
-  <ProductionBench name="PRUMO" applications={applicationNavigation} library={library} tools={tools} toolsLabel="estado" navigation={compactNavigation?undefined:<BenchTopMenu label="vistas PRUMO" value={tab} items={[{id:'setup',label:'setup'},{id:'fiscal',label:'fiscal simulado'},{id:'meetings',label:'reuniões'}]} onChange={id=>setTab(id as Tab)}/>}>
-   <div className="p-6 md:p-9 min-w-0 w-full max-w-[1000px] mx-auto">
+ return <PrumoEngineFrame label={tab==='setup'?'conexões':tab==='fiscal'?'fiscal simulado':'reuniões'} library={<>{applicationNavigation}{library}</>} tools={tools} onClose={onClose}>
+   <div className="min-w-0 w-full max-w-[720px] mx-auto">
     {tab==='setup'&&<div className="max-w-3xl space-y-10">
      <section className="space-y-3"><p className="text-[9px] tracking-[.2em] opacity-40">CORVO · OPEN-NFSE</p><p className="text-xs leading-6 opacity-60">subprocesso separado · provedor FAKE · SIMULAÇÃO SEM VALIDADE FISCAL</p><button type="button" className={action} disabled={!!busy||corvo?.setup?.enabled} onClick={()=>void setupCorvo()}>ATIVAR SOMENTE SIMULAÇÃO</button></section>
      <section className="space-y-3"><p className="text-[9px] tracking-[.2em] opacity-40">MEETILY · IMPORTAÇÃO</p><p className="text-xs leading-6 opacity-60">importador MIT ativo · captura pelo PULSO MediaRecorder · ASR pela rota PULSO vigente</p></section>
@@ -61,6 +59,5 @@ export function PrumoEnginesWorkspace({contextId,ambiente,onClose,onPrepareReque
     {tab==='meetings'&&<div className="max-w-3xl space-y-8"><section className="space-y-5"><p className="text-[9px] tracking-[.2em] opacity-40">IMPORTAR EXPORTAÇÃO MEETILY · SEM RETRANSCRIÇÃO</p><label className="block text-[9px] tracking-widest opacity-50">JSON MEETILY<input type="file" accept=".json,application/json" className={field} disabled={!!busy} onChange={event=>{void chooseMeetily('export',event.target.files?.[0]);event.currentTarget.value='';}}/></label><label className="block text-[9px] tracking-widest opacity-50">ÁUDIO CORRESPONDENTE<input type="file" accept="audio/*,video/mp4,video/webm" className={field} disabled={!!busy} onChange={event=>{void chooseMeetily('audio',event.target.files?.[0]);event.currentTarget.value='';}}/></label><button type="button" className={action} disabled={!!busy||!meetilyObject?.export||!meetilyObject?.audio} onClick={()=>void importMeetily()}>{busy==='meetily-import'?'VALIDANDO…':'IMPORTAR NA REUNIÃO'}</button><p className="text-[9px] leading-5 opacity-35">ID reservado é gerado automaticamente. Áudio, duração e hash são conferidos; a transcrição existente não passa pelo Gemini/Whisper novamente.</p></section>{meetingId&&<MeetingResultCard key={meetingId} meetingId={meetingId} contextId={contextId} onPrepare={onPrepareRequest} onOpenMesa={onOpenMesa}/>}</div>}
     {error&&<p role="alert" className="mt-6 text-[10px] text-amber-100">{error}</p>}{notice&&<p role="status" className="mt-6 text-[10px] opacity-50">{notice}</p>}
    </div>
-  </ProductionBench>
- </section>;
+ </PrumoEngineFrame>;
 }

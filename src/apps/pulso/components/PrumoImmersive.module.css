@@ -36,3 +36,13 @@
 @media(max-width:760px){.identity{top:18px;font-size:15px}.libraryTrigger,.close{top:12px}.libraryTrigger{left:16px}.close{right:16px}.surface{padding:98px 28px 160px}.workspace .title{font-size:30px!important}.workspace .notes{font-size:16px!important;line-height:1.85;padding-top:24px;min-height:220px}.bottomStatus{left:16px;right:16px;font-size:8px}.libraryPanel{left:16px;width:calc(100% - 32px)}.toolPanel{width:min(294px,calc(100vw - 32px))}}
 @media(max-height:650px){.surface{padding-top:86px}.toolPanel{bottom:145px;max-height:max(120px,calc(100cqh - 225px))}.satellite{transform:translate(var(--tool-x),calc(var(--tool-y) * .8))}.tools{bottom:20px}}
 @media(prefers-reduced-motion:reduce){.circle{transition:none}.satellite,.toolPanel,.libraryPanel{animation:none}}
+
+/* Straight lateral pilot, above the shared conversation composer. */
+.tools{left:auto;right:16px;bottom:32px;transform:none}
+.constellation{inset:auto 0 60px auto;display:flex;flex-direction:column;gap:14px;align-items:center;max-height:calc(100cqh - 165px);overflow-y:auto;overflow-x:hidden;width:64px;padding:6px 8px 10px;pointer-events:auto}
+.satellite{position:relative;left:auto;top:auto;transform:none;flex-shrink:0}
+.toolCaption{font-size:8px;top:calc(100% + 2px)}
+.toolPanel{left:auto;right:62px;bottom:0;transform:none;width:min(300px,calc(100vw - 100px));max-height:calc(100cqh - 110px)}
+.surface{padding-right:90px;padding-bottom:64px}
+@media(max-width:760px){.tools{right:12px}.surface{padding-right:82px;padding-left:24px}.toolPanel{right:60px;width:calc(100vw - 96px)}.workspace .title{font-size:27px!important}}
+@media(max-height:650px){.tools{bottom:22px}.satellite{transform:none}.toolPanel{bottom:0;max-height:calc(100cqh - 94px)}}

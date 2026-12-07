@@ -7,7 +7,7 @@ type Props=React.ComponentProps<typeof PrumoEnginesWorkspace>&{onRegisterLeave?:
 export function PrumoWorkspace(props:Props){
  const initialTool:PrumoTool=props.requestedCorvo?'fiscal':props.requestedMeetingId?'meetings':'records';
  const [tool,setTool]=useState<PrumoTool>(initialTool);
- useEffect(()=>{props.onFocusModeChange?.(tool==='records');return()=>props.onFocusModeChange?.(false);},[tool,props.onFocusModeChange]);
+ useEffect(()=>{props.onFocusModeChange?.(true);return()=>props.onFocusModeChange?.(false);},[tool,props.onFocusModeChange]);
  const [visited,setVisited]=useState({records:initialTool==='records',engines:initialTool!=='records'});
  const leave=useRef<null|(()=>Promise<boolean>)>(null);
  useEffect(()=>{if(!props.requestedMeetingId&&!props.requestedCorvo)return;let cancelled=false;void(async()=>{if(leave.current&&!await leave.current())return;if(cancelled)return;setVisited(value=>({...value,engines:true}));setTool(props.requestedCorvo?'fiscal':'meetings');})();return()=>{cancelled=true;};},[props.requestedMeetingId,props.requestedCorvo]);
