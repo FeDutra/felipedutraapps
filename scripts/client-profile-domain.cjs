@@ -16,5 +16,18 @@ MENA.linkedProjectIds=['070fb567-5318-8e3f-a03e-bb2168cd9dfe'];
 const CLIENTS=[SARA,JU,BRUNO,MENA];
 const FE={id:'fe',name:'FE',businessName:'Felipe Dutra',kind:'owner',ambienteIds:['business','studio','self','home','out'],revision:1,setup:{business:'',voice:'',people:'',objective:'',sourceNotes:''},sources:[],contextIds:[],areaIds:[],linkedContextIds:[],linkedProjectIds:[],capabilities:'all',access:'owner-pilot'};
 function validatePatch(input){const patch={};if(typeof input.businessName!=='string'||!input.businessName.trim()||input.businessName.length>120)throw Error('informe o nome do negócio');patch.businessName=input.businessName.trim();patch.setup={};for(const key of ['business','voice','people','objective','sourceNotes']){if(typeof input.setup?.[key]!=='string'||input.setup[key].length>6000)throw Error('configuração inválida');patch.setup[key]=input.setup[key];}return patch;}
+// Source attachment is additive: existing references and user labels are preserved.
+function appendSources(profile, input){
+ if(!Array.isArray(input)||!input.length||input.length>32)throw Error('fontes inválidas');
+ const sources=[...profile.sources],known=new Set(sources.map(s=>s.url));
+ for(const source of input){
+  if(!source||typeof source.label!=='string'||!source.label.trim()||source.label.length>240||typeof source.url!=='string'||source.url.length>2000)throw Error('fonte inválida');
+  let url;try{url=new URL(source.url)}catch{throw Error('endereço da fonte inválido')}
+  if(url.protocol!=='https:'||url.username||url.password)throw Error('fonte exige HTTPS sem credenciais');
+  if(!known.has(source.url)){sources.push({label:source.label.trim(),url:source.url});known.add(source.url);}
+ }
+ if(sources.length>64)throw Error('limite de fontes atingido');
+ return sources;
+}
 function contextBelongs(profile,context){return typeof context==='string'&&(profile.contextIds.includes(context)||context.startsWith('client_'+profile.id+'_'));}
-module.exports={SARA,JU,BRUNO,MENA,CLIENTS,FE,OWNER_EMAIL,validatePatch,contextBelongs};
+module.exports={SARA,JU,BRUNO,MENA,CLIENTS,FE,OWNER_EMAIL,validatePatch,appendSources,contextBelongs};

@@ -17,3 +17,6 @@ Fonte prévia permanece intacta em feat/client-round-20261207. Reverter somente 
 ## Provas
 
 Evidências privadas fora do repositório público: artifacts/pulso-work-ready-20261207. Testes de isolamento, revisão, importação idempotente e bootstrap concorrente. Matriz de UX, medidas e recibos de release serão acrescentados após execução, sem tratar planejamento como conclusão.
+
+## Fontes e acervo reais
+`client-profiles` ganhou `appendSources` titular-autenticado, revisão obrigatória, adição sem remover/rebatizar fontes existentes, snapshot anterior e deduplicação. Não associa conta nem habilita conector por catálogo. Conteúdo vai pelo motor `verbo-documents`, com requestId, expectedStamp, revisão e provenance. DNA usa `imported` e mantém `informed/confirmed` existentes. Fontes e acervo de Bruno só podem vir de seu workspace canônico. 24 testes de isolamento/revisões/modelos/DNA/VERBO passaram antes da integração frontend.

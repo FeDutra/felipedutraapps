@@ -56,3 +56,16 @@ test('profile bootstrap coalesces concurrent reads without caching editable data
  const key='workspaces/felipe_dutra/pulso_client_profiles/mena';docs.set(key,{...docs.get(key),businessName:'MENA · edição externa',revision:2});
  const current=res();await api.handle(req({action:'read'}),current,'/api/pulso/client-profiles');assert.equal(JSON.parse(current.body).profiles.find(p=>p.id==='mena').revision,2);assert.equal(transactions,5);
 });
+
+test('source attachment is additive, revisioned, isolated and does not change account bindings',async()=>{
+ const docs=new Map(),ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
+ const db={doc:ref,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>docs.set(r.path,d),update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
+ const api=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})});
+ const call=async input=>{const out=res();await api.handle(req(input),out,'/api/pulso/client-profiles');return out;};
+ await call({action:'read'});const before=structuredClone(await api.get('mena')),sara=structuredClone(await api.get('sara'));
+ const input={action:'appendSources',profileId:'mena',revision:1,sources:[{label:'proposta revisada',url:'https://example.com/mena/project'}, {...before.sources[0],label:'must not relabel'}]};
+ assert.equal((await call(input)).status,200);const after=await api.get('mena');assert.equal(after.revision,2);assert.deepEqual(after.sources.slice(0,before.sources.length),before.sources);assert.deepEqual(after.modelBindings,before.modelBindings);assert.deepEqual(await api.get('sara'),sara);
+ assert.equal((await call(input)).status,409);assert.equal((await call({...input,revision:2})).status,200);assert.equal((await api.get('mena')).revision,2);
+ for(const url of ['file:///private/file','javascript:alert(1)','https://user:secret@example.com/private'])assert.equal((await call({...input,revision:2,sources:[{label:'invalid',url}]})).status,409);
+ assert.equal((await api.get('mena')).revision,2);assert.deepEqual(docs.get('workspaces/felipe_dutra/pulso_client_profiles/mena/revisions/1').sources,before.sources);
+});
