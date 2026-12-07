@@ -25,7 +25,7 @@ async function uploadMeetily(kind:'export'|'audio',file:File,contextId:string,ob
  const response=await workbenchFetch('/api/miniapps/meetily/upload/'+kind,{method:'POST',headers:{'Content-Type':file.type||'application/octet-stream','X-Pulso-Context-Id':contextId,'X-Pulso-Object-Id':objectId,'X-Pulso-File-Name':file.name},body:file});
  const data=await response.json();if(!response.ok)throw Error(data.error||'upload indisponível');return data as MeetilyObject;
 }
-export function PrumoEnginesWorkspace({contextId,ambiente,onClose,onPrepareRequest,onOpenMesa,requestedMeetingId,requestedCorvo,controlledTab,compactNavigation=false}:{contextId:string;ambiente:AmbienteView;onClose:()=>void;onPrepareRequest:(text:string)=>void;onOpenMesa?:(artifact:MesaArtifact)=>void;requestedMeetingId?:string;requestedCorvo?:CorvoExactTarget&{nonce:string};controlledTab?:Tab;compactNavigation?:boolean}){
+export function PrumoEnginesWorkspace({contextId,ambiente,onClose,onPrepareRequest,onOpenMesa,requestedMeetingId,requestedCorvo,controlledTab,compactNavigation=false,applicationNavigation}:{contextId:string;ambiente:AmbienteView;onClose:()=>void;onPrepareRequest:(text:string)=>void;onOpenMesa?:(artifact:MesaArtifact)=>void;requestedMeetingId?:string;requestedCorvo?:CorvoExactTarget&{nonce:string};controlledTab?:Tab;compactNavigation?:boolean;applicationNavigation?:React.ReactNode}){
  const identity=AGENT_IDENTITIES.administrativo;
  const[localTab,setTab]=useState<Tab>('setup'),[corvo,setCorvo]=useState<Status|null>(null),[meetily,setMeetily]=useState<Status|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const tab=controlledTab||localTab;
@@ -50,7 +50,7 @@ export function PrumoEnginesWorkspace({contextId,ambiente,onClose,onPrepareReque
  </div>;
  return <section aria-label="bancada PRUMO" className="h-full flex flex-col overflow-hidden" style={{color:'rgb(var(--pulso-ink-rgb, 251 249 245))'}}>
   <MiniappHeader name={identity.name} glyph={identity.glyph} description="administração, setup e registros" contextLabel={AMBIENTE_LABELS[ambiente].toUpperCase()} onClose={onClose}/>
-  <ProductionBench name="PRUMO" library={library} tools={tools} toolsLabel="estado" navigation={compactNavigation?undefined:<BenchTopMenu label="vistas PRUMO" value={tab} items={[{id:'setup',label:'setup'},{id:'fiscal',label:'fiscal simulado'},{id:'meetings',label:'reuniões'}]} onChange={id=>setTab(id as Tab)}/>}>
+  <ProductionBench name="PRUMO" applications={applicationNavigation} library={library} tools={tools} toolsLabel="estado" navigation={compactNavigation?undefined:<BenchTopMenu label="vistas PRUMO" value={tab} items={[{id:'setup',label:'setup'},{id:'fiscal',label:'fiscal simulado'},{id:'meetings',label:'reuniões'}]} onChange={id=>setTab(id as Tab)}/>}>
    <div className="p-6 md:p-9 min-w-0 w-full max-w-[1000px] mx-auto">
     {tab==='setup'&&<div className="max-w-3xl space-y-10">
      <section className="space-y-3"><p className="text-[9px] tracking-[.2em] opacity-40">CORVO · OPEN-NFSE</p><p className="text-xs leading-6 opacity-60">subprocesso separado · provedor FAKE · SIMULAÇÃO SEM VALIDADE FISCAL</p><button type="button" className={action} disabled={!!busy||corvo?.setup?.enabled} onClick={()=>void setupCorvo()}>ATIVAR SOMENTE SIMULAÇÃO</button></section>
