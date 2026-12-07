@@ -11,11 +11,8 @@ import {AgentGlyph} from '../components/AgentGlyph';
 import {liveNavigationAmbiente} from '../lib/areaAmbientes';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
-import LastroWorkspace from '../components/finance/LastroWorkspace';
-import {FinanceReferencePreview} from '../components/finance/FinanceReferencePreview';
 import {readFinanceReference} from '../services/financePersistence';
 import {readExactBenchObject} from '../services/exactBenchObjects';
-import {ExactBenchObjectPreview} from '../components/ExactBenchObjectPreview';
 import type{FinanceReference}from'../lib/lastroDomain';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
 import {exactDeliveryTargetError,type ChatbotxExactTarget,type AutoClipExactTarget,type CorvoExactTarget,type ExactDeliveryTarget} from '../lib/exactDelivery';
@@ -57,24 +54,12 @@ import ArcaDrawer from '../components/ArcaDrawer';
 import { AreaConfigPanel } from '../components/AreaConfigPanel';
 import type {CreationHandoff} from '../components/FormaCreation';
 import {MINIAPP_PANEL_BASE,MINIAPP_SIDE_PANEL,nextMiniapp,type PulsoMiniapp} from '../lib/miniappShell';
-import { VerboWorkspace } from '../components/VerboWorkspace';
-import { EcoWorkspace } from '../components/EcoWorkspace';
-import { RitmoWorkspace } from '../components/RitmoWorkspace';
-import { FormaWorkspace } from '../components/FormaWorkspace';
 import { queueFormaRevision } from '../services/formaRequests';
-import { MesaPanel } from '../components/MesaPanel';
 import type { MesaArtifact } from '../components/MesaPanel';
-import { TramaWorkspace } from '../components/TramaWorkspace';
-import { OperationsWorkspace } from '../components/OperationsWorkspace';
 import {BenchConnectionsProvider,BenchConnectionsButton} from '../components/BenchConnections';
 import {parseVerbo} from '../lib/verbo';
 import {verboArcaCollection,verboArcaId} from '../lib/verboArca';
-import {PrumoWorkspace} from '../components/PrumoWorkspace';
-import {MeetingResultCard} from '../components/MeetingResultCard';
-import { EixoWorkspace } from '../components/EixoWorkspace';
-import { BrowserMesaPanel } from '../components/BrowserMesaPanel';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { SecondaryChatPane } from '../components/SecondaryChatPane';
 import { PulsoMessageContent, parsePulsoDocument } from '../components/chat/PulsoMessageContent';
 import { useConversationReadingAnchor } from '../hooks/useConversationReadingAnchor';
 import { listen } from '@tauri-apps/api/event';
@@ -1114,6 +1099,23 @@ const EstudioWorkspace = dynamic(() => import('../components/EstudioWorkspace'),
   loading: () => <div className="p-8 text-white/50 text-xs font-mono">Carregando estúdio...</div>
 });
 
+const BenchLoading = () => <div role="status" className="p-8 text-xs opacity-50">abrindo bancada…</div>;
+const LastroWorkspace=dynamic(()=>import('../components/finance/LastroWorkspace'),{ssr:false,loading:BenchLoading});
+const FinanceReferencePreview=dynamic(()=>import('../components/finance/FinanceReferencePreview').then(module=>module.FinanceReferencePreview),{ssr:false,loading:BenchLoading});
+const ExactBenchObjectPreview=dynamic(()=>import('../components/ExactBenchObjectPreview').then(module=>module.ExactBenchObjectPreview),{ssr:false,loading:BenchLoading});
+const VerboWorkspace=dynamic(()=>import('../components/VerboWorkspace').then(module=>module.VerboWorkspace),{ssr:false,loading:BenchLoading});
+const EcoWorkspace=dynamic(()=>import('../components/EcoWorkspace').then(module=>module.EcoWorkspace),{ssr:false,loading:BenchLoading});
+const RitmoWorkspace=dynamic(()=>import('../components/RitmoWorkspace').then(module=>module.RitmoWorkspace),{ssr:false,loading:BenchLoading});
+const FormaWorkspace=dynamic(()=>import('../components/FormaWorkspace').then(module=>module.FormaWorkspace),{ssr:false,loading:BenchLoading});
+const MesaPanel=dynamic(()=>import('../components/MesaPanel').then(module=>module.MesaPanel),{ssr:false,loading:BenchLoading});
+const TramaWorkspace=dynamic(()=>import('../components/TramaWorkspace').then(module=>module.TramaWorkspace),{ssr:false,loading:BenchLoading});
+const OperationsWorkspace=dynamic(()=>import('../components/OperationsWorkspace').then(module=>module.OperationsWorkspace),{ssr:false,loading:BenchLoading});
+const PrumoWorkspace=dynamic(()=>import('../components/PrumoWorkspace').then(module=>module.PrumoWorkspace),{ssr:false,loading:BenchLoading});
+const MeetingResultCard=dynamic(()=>import('../components/MeetingResultCard').then(module=>module.MeetingResultCard),{ssr:false,loading:BenchLoading});
+const EixoWorkspace=dynamic(()=>import('../components/EixoWorkspace').then(module=>module.EixoWorkspace),{ssr:false,loading:BenchLoading});
+const BrowserMesaPanel=dynamic(()=>import('../components/BrowserMesaPanel').then(module=>module.BrowserMesaPanel),{ssr:false,loading:BenchLoading});
+const SecondaryChatPane=dynamic(()=>import('../components/SecondaryChatPane').then(module=>module.SecondaryChatPane),{ssr:false,loading:BenchLoading});
+
 
 
 interface Attachment {
@@ -1752,6 +1754,7 @@ function LivePageContent() {
   const [inputHeight, setInputHeight] = React.useState(36);
   const [windowWidth, setWindowWidth] = React.useState<number>(1024);
   const [windowHeight, setWindowHeight] = React.useState<number>(768);
+  const [visualViewportBottom, setVisualViewportBottom] = React.useState(0);
   const [devicePresence, setDevicePresence] = React.useState<PulsoDeviceProjection[]>([]);
   const [executionTarget, setExecutionTarget] = React.useState<PulsoExecutionTarget>('auto');
   const [localDeviceOrigin, setLocalDeviceOrigin] = React.useState<PulsoDeviceKey | null>(null);
@@ -1774,16 +1777,21 @@ function LivePageContent() {
   ), []);
 
   React.useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setWindowWidth(window.innerWidth);
-      setWindowHeight(window.innerHeight);
-      const handleResize = () => {
-        setWindowWidth(window.innerWidth);
-        setWindowHeight(window.innerHeight);
-      };
-      window.addEventListener('resize', handleResize);
-      return () => window.removeEventListener('resize', handleResize);
-    }
+    const viewport=window.visualViewport;
+    const syncViewport=()=>{
+      setWindowWidth(Math.floor(viewport?.width||window.innerWidth));
+      setWindowHeight(Math.floor(viewport?.height||window.innerHeight));
+      setVisualViewportBottom(viewport?Math.max(0,Math.round(window.innerHeight-viewport.height-viewport.offsetTop)):0);
+    };
+    syncViewport();
+    window.addEventListener('resize',syncViewport);
+    viewport?.addEventListener('resize',syncViewport);
+    viewport?.addEventListener('scroll',syncViewport);
+    return()=>{
+      window.removeEventListener('resize',syncViewport);
+      viewport?.removeEventListener('resize',syncViewport);
+      viewport?.removeEventListener('scroll',syncViewport);
+    };
   }, []);
 
   const chatHeight = React.useMemo(() => {
@@ -6243,7 +6251,9 @@ ${data.transcription}`, {
     };
   }, []);
 
-  const allRequests = safeArray(state?.allRequests).filter((r: any) => r && r.archived !== true);
+  const allRequests = React.useMemo(
+    () => safeArray(state?.allRequests).filter((request: any) => request && request.archived !== true),
+    [state?.allRequests]);
 
   // Check if the most recent request is queued or processing (pending)
   const isLatestRequestPending = React.useMemo(() => {
@@ -7052,7 +7062,9 @@ ${data.transcription}`, {
   const mobileBenchCollapsed=false;
   const prumoFocusVisible=windowWidth>=768&&pendingBench==='prumo'&&prumoRecordsFocused&&!isBenchHidden&&!ambientePickerOpen&&!immersivePresence;
   const prumoChatInLive=false;
-  const benchBottom=windowWidth<768?Math.max(64,composerDockHeight):Math.max(144,composerDockHeight);
+  const benchBottom=windowWidth<768
+    ? Math.min(Math.max(64,composerDockHeight),Math.max(148,Math.floor(windowHeight*.48)))+visualViewportBottom
+    : Math.max(144,composerDockHeight);
   const orbOuterScale = isWorkspaceMode && orbHasEntered ? 0.42 : 1;
   const orbVisualScaleClass = !orbHasAligned
     ? 'scale-[0.46] md:scale-[0.68]'
@@ -7733,6 +7745,8 @@ ${data.transcription}`, {
         style={{
           // Input fica sempre no centro padrão, mesmo com o split aberto —
           // é um input só, compartilhado, não pertence a um lado específico.
+            bottom: windowWidth<768?visualViewportBottom:0,
+            maxHeight: windowWidth<768?Math.min(450,Math.max(196,Math.floor(windowHeight*.48))):450,
             transform: (windowWidth >= 768 && !immersivePresence && !benchComposer && !isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded) && !hasSplitChats)
             ? 'translate(calc(-50% - 22vw + 1.5rem), 0)'
             : 'translate(-50%, 0)',

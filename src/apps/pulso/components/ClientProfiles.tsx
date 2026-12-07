@@ -24,7 +24,14 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  function closeBusiness(){setBusinessSection(null);const u=new URL(location.href);u.searchParams.delete('business');history.replaceState(null,'',u);}
  const [profile,setProfile]=useState(OWNER_PROFILE),[profiles,setProfiles]=useState([OWNER_PROFILE]),[ready,setReady]=useState(!enabled),[error,setError]=useState('');
  async function load(){setError('');try{const data=await api({action:'read'}),wanted=new URLSearchParams(location.search).get('client')||data.selected,p=data.profiles.find(p=>p.id===wanted);if(!p)throw Error('perfil não encontrado · escolha um perfil disponível');setClientProfile(p);setProfiles(data.profiles);setProfile(p);setReady(true);}catch(e){setError((e as Error).message);}}
- useEffect(()=>{if(enabled)void Promise.resolve().then(load);else setClientProfile(OWNER_PROFILE);},[enabled]);
+ useEffect(()=>{
+  if(enabled){
+   if(new URLSearchParams(location.search).get('client')===OWNER_PROFILE.id){setClientProfile(OWNER_PROFILE);setReady(true);}
+   void Promise.resolve().then(load);
+  }else{
+   setClientProfile(OWNER_PROFILE);
+  }
+ },[enabled]);
  useEffect(()=>{const refresh=()=>{void load();};window.addEventListener('pulso:client-profile-updated',refresh);return()=>window.removeEventListener('pulso:client-profile-updated',refresh);},[]);
  const value:State={profile,profiles,enabled,openBusiness,openAccount:()=>setAccountOpen(true),select:async id=>{const data=await api({action:'select',profileId:id});const next=data.profiles.find(p=>p.id===id);if(!next)throw Error('perfil não encontrado');setClientProfile(next);setProfiles(data.profiles);setProfile(next);const url=new URL(location.href);url.searchParams.set('client',id);history.replaceState(null,'',url);},save:async p=>{let data;try{data=await api({action:'save',profileId:p.id,revision:p.revision,businessName:p.businessName,setup:p.setup,businessDna:p.businessDna});}catch(error){try{const fresh=await api({action:'read'}),current=fresh.profiles.find(v=>v.id===p.id);if(current){setProfiles(fresh.profiles);setProfile(current);setClientProfile(current);}}catch{}throw error;}const next=data.profiles.find(v=>v.id===p.id)!;setClientProfile(next);setProfiles(data.profiles);setProfile(next);return next;}};
  if(!ready)return <div className="theme-her min-h-screen flex flex-col items-center justify-center gap-5 text-sm" role="status"><p>{error||'abrindo seu perfil…'}</p>{error&&<><button onClick={()=>void load()}>tentar novamente</button><LoginScreen compact onSuccess={()=>void load()}/></>}</div>;
