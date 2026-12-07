@@ -9,6 +9,7 @@ const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'
 const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesApi();
 const profileBoundary=require('./client-profile-boundary.cjs').createClientProfileBoundary({profiles:clientProfiles,session:clientProfiles.session});
 const handlers=[
+ require('./verbo-documents-api.cjs').createVerboDocumentsApi().handle,
  require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
  require('./autoclip-api.cjs').createAutoClipApi(),require('./corvo-api.cjs').createCorvoApi(),require('./meetily-api.cjs').createMeetilyApi(),
  require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),

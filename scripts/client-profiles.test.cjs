@@ -21,8 +21,8 @@ test('profile bootstrap is idempotent, setup persists with revision and does not
  const ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
  const db={doc:ref,runTransaction:async fn=>fn({get:async r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
  const h=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})}).handle;
- for(let n=0;n<2;n++){const out=res();await h(req({action:'read'}),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles.length,2);}
- assert.equal(docs.size,9);const old=docs.get('workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi');assert.deepEqual(old,{id:'trabalho_sara-perondi',label:'SARA PERONDI'});
+ for(let n=0;n<2;n++){const out=res();await h(req({action:'read'}),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles.length,4);}
+ assert.equal(docs.size,25);const old=docs.get('workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi');assert.deepEqual(old,{id:'trabalho_sara-perondi',label:'SARA PERONDI'});
  const save={action:'save',profileId:'sara',revision:1,businessName:'Escola das Visionárias',setup:{...SARA.setup,objective:'planejamento revisado'}};const out=res();await h(req(save),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles[1].revision,2);assert.equal(JSON.parse(out.body).profiles[1].setup.objective,'planejamento revisado');const conflict=res();await h(req(save),conflict,'/api/pulso/client-profiles');assert.equal(conflict.status,409);
 });
 test('miniapp subroutes keep streams and verify all context carriers without global fallback',async()=>{
@@ -35,4 +35,12 @@ test('miniapp subroutes keep streams and verify all context carriers without glo
  for(const app of ['autoclip','corvo','meetily']){const path='/api/miniapps/'+app+'/status',r=req({});r.url=path;r.method='GET';assert.equal((await guard(r,res(),path)).pulsoClientProfile.id,'sara');}
  const r=req({contextId:'client_sara_business'});r.headers['x-pulso-context-id']='pulso_business';const rejected=res();assert.equal(await guard(r,rejected,'/api/miniapps/autoclip/render'),null);assert.equal(rejected.status,403);
  const foreign=req({});foreign.url='/api/miniapps/autoclip/status?objectId=x&contextId=pulso_business';foreign.method='GET';const denied=res();assert.equal(await guard(foreign,denied,'/api/miniapps/autoclip/status'),null);assert.equal(denied.status,403);
+});
+
+test('Ju and Bruno own bootstrap, revisions and data stay separate from Sara and Fe',async()=>{
+ const docs=new Map(),ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
+ const db={doc:ref,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
+ const api=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})});const out=res();await api.handle(req({action:'read'}),out,'/api/pulso/client-profiles');const profiles=JSON.parse(out.body).profiles;assert.deepEqual(profiles.map(p=>p.id),['fe','sara','ju','bruno']);
+ for(const p of profiles.filter(p=>p.kind==='client')){assert.ok(p.contextIds.every(id=>docs.get('workspaces/felipe_dutra/pulso_sessions/'+id)?.profileId===p.id));assert.deepEqual(p.modelBindings,[]);}
+ const ju=profiles.find(p=>p.id==='ju'),saved=res();await api.handle(req({action:'save',profileId:'ju',revision:1,businessName:ju.businessName,setup:{...ju.setup,objective:'objetivo de teste isolado'}}),saved,'/api/pulso/client-profiles');assert.equal(saved.status,200);assert.equal((await api.get('ju')).revision,2);assert.equal((await api.get('sara')).revision,1);assert.equal((await api.get('bruno')).revision,1);assert.match((await api.get('bruno')).sources[0].url,/b2c115d1/);
 });

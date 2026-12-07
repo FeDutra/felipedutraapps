@@ -10,4 +10,4 @@ export function profileDna(profile:ClientProfile):BusinessDna{
  return {schemaVersion:1,profileId:profile.id,answers,reviewedBlocks:[]};
 }
 
-export function resolveBusinessSection(value:string|null):string|null{return value==='1'?'overview':value&&['overview','identity','positioning','persona','products','channels','operations','financials','history','history-log'].includes(value)?value:null;}
+export function resolveBusinessSection(value:string|null):string|null{return value==='1'?'overview':value&&['overview','guided','models','identity','positioning','persona','products','channels','operations','financials','history','history-log'].includes(value)?value:null;}

@@ -9,7 +9,7 @@ function createClientProfileBoundary({profiles,session}){
    await profiles.verify(req);const profile=await profiles.get(id);if(profile.kind!=='client')throw Error('perfil inválido');
    // Audio and uploads remain opaque streams. Their adapters own MIME/size parsing.
    if(pathname==='/api/pulso/transcribe'){req.pulsoClientProfile=profile;return req;}
-   const scoped=['/api/pulso/eixo','/api/pulso/trama','/api/pulso/presence/knowledge','/api/miniapps/studio-native','/api/miniapps/forma-web','/api/pulso/vinculo/chatbotx'];
+   const scoped=['/api/pulso/verbo-documents','/api/pulso/eixo','/api/pulso/trama','/api/pulso/presence/knowledge','/api/miniapps/studio-native','/api/miniapps/forma-web','/api/pulso/vinculo/chatbotx'];
    const miniapp=/^\/api\/miniapps\/(autoclip|corvo|meetily)(?:\/|$)/.test(pathname);
    const safe=scoped.includes(pathname)||miniapp;
    // A legacy globally curated catalogue is not the client's library.
