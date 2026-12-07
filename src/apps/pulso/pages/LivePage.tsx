@@ -6973,6 +6973,25 @@ ${data.transcription}`, {
     if(id!=='prumo')setPrumoRequestedMeeting(undefined);
     setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'||id==='lastro'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
+  // Explicit conversation links resolve only inside the selected profile.
+  // A profile landing is not an exact delivery of an existing chat.
+  const sessionLinkConsumed=React.useRef(false);
+  React.useEffect(()=>{
+    if(sessionLinkConsumed.current||!sessionsHydrated)return;
+    const query=new URLSearchParams(window.location.search);
+    const requested=query.get('session')||(!query.get('bench')?query.get('context'):null);
+    if(!requested)return;
+    if(query.get('client')&&query.get('client')!==clientProfile.id)return;
+    const target=allContextNodes.find(node=>node.contextId===requested);
+    if(!target)return;
+    const destination=query.get('ambiente')||'business';
+    if(!isAmbiente(destination)||!clientProfile.ambienteIds.includes(destination)||destination==='studio')return;
+    if(ambienteView!==destination){void changeAmbiente(destination);return;}
+    sessionLinkConsumed.current=true;
+    setSecondaryContextIds([]);setActiveContextNode(target);setFocusedPaneContextId(target.contextId);
+    recordSessionActivation(target.contextId);setLiveExpanded(true);setIsMobileMenuOpen(false);
+  },[sessionsHydrated,allContextNodes,clientProfile.id,ambienteView,recordSessionActivation]);
+
   const prumoLinkConsumed=React.useRef(false);
   React.useEffect(()=>{
     if(prumoLinkConsumed.current||!sessionsHydrated||activeContextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId)return;
@@ -7414,7 +7433,7 @@ ${data.transcription}`, {
       </header>
 
       <button aria-hidden={immersivePresence||ambienteView==='studio'} inert={immersivePresence||ambienteView==='studio'} style={immersivePresence||ambienteView==='studio'?{opacity:0,visibility:"hidden",pointerEvents:"none"}:undefined} ref={liveToggleRef} type="button" aria-label={liveExpanded?'recolher LIVE':'expandir LIVE'} aria-expanded={liveExpanded} aria-controls="pulso-live-layer" title="LIVE · recolher ou expandir; gesto horizontal neste acesso" onWheel={e=>{if(e.deltaX>55&&Math.abs(e.deltaX)>Math.abs(e.deltaY)*2)toggleLive(false);}} onTouchStart={e=>{if(e.touches.length===2)liveSwipe.current={x:e.touches[0].clientX,y:e.touches[0].clientY};else liveSwipe.current={x:0,y:0};}} onTouchMove={e=>{if(e.touches.length===2&&liveSwipe.current.x&&e.touches[0].clientX-liveSwipe.current.x < -70&&Math.abs(e.touches[0].clientY-liveSwipe.current.y)<45){toggleLive(false);liveSwipe.current={x:0,y:0};}}} onClick={()=>toggleLive(!liveExpanded)} data-expanded={liveExpanded} className="pulso-live-toggle fixed top-1/2 -translate-y-1/2 z-[115] bg-transparent border-none text-white/60 hover:text-white text-[10px] tracking-widest py-6 px-1">{liveExpanded?'‹':'›'}<span className="block [writing-mode:vertical-rl] mt-2">LIVE</span></button>
-      <div {...liveDismissGesture} id="pulso-live-layer" ref={liveLayerRef} tabIndex={-1} role="region" aria-label="LIVE" aria-hidden={!liveExpanded||ambienteView==='studio'} inert={!liveExpanded||ambienteView==='studio'} data-expanded={liveExpanded} className="pulso-live-layer pulso-surface-glass pulso-glass-screen fixed inset-0 z-[85] flex flex-col pt-20 pb-6 px-4 md:px-8 outline-none">
+      <div {...liveDismissGesture} id="pulso-live-layer" data-conversation-context={sendTargetContextNode.contextId} ref={liveLayerRef} tabIndex={-1} role="region" aria-label="LIVE" aria-hidden={!liveExpanded||ambienteView==='studio'} inert={!liveExpanded||ambienteView==='studio'} data-expanded={liveExpanded} className="pulso-live-layer pulso-surface-glass pulso-glass-screen fixed inset-0 z-[85] flex flex-col pt-20 pb-6 px-4 md:px-8 outline-none">
 
       {/* 1. Main Icon Sidebar */}
       <div
