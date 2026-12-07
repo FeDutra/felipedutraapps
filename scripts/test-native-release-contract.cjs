@@ -18,7 +18,7 @@ const tests = [
   ['build rejects cross-architecture host', /Native sidecar build required/.test(buildScript)],
   ['build dependencies are fully pinned', lock.split('\n').filter((line) => line && !line.startsWith('#')).every((line) => /^[a-z0-9-]+==[^=]+$/i.test(line))],
   ['voice runtime contract is pinned', /kokoro-onnx==0\.5\.0/.test(lock) && /numpy==2\.4\.6/.test(lock) && /onnxruntime==1\.22\.1/.test(lock) && /soundfile==0\.14\.0/.test(lock)],
-  ['release version is consistent', packageVersion === '0.1.7' && tauriVersion === packageVersion && new RegExp(`version = "${packageVersion.replaceAll('.', '\\.')}"`).test(cargo) && new RegExp(`name = "app"\\nversion = "${packageVersion.replaceAll('.', '\\.')}"`).test(cargoLock)],
+  ['release version is consistent', packageVersion === '0.1.8' && tauriVersion === packageVersion && new RegExp(`version = "${packageVersion.replaceAll('.', '\\.')}"`).test(cargo) && new RegExp(`name = "app"\\nversion = "${packageVersion.replaceAll('.', '\\.')}"`).test(cargoLock)],
 ];
 
 for (const [name, passed] of tests) {
