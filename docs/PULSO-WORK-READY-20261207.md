@@ -32,3 +32,5 @@ Evidências privadas fora do repositório público: artifacts/pulso-work-ready-2
 - FORJA `4b9745ed`: visualViewport real (altura e offset), instrumentos comuns por portal, acervo recolhível sem desmontar edição, carregamento sob demanda dos editores e memorização da lista de pedidos.
 - Prova emulada com layout 844 e área visível 500: compositor tocável em 320/390/430 px, sem erro de página. Não equivale a aceite físico no Safari.
 - Entrega VERBO por `client`, `context`, `ambiente`, `verbo-project`: `mesa=1` abre o editor contextual existente com salvar no mesmo objeto; sem `mesa=1` abre a bancada no documento. Valida contexto, existência e continuidade antes de abrir.
+- Verificação integrada revelou LASTRO ausente no roteamento do dock (ready não entrava no estado de bancada); corrigido no seletor compartilhado. A rodada de builds anterior foi cancelada antes de promoção para incluir esta correção.
+- `tsc --noEmit` global mantém erros preexistentes fora dos trechos alterados (Ateliê, testes legados, Notion SDK e tipos do orquestrador); não declarar typecheck global verde. Build de produção e gates específicos continuam obrigatórios.

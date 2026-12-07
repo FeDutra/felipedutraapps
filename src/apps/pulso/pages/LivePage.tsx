@@ -6971,7 +6971,7 @@ ${data.transcription}`, {
     if(!same)setWorkspaceNode({...sourceNode});
     setActiveMiniapp(null);setMiniappBinding(null);setIsEixoOpen(id==='eixo');setIsTramaOpen(id==='trama');
     if(id!=='prumo')setPrumoRequestedMeeting(undefined);
-    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
+    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'||id==='lastro'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
   const prumoLinkConsumed=React.useRef(false);
   React.useEffect(()=>{
