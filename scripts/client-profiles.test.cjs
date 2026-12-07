@@ -21,8 +21,8 @@ test('profile bootstrap is idempotent, setup persists with revision and does not
  const ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
  const db={doc:ref,runTransaction:async fn=>fn({get:async r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
  const h=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})}).handle;
- for(let n=0;n<2;n++){const out=res();await h(req({action:'read'}),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles.length,4);}
- assert.equal(docs.size,25);const old=docs.get('workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi');assert.deepEqual(old,{id:'trabalho_sara-perondi',label:'SARA PERONDI'});
+ for(let n=0;n<2;n++){const out=res();await h(req({action:'read'}),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles.length,5);}
+ assert.equal(docs.size,33);const old=docs.get('workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi');assert.deepEqual(old,{id:'trabalho_sara-perondi',label:'SARA PERONDI'});
  const save={action:'save',profileId:'sara',revision:1,businessName:'Escola das Visionárias',setup:{...SARA.setup,objective:'planejamento revisado'}};const out=res();await h(req(save),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles[1].revision,2);assert.equal(JSON.parse(out.body).profiles[1].setup.objective,'planejamento revisado');const conflict=res();await h(req(save),conflict,'/api/pulso/client-profiles');assert.equal(conflict.status,409);
 });
 test('miniapp subroutes keep streams and verify all context carriers without global fallback',async()=>{
@@ -40,7 +40,19 @@ test('miniapp subroutes keep streams and verify all context carriers without glo
 test('Ju and Bruno own bootstrap, revisions and data stay separate from Sara and Fe',async()=>{
  const docs=new Map(),ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
  const db={doc:ref,runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
- const api=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})});const out=res();await api.handle(req({action:'read'}),out,'/api/pulso/client-profiles');const profiles=JSON.parse(out.body).profiles;assert.deepEqual(profiles.map(p=>p.id),['fe','sara','ju','bruno']);
+ const api=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})});const out=res();await api.handle(req({action:'read'}),out,'/api/pulso/client-profiles');const profiles=JSON.parse(out.body).profiles;assert.deepEqual(profiles.map(p=>p.id),['fe','sara','ju','bruno','mena']);
  for(const p of profiles.filter(p=>p.kind==='client')){assert.ok(p.contextIds.every(id=>docs.get('workspaces/felipe_dutra/pulso_sessions/'+id)?.profileId===p.id));assert.deepEqual(p.modelBindings,[]);}
  const ju=profiles.find(p=>p.id==='ju'),saved=res();await api.handle(req({action:'save',profileId:'ju',revision:1,businessName:ju.businessName,setup:{...ju.setup,objective:'objetivo de teste isolado'}}),saved,'/api/pulso/client-profiles');assert.equal(saved.status,200);assert.equal((await api.get('ju')).revision,2);assert.equal((await api.get('sara')).revision,1);assert.equal((await api.get('bruno')).revision,1);assert.match((await api.get('bruno')).sources[0].url,/b2c115d1/);
+});
+
+test('profile bootstrap coalesces concurrent reads without caching editable data and retries failures',async()=>{
+ const docs=new Map();let transactions=0,fail=true;
+ const ref=p=>({path:p,get:async()=>({exists:docs.has(p),data:()=>docs.get(p)}),set:async d=>docs.set(p,{...docs.get(p),...d})});
+ const db={doc:ref,runTransaction:async fn=>{transactions++;await new Promise(r=>setTimeout(r,2));if(fail){fail=false;throw Error('temporary store outage');}return fn({get:r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>{assert.equal(docs.has(r.path),false);docs.set(r.path,d)},update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})});}};
+ const api=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})});
+ const failed=res();await api.handle(req({action:'read'}),failed,'/api/pulso/client-profiles');assert.equal(failed.status,409);
+ const results=await Promise.all(Array.from({length:6},async()=>{const out=res();await api.handle(req({action:'read'}),out,'/api/pulso/client-profiles');assert.equal(out.status,200);return JSON.parse(out.body);}));
+ assert.equal(transactions,5);assert.ok(results.every(r=>r.profiles.some(p=>p.id==='mena')));
+ const key='workspaces/felipe_dutra/pulso_client_profiles/mena';docs.set(key,{...docs.get(key),businessName:'MENA · edição externa',revision:2});
+ const current=res();await api.handle(req({action:'read'}),current,'/api/pulso/client-profiles');assert.equal(JSON.parse(current.body).profiles.find(p=>p.id==='mena').revision,2);assert.equal(transactions,5);
 });
