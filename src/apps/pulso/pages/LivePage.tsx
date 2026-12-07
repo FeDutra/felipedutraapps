@@ -7030,7 +7030,7 @@ ${data.transcription}`, {
   React.useEffect(()=>{const open=(e:Event)=>{void eixoTargetHandler.current((e as CustomEvent<EixoTarget>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:open-eixo-target',open);return()=>window.removeEventListener('pulso:open-eixo-target',open)},[]);
   function prepareBenchConversation(text:string){
     setMobileComposerOpen(true);
-    const target=benchContextNode,previous=draftsByContextRef.current[target.contextId]??safeStorageGet(draftStorageKey(target.contextId))??'';
+    const target=benchContextNode,previous=target.contextId===sendTargetContextNode.contextId?currentTextRef.current:(draftsByContextRef.current[target.contextId]??safeStorageGet(draftStorageKey(target.contextId))??'');
     const next=[previous.trim(),text].filter(Boolean).join('\n\n');persistDraft(target.contextId,next);selectChatForWriting(target);setInputMessage(next);currentTextRef.current=next;textareaRef.current?.focus();
   }
   const pendingIdentity=pendingBench&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&pendingBench!=='prumo'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
@@ -7086,7 +7086,6 @@ ${data.transcription}`, {
 
     return (
       <>
-        {benchComposer&&composerApp&&['eixo','trama','lastro','forja'].includes(composerApp)&&<div className="fixed right-5 top-20 z-[112]"><BenchConnectionsButton bench={composerApp}/></div>}
       <VoiceScreenAwake active={voiceMode !== 'off'} />
         <BrowserLotusSurface
           context={browserNavigationContext}
@@ -7142,7 +7141,7 @@ ${data.transcription}`, {
       }`}
     >
 
-      {benchComposer&&composerApp&&['eixo','trama','lastro','forja'].includes(composerApp)&&<div className="fixed right-5 top-20 z-[112]"><BenchConnectionsButton bench={composerApp}/></div>}
+      {benchComposer&&composerApp&&pendingIdentity&&<div className="fixed right-5 top-20 z-[112]"><BenchConnectionsButton bench={composerApp}/></div>}
       <VoiceScreenAwake active={voiceMode !== 'off' || meetingCapture.status === 'recording'} />
       {orbEntryPhase !== 'settled' && (
         <div
