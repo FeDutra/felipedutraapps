@@ -46,3 +46,5 @@ Fe rejeitou os discos cinza, a identidade pequena, o salvar isolado e a pouca cl
 - Saída local nomeada “voltar aos agentes”; destino efetivo do callback pertence à integração LivePage, que não é alterada neste commit.
 
 Prova: componentes compilados e vistos em320/390/430/1280px, três pigmentos, medidas dos materiais computados, controle salvar contextual, edição→salvar→reload, conflitos e motores preservados.53diagnósticos TypeScript já existentes, nenhum PRUMO; gate de glifos e contratos passaram. Altura500px e fallback de field-sizing/60linhas aprovados. Evidência em `artifacts/pulso-prumo-glass-chat-20261207/forma/`. Não comprova Safari físico, app instalado, integração final ou aceite de Fe.
+
+A prova de salvar contextual revelou perda de foco para `body` quando o botão se torna desabilitado. Escape agora fecha a lente local também nessa condição e devolve foco ao instrumento; não captura Escape da edição de texto. O mesmo teste faz salvar→Escape→Escape em todos os tamanhos, além da persistência.
