@@ -18,3 +18,5 @@ Build, políticas de voz/glifos, testes focais de atribuição/perfil/transporte
 ## Limites
 
 Preserva provas e limites da candidata. Contas ainda não autenticadas, notificações físicas, fiscal real, acervo universal, DAW completa, projetos novos e qualidade profissional de todos os motores não são anunciados como resolvidos. Reuso para Sara/Ju/Bruno/Dani/Murilo exige contextos próprios, não cópia de dados.
+
+Runtime oficial usa launcher versionado, mantendo env protegido e estado canônico; vínculo LASTRO de leitura preservado no processo persistente. Manifesto de release usa no-store.
