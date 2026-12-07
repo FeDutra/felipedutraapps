@@ -2184,7 +2184,7 @@ function LivePageContent() {
   const setIsFormaOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='forma'):next;return open?'forma':current==='forma'?null:current;}),[]);
   const setIsRitmoOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='ritmo'):next;return open?'ritmo':current==='ritmo'?null:current;}),[]);
   const registerRitmoLeave=React.useCallback((guard:null|(()=>Promise<boolean>))=>{ritmoLeaveGuard.current=guard;},[]);
-  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=activeContextNode){if(activeMiniapp===target&&workspaceNode?.contextId===contextNode.contextId){setStudioHomeRequested(false);setLiveExpanded(false);return;}if(!await preserveWorkspace())return;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));}
+  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=activeContextNode){if(activeMiniapp===target&&workspaceNode?.contextId===contextNode.contextId){setStudioHomeRequested(false);setLiveExpanded(false);return true;}if(!await preserveWorkspace())return false;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return false;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return false;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return false;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return false;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return false;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));return true;}
 
   const [ritmoContextId,setRitmoContextId] = React.useState('');
 
@@ -6963,6 +6963,7 @@ ${data.transcription}`, {
     void chooseBench('prumo',activeContextNode).then(opened=>{if(opened)setPrumoRequestedRecord('prumo-demo-immersive-v1');});
   },[sessionsHydrated,activeContextNode.contextId]);
   const verboLinkPhase=React.useRef('initial');
+  const verboRouteScope=React.useRef('');verboRouteScope.current=[clientProfile.id,ambienteView,activeMiniapp,pendingBench].join(':');
   React.useEffect(()=>{
     if(!sessionsHydrated||verboLinkPhase.current==='done'||verboLinkPhase.current==='opening')return;
     const query=new URLSearchParams(window.location.search);
@@ -6973,9 +6974,10 @@ ${data.transcription}`, {
     if(!node)return;
     if(ambienteView!==destination){if(verboLinkPhase.current==='switching')return;verboLinkPhase.current='switching';void changeAmbiente(destination);return;}
     verboLinkPhase.current='opening';
-    void(async()=>{const user=await authService.ensurePulsoAuthReady();const snap=await getDocFromServer(doc(db!,verboArcaCollection,verboArcaId(user.uid,contextId)));const book=snap.exists()?parseVerbo(snap.data().book):null,id=query.get('verbo-project')!;
+    void(async()=>{const scope=verboRouteScope.current,user=await authService.ensurePulsoAuthReady();const snap=await getDocFromServer(doc(db!,verboArcaCollection,verboArcaId(user.uid,contextId)));const book=snap.exists()?parseVerbo(snap.data().book):null,id=query.get('verbo-project')!;
       if(!book?.projects.some(p=>p.id===id))throw Error('documento VERBO ausente neste contexto · nenhum projeto genérico foi aberto');
-      await chooseMiniapp('verbo',true,node);setVerboRequestedProject({id,nonce:crypto.randomUUID()});
+      if(verboRouteScope.current!==scope||authService.getCurrentUser()?.uid!==user.uid)throw Error('contexto alterado durante a abertura · trabalho preservado');
+      if(!await chooseMiniapp('verbo',true,node))throw Error('há edição pendente · documento atual preservado');setVerboRequestedProject({id,nonce:crypto.randomUUID()});
     })().catch(e=>setToastMessage(e.message)).finally(()=>{verboLinkPhase.current='done';});
   },[sessionsHydrated,ambienteView,allContextNodes,clientProfile]);
   async function openEixoTarget(target:EixoTarget){
