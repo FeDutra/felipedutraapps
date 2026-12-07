@@ -1,7 +1,8 @@
 .pilot{color:rgb(var(--pulso-ink-rgb,251 249 245))}
 .pilot :global(.miniapp-header){padding:14px 20px 12px;gap:12px;align-items:center}
 .pilot :global(.miniapp-header h2){font-size:20px;letter-spacing:.1em}
-.pilot :global(.miniapp-header p){display:none}
+.pilot :global(.miniapp-header p:first-child){display:none}
+.pilot :global(.miniapp-description){display:block;font-size:11px;margin-top:5px}
 .pilot :global(.miniapp-header button){min-width:44px;min-height:44px}
 .pilot :global(.miniapp-back span){display:none}
 .pilot :global(.verbo-bench){position:relative;display:block;height:100%;min-height:0;overflow:hidden}
@@ -39,3 +40,13 @@
 .pilot :global(.verbo-document-link[aria-pressed=true]),.pilot :global(.verbo-export-menu button:hover){background:rgb(var(--pulso-surface-rgb,15 15 15)/.24)}
 .pilot :global(.verbo-export-menu){background:rgb(var(--pulso-surface-rgb,15 15 15)/.42);border:0;box-shadow:none}
 .options :global(.verbo-tool-content){max-height:none}
+
+/* One axis, centered around the available work height. */
+.rail{top:50%;bottom:auto;transform:translateY(-50%);max-height:calc(100% - 24px);padding:4px 0}
+@media(max-width:760px){
+ .pilot :global(.miniapp-description){display:none}
+ .pilot :global(.verbo-paper){padding-left:16px;padding-right:16px;padding-bottom:68px}
+ .rail{left:12px;right:12px;top:auto;bottom:6px;transform:none;flex-direction:row;justify-content:safe center;width:auto;max-height:60px;overflow-x:auto;overflow-y:hidden;gap:4px;padding:3px 0;background:rgb(var(--pulso-surface-rgb,15 15 15)/.2);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:30px}
+ .instrument{flex-basis:48px}
+ .pilot :global(.verbo-library){width:calc(100% - 24px);bottom:68px}
+}
