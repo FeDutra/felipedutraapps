@@ -1730,4 +1730,6 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .pulso-recording-actions {flex-shrink:0;gap:0;}
  .pulso-recording-actions>span {white-space:nowrap;}
  .pulso-composer-row[data-recording-layout="active"]>.pulso-recording-actions {margin-left:auto;}
+ /* Recording already exposes the same submitComposer action as stop-and-send. */
+ .pulso-composer-row[data-recording-layout="active"]>button[aria-label="enviar mensagem"] {display:none;}
 }
