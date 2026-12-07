@@ -34,3 +34,15 @@ Fe rejeitou a v1: o empilhamento de cabeçalho, painéis, contagens e instrument
 Provas de componentes: 320/390/430/1280px, três pigmentos, edição/salvamento/recarga, controle de prazo, blur real, retorno de foco, recusa de revisão concorrente e ida/volta por aplicativo; altura de500px com parâmetros acessíveis. Quando field-sizing não existe, textareas usam scrollHeight com recomposição por largura, preservando leitura de60linhas e título longo; fallback simulado aprovado, sem alegação de Safari físico. Fonte/store/motores isolados para não escrever dados canônicos. Recibo em `artifacts/pulso-prumo-floating-20261207/forma/`. Prova integrada e promoção pertencem à coordenação; estes testes não homologam Safari físico nem aceite de Fe.
 
 Reversão: restaurar componentes/styles do SHA2b74afdd e remover o consumidor da prop de foco na integração. Os registros e a demonstração local ficam intactos.
+
+## v2.1 · refinamento explícito de Fe · 06/12/2026
+
+Fe rejeitou os discos cinza, a identidade pequena, o salvar isolado e a pouca clareza dos aplicativos. A composição radial não constitui aceite humano. Este corte mantém a posição do conjunto: mover à direita/ao centro continua hipótese, não ação autorizada nesta revisão.
+
+- Botões em lente: pigmento da superfície com18% de opacidade,30% emhover/ativo, blur16px real; sem preenchimento pela tinta que formava discos cinza. Cápsulas/acervo seguem material translúcido, blur24px e contorno mínimo. Alvos48px, foco e ícones preservados.
+- PRUMO15px, glifo17px e app corrente “documentos” na mesma identidade, sem faixa adicional.
+- “salvar revisão” fica dentro do instrumento registro, com estado alterado/salvo/rascunho visível junto ao documento; erro, busy e recusa de revisão concorrente mantidos. Nenhum autosave novo.
+- Acervo explicita os quatro aplicativos existentes e sua finalidade: documentos/contratos e registros, reuniões/gravações e atas, fiscal simulado/ensaios sem emissão, conexões/serviços e contas. Não cria app/motor.
+- Saída local nomeada “voltar aos agentes”; destino efetivo do callback pertence à integração LivePage, que não é alterada neste commit.
+
+Prova: componentes compilados e vistos em320/390/430/1280px, três pigmentos, medidas dos materiais computados, controle salvar contextual, edição→salvar→reload, conflitos e motores preservados.53diagnósticos TypeScript já existentes, nenhum PRUMO; gate de glifos e contratos passaram. Altura500px e fallback de field-sizing/60linhas aprovados. Evidência em `artifacts/pulso-prumo-glass-chat-20261207/forma/`. Não comprova Safari físico, app instalado, integração final ou aceite de Fe.
