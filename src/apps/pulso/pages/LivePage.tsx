@@ -5555,7 +5555,8 @@ function LivePageContent() {
       const webRecord:WebRecording|null=!tauriRecordingOnce&&mode==='recording_once'&&activeRecordingId?{id:activeRecordingId,ownerId:authService.getCurrentUser()?.uid||'',contextId:sendTargetContextNode.contextId,createdAt:Date.now(),status:'recording',chunks:[],mime:''}:null;
       let webSave=Promise.resolve();
       let lastWebSaveAt=0;
-      if(webRecord)webSave=saveWebRecording(webRecord).catch(()=>{setVoiceError('Não foi possível guardar uma cópia local. Mantenha esta aba aberta até concluir a transcrição.');});
+      let webPersistenceAvailable=true;
+      if(webRecord)webSave=saveWebRecording(webRecord).catch(()=>{webPersistenceAvailable=false;setVoiceError('Não foi possível guardar uma cópia local. Mantenha esta aba aberta até concluir a transcrição.');});
       const captureChunks:Blob[]=[];
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
@@ -5565,7 +5566,7 @@ function LivePageContent() {
         if (event.data.size > 0) {
           captureChunks.push(event.data);
           audioChunksRef.current=captureChunks;
-          if(webRecord&&Date.now()-lastWebSaveAt>=2000){lastWebSaveAt=Date.now();const snapshot={...webRecord,chunks:[...captureChunks],mime:mediaRecorder.mimeType||event.data.type};webSave=webSave.then(()=>saveWebRecording(snapshot)).catch(()=>{setVoiceError('A cópia local falhou. Mantenha esta aba aberta até concluir a transcrição.');});}
+          if(webRecord&&webPersistenceAvailable&&Date.now()-lastWebSaveAt>=2000){lastWebSaveAt=Date.now();const snapshot={...webRecord,chunks:[...captureChunks],mime:mediaRecorder.mimeType||event.data.type};webSave=webSave.then(()=>saveWebRecording(snapshot)).catch(()=>{webPersistenceAvailable=false;setVoiceError('A cópia local falhou. Mantenha esta aba aberta até concluir a transcrição.');});}
         }
       };
 
