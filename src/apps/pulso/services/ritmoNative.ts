@@ -9,14 +9,18 @@ function serial<T>(fn:()=>Promise<T>){const task=tail.then(fn,fn);tail=task.then
 function engine(){return loading??=(async()=>{
  // Same-document host contract: no iframe and no vendor menus in the product surface.
  let previousFocus=document.activeElement instanceof HTMLElement?document.activeElement:null;
+ // FilmCraft creates a hidden text-agent beside its canvas. Keep the whole
+ // same-document engine host inert before startup, not only the canvas after
+ // ready: otherwise that input can steal the composer's first mobile tap.
+ const host=document.createElement('div');host.dataset.pulsoEngineHost='ritmo';host.inert=true;host.setAttribute('aria-hidden','true');
  const canvas=document.createElement('canvas');canvas.id='pulso-ritmo-native-engine';canvas.dataset.host='page';canvas.setAttribute('aria-hidden','true');canvas.tabIndex=-1;
- Object.assign(canvas.style,{position:'fixed',left:'-12000px',top:'0',width:'960px',height:'640px',pointerEvents:'none'});document.body.append(canvas);
- const trackFocus=(event:FocusEvent)=>{if(event.target instanceof HTMLElement&&event.target!==canvas)previousFocus=event.target;};document.addEventListener('focusin',trackFocus);
+ Object.assign(canvas.style,{position:'fixed',left:'-12000px',top:'0',width:'960px',height:'640px',pointerEvents:'none'});host.append(canvas);document.body.append(host);
+ const trackFocus=(event:FocusEvent)=>{if(event.target instanceof HTMLElement&&!host.contains(event.target))previousFocus=event.target;};document.addEventListener('focusin',trackFocus);
  let fail:(e:Error)=>void=()=>{};
  const ready=new Promise<void>((resolve,reject)=>{fail=reject;canvas.addEventListener('filmcraft:ready',()=>resolve(),{once:true});canvas.addEventListener('filmcraft:failed',()=>reject(Error('O motor não iniciou neste navegador.')),{once:true});});
  void ready.catch(()=>{});
  const timeout=setTimeout(()=>fail(Error('O motor demorou a iniciar. Sua timeline e seus arquivos foram preservados.')),45000);
- try{const url=RITMO_ENGINE_ASSET_BASE+'/filmcraft_web.js';const mod=await import(/* webpackIgnore: true */ url) as Module;await mod.default({module_or_path:RITMO_ENGINE_ASSET_BASE+'/filmcraft_web_bg.wasm'});await mod.start(canvas.id);await ready;canvas.tabIndex=-1;canvas.inert=true;if(document.activeElement===canvas){canvas.blur();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}const api=(window as Window&{filmcraft?:Api}).filmcraft;if(!api)throw Error('O controle do motor não ficou disponível.');return api;}catch(e){canvas.remove();loading=undefined;throw e;}finally{clearTimeout(timeout);document.removeEventListener('focusin',trackFocus);}
+ try{const url=RITMO_ENGINE_ASSET_BASE+'/filmcraft_web.js';const mod=await import(/* webpackIgnore: true */ url) as Module;await mod.default({module_or_path:RITMO_ENGINE_ASSET_BASE+'/filmcraft_web_bg.wasm'});await mod.start(canvas.id);await ready;canvas.tabIndex=-1;canvas.inert=true;if(document.activeElement instanceof HTMLElement&&host.contains(document.activeElement)){document.activeElement.blur();if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});}const api=(window as Window&{filmcraft?:Api}).filmcraft;if(!api)throw Error('O controle do motor não ficou disponível.');return api;}catch(e){host.remove();loading=undefined;throw e;}finally{clearTimeout(timeout);document.removeEventListener('focusin',trackFocus);}
  })();}
 export type NativeSession={snapshot:()=>Promise<{blob:Blob;document:RitmoDocument}>;command:(name:string,params?:Record<string,unknown>)=>Promise<void>;frame:(seconds:number)=>Promise<Blob>;importMedia:(files:File[])=>Promise<void>;readMedia:(name:string)=>Promise<Blob>;};
 export async function openRitmoNative(blob:Blob,assets:RitmoAsset[]):Promise<NativeSession>{

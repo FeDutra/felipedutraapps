@@ -12,6 +12,8 @@ Origem: Fe não conseguia escrever no celular (MENA/TRAMA), apesar da prova ante
 
 - A consulta inicial da FORMA WEB usava a mesma trava das gravações e impedia abrir outra bancada enquanto a fonte não respondia. A guarda agora permite sair de inicialização sem edição, mantendo a trava durante escrita e preservando salvamento de rascunho.
 
+- A inicialização do FilmCraft criava um input de texto oculto fora da tela que tomava foco depois do toque no compositor. O canvas sozinho era inerte, mas o input irmão não. O motor agora nasce dentro de um host inteiramente inerte; controles visíveis da PULSO continuam usando a mesma API no mesmo documento. A guarda de foco também exclui todos os descendentes desse host.
+
 ## Provas
 
 Artefatos da rodada: `artifacts/pulso-mobile-composer-hit-20261207/` no workspace operacional. Script autenticado: `agents/forja/tmp/mobile-composer-regression.cjs` (Chromium/WebKit, candidata compilada ou origem oficial).
