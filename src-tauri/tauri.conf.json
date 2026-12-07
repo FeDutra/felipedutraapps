@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "PULSO",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "identifier": "com.felipedutraapps.pulso",
   "build": {
     "frontendDist": "../out",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "PULSO | L\u00f3tus Live",
+        "title": "PULSO | Lótus Live",
         "width": 800,
         "height": 600,
         "resizable": true,
