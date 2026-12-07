@@ -1,4 +1,5 @@
 'use client';
+import {BenchConnectionsButton} from './BenchConnections';
 import React,{useEffect,useRef,useState} from 'react';
 import {Library,ChevronLeft,X,Activity} from 'lucide-react';
 import {AgentGlyph} from './AgentGlyph';
@@ -15,6 +16,7 @@ export function PrumoEngineFrame({label,library,tools,children,onClose}:{label:s
   <div className={styles.identity}><span className={styles.identityName}><AgentGlyph glyph={AGENT_IDENTITIES.administrativo.glyph}/><span>PRUMO</span></span><small>{label}</small></div>
   <button ref={trigger} type="button" className={styles.libraryTrigger+' '+styles.circle} aria-label="acervo PRUMO" aria-expanded={open} aria-haspopup="dialog" onClick={()=>setOpen(v=>!v)}><Library size={20}/></button>
   <button type="button" className={styles.close+' '+styles.circle} aria-label="voltar aos agentes" onClick={onClose}><ChevronLeft size={22}/></button>
+  <div style={{position:'absolute',right:18,top:68,zIndex:4}}><BenchConnectionsButton bench="prumo" compact/></div>
   <main className={styles.surface} aria-label="trabalho PRUMO">{children}</main>
   {open&&<div ref={panel} role="dialog" aria-label="acervo PRUMO" tabIndex={-1} className={styles.libraryPanel} style={{backdropFilter:'blur(24px)',WebkitBackdropFilter:'blur(24px)'}} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close();}}}><div className={styles.panelHeading}><span>aplicativos</span><button aria-label="fechar acervo PRUMO" onClick={close}><X size={18}/></button></div>{library}</div>}
   <PrumoFloatingTools items={[{id:'state',label:'estado',icon:Activity,content:tools}]}/>

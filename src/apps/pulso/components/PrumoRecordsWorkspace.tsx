@@ -1,4 +1,5 @@
 'use client';
+import {BenchConnectionsButton} from './BenchConnections';
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {CalendarDays,FileText,Link2,Plus,Save,MessageCircle,Library,ChevronLeft,X} from 'lucide-react';
 import {authService} from '../../../shared/services/authService';
@@ -46,6 +47,7 @@ export function PrumoRecordsWorkspace({contextId,ambiente,onClose,onPrepareReque
   <div className={styles.identity} aria-label={'PRUMO · '+AMBIENTE_LABELS[ambiente]}><span className={styles.identityName}><AgentGlyph glyph={identity.glyph}/><span>{identity.name}</span></span><small>documentos</small></div>
   <button ref={libraryTrigger} type="button" className={styles.libraryTrigger+' '+styles.circle} aria-label="acervo PRUMO" aria-expanded={libraryOpen} aria-haspopup="dialog" onClick={()=>setLibraryOpen(value=>!value)}><Library size={20} strokeWidth={1.35}/></button>
   <button type="button" className={styles.close+' '+styles.circle} aria-label="voltar aos agentes" title="voltar aos agentes" onClick={()=>void persist().then(ok=>{if(ok)onClose();})}><ChevronLeft size={22} strokeWidth={1.35}/></button>
+  <div style={{position:'absolute',right:18,top:68,zIndex:4}}><BenchConnectionsButton bench="prumo" compact/></div>
   <main ref={surface} className={styles.surface} aria-label="trabalho PRUMO">
    {!draft?<div className={styles.empty}>{busy?'abrindo acervo…':'selecione um registro ou crie o primeiro'}</div>:<article className={styles.document}>
     <p className={styles.meta}>{isDemo?'DEMONSTRAÇÃO · LOCAL':types.find(([id])=>id===draft.type)?.[1].toUpperCase()} · {draft.revision}<span className={styles.editState}>{busy?'salvando…':dirty?'alterado':draft.revision>0?'salvo':'rascunho'}</span></p>

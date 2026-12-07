@@ -17,7 +17,7 @@ export function PrumoFloatingTools({items,enabled=true}:{items:FloatingInstrumen
  // body. Escape must still close the local lens, without capturing editor keys.
  const escaped=(event:KeyboardEvent)=>{if(event.key!=='Escape'||event.defaultPrevented||document.activeElement!==document.body)return;event.preventDefault();if(active)closePanel();else{setOpen(false);hub.current?.focus();}};
  document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escaped);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escaped);};},[open,active]);
- 
+
  return <div ref={root} className={styles.tools} data-prumo-instruments={open?'open':'closed'} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(active)closePanel();else{setOpen(false);hub.current?.focus();}}}}>
   {open&&<nav aria-label="instrumentos PRUMO" className={styles.constellation}>{items.map(({id:key,label,icon:Icon,disabled})=><button type="button" ref={el=>{if(el)buttons.current.set(key,el);else buttons.current.delete(key);}} key={key} className={styles.satellite+' '+styles.circle} title={label} aria-label={label} aria-expanded={active===key} aria-haspopup="dialog" aria-controls={active===key?id:undefined} disabled={disabled} onClick={()=>active===key?closePanel():setActive(key)}><Icon size={21} strokeWidth={1.35}/><span className={styles.toolCaption}>{label}</span></button>)}</nav>}
   {chosen&&<div ref={panel} id={id} tabIndex={-1} role="dialog" aria-label={chosen.label} className={styles.toolPanel} style={{backdropFilter:'blur(24px)',WebkitBackdropFilter:'blur(24px)'}}>

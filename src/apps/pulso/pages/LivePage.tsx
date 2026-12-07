@@ -66,6 +66,9 @@ import { MesaPanel } from '../components/MesaPanel';
 import type { MesaArtifact } from '../components/MesaPanel';
 import { TramaWorkspace } from '../components/TramaWorkspace';
 import { OperationsWorkspace } from '../components/OperationsWorkspace';
+import {BenchConnectionsProvider,BenchConnectionsButton} from '../components/BenchConnections';
+import {parseVerbo} from '../lib/verbo';
+import {verboArcaCollection,verboArcaId} from '../lib/verboArca';
 import {PrumoWorkspace} from '../components/PrumoWorkspace';
 import {MeetingResultCard} from '../components/MeetingResultCard';
 import { EixoWorkspace } from '../components/EixoWorkspace';
@@ -1091,7 +1094,7 @@ import {
 } from 'lucide-react';
 import { formatDate, truncateText } from '../utils/formatters';
 import { interpretLiveIntent } from '../utils/liveIntentInterpreter';
-import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, orderBy, limit, arrayUnion } from "firebase/firestore";
+import { onSnapshot, collection, query, where, doc, setDoc, updateDoc, getDocs, orderBy, limit, arrayUnion, getDocFromServer } from "firebase/firestore";
 import { db, storage } from '../../../shared/lib/firebase/client';
 import { ref as storageRef, uploadBytes, getDownloadURL, uploadBytesResumable, getMetadata } from "firebase/storage";
 import { firestorePaths } from '../services/firestorePaths';
@@ -6959,6 +6962,22 @@ ${data.transcription}`, {
     prumoLinkConsumed.current=true;
     void chooseBench('prumo',activeContextNode).then(opened=>{if(opened)setPrumoRequestedRecord('prumo-demo-immersive-v1');});
   },[sessionsHydrated,activeContextNode.contextId]);
+  const verboLinkPhase=React.useRef('initial');
+  React.useEffect(()=>{
+    if(!sessionsHydrated||verboLinkPhase.current==='done'||verboLinkPhase.current==='opening')return;
+    const query=new URLSearchParams(window.location.search);
+    if(query.get('bench')!=='verbo'||!query.get('verbo-project'))return;
+    const contextId=query.get('context'),destination=query.get('ambiente');
+    if(!contextId||!isAmbiente(destination)||!clientProfile.ambienteIds.includes(destination)){verboLinkPhase.current='done';setToastMessage('destino VERBO incompleto ou indisponível');return;}
+    const node=allContextNodes.find(n=>n.contextId===contextId);
+    if(!node)return;
+    if(ambienteView!==destination){if(verboLinkPhase.current==='switching')return;verboLinkPhase.current='switching';void changeAmbiente(destination);return;}
+    verboLinkPhase.current='opening';
+    void(async()=>{const user=await authService.ensurePulsoAuthReady();const snap=await getDocFromServer(doc(db!,verboArcaCollection,verboArcaId(user.uid,contextId)));const book=snap.exists()?parseVerbo(snap.data().book):null,id=query.get('verbo-project')!;
+      if(!book?.projects.some(p=>p.id===id))throw Error('documento VERBO ausente neste contexto · nenhum projeto genérico foi aberto');
+      await chooseMiniapp('verbo',true,node);setVerboRequestedProject({id,nonce:crypto.randomUUID()});
+    })().catch(e=>setToastMessage(e.message)).finally(()=>{verboLinkPhase.current='done';});
+  },[sessionsHydrated,ambienteView,allContextNodes,clientProfile]);
   async function openEixoTarget(target:EixoTarget){
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
     const u=await authService.ensurePulsoAuthReady();
@@ -7067,7 +7086,8 @@ ${data.transcription}`, {
 
     return (
       <>
-        <VoiceScreenAwake active={voiceMode !== 'off'} />
+        {benchComposer&&composerApp&&['eixo','trama','lastro','forja'].includes(composerApp)&&<div className="fixed right-5 top-20 z-[112]"><BenchConnectionsButton bench={composerApp}/></div>}
+      <VoiceScreenAwake active={voiceMode !== 'off'} />
         <BrowserLotusSurface
           context={browserNavigationContext}
           contextNode={sendTargetContextNode}
@@ -7110,6 +7130,7 @@ ${data.transcription}`, {
 
 
   return (
+    <BenchConnectionsProvider contextId={benchContextNode.contextId} ambiente={ambienteView} bench={composerApp} onPrepareRequest={prepareBenchConversation}>
     <div
       onClick={(event) => {
         if (!immersivePresence || (event.target as HTMLElement).closest('button, a, input, textarea, [role=button], [data-presence-item], .pulso-mesa-shell, [data-contextual-mesa]')) return;
@@ -7121,6 +7142,7 @@ ${data.transcription}`, {
       }`}
     >
 
+      {benchComposer&&composerApp&&['eixo','trama','lastro','forja'].includes(composerApp)&&<div className="fixed right-5 top-20 z-[112]"><BenchConnectionsButton bench={composerApp}/></div>}
       <VoiceScreenAwake active={voiceMode !== 'off' || meetingCapture.status === 'recording'} />
       {orbEntryPhase !== 'settled' && (
         <div
@@ -8951,5 +8973,6 @@ ${data.transcription}`, {
       )}
 
     </div>
+    </BenchConnectionsProvider>
   );
 }
