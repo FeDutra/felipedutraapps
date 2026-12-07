@@ -1745,3 +1745,6 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .pulso-audio-recovery{flex-shrink:0;max-height:110px;overflow:auto;color:rgb(var(--pulso-ink-rgb));}
  .pulso-audio-recovery button{min-height:44px;}
 }
+
+/* PRUMO record focus owns the upper surface; other benches keep header clearance. */
+.pulso-studio-surface[data-prumo-focus="true"] { top:env(safe-area-inset-top,0px)!important; }
