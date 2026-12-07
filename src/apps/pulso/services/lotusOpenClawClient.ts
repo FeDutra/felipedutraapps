@@ -123,7 +123,7 @@ export const lotusOpenClawClient = {
     }));
 
     const persistedId = request?.id || requestId;
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + 60_000;
     while (Date.now() < deadline) {
       const current = await requestsService.getRequest(persistedId, { server: true }).catch(() => undefined);
       const status = String(current?.status || '');

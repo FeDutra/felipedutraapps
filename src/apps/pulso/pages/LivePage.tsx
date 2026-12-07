@@ -287,7 +287,7 @@ const modelSwitchErrorLabel = (value: string) => {
   if (value.includes('requested_provider_quota_exhausted')) return 'A cota deste provider está esgotada. Escolha outro agora ou aguarde a reinicialização indicada.';
   if (value.includes('requested_model_unavailable')) return 'Este modelo está indisponível agora. Escolha outro provider ou aguarde o horário indicado.';
   if (value.includes('requested_model_not_available')) return 'O modelo não pertence mais ao catálogo instalado.';
-  if (value.includes('confirmation_timeout')) return 'O OpenClaw não confirmou a troca dentro do prazo. O modelo anterior foi mantido.';
+  if (value.includes('confirmation_timeout')) return 'A confirmação da troca está pendente. Atualize o estado antes de repetir.';
   if (value.includes('not_confirmed')) return 'O OpenClaw recusou a troca e manteve o modelo anterior.';
   return value;
 };
