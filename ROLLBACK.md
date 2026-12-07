@@ -1115,3 +1115,7 @@ Corte isolado sobre a candidata 9e36dd4c; sem alterações de schema ou dados do
 
 Base de reversão do código: `2a02294e`. Preservar engine/journal/rascunhos/gatilho inativo; a v1 mantém nós e arestas avançados ao editar texto. Não reaplicar automaticamente `proof/chatbotx-v2/before.json`, pois isso perderia edições posteriores. Detalhes em `docs/PULSO-CHATBOTX-v2.md`; hotfix de catálogo em `docs/PULSO-CHATBOTX-CANAIS-v1.md`. Nenhum restart, deploy oficial ou rollback de dado executado por este registro.
 
+
+## Web todos ofícios · 07/12/2026
+
+Baseline candidata dbe3644f; Hosting anterior 8c4907e7; main remoto1117963f. Antes de serviços, guardar arquivos de unidade/dropins e referência do launcher em artifacts/pulso-web-all-agents-20261207/rollback (privado). Reversão web: reimplantar o artefato do Hosting anterior ou clonar sua versão conhecida por API oficial. Runtime: restaurar dropins/unidade anteriores, daemon-reload e reiniciar apenas pulso-workbench/EIXO afetados; os bancos, secrets e estado permanecem no destino original. Candidata privada permanece separada até sincronização explícita. Nenhuma alteração de regra Firebase prevista.

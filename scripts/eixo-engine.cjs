@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {DatabaseSync}=require('node:sqlite');
 const ROOT=process.env.PULSO_EIXO_DIR||'/root/.openclaw/private/pulso-eixo';
 const OWNER='felipemachadodutra@gmail.com';
-const AGENTS=['main','engenharia-produto','forja','designer','comunicacao','ressonancia','audiovisual','experiencia-cliente','social-media','trafego','financeiro'];
+const AGENTS=['main','engenharia-produto','forja','designer','comunicacao','ressonancia','audiovisual','experiencia-cliente','social-media','trafego','financeiro','administrativo'];
 const MODEL_POLICY={simple:{provider:'openai',modelId:'gpt-6-luna',thinkingLevel:'medium'},summary:{provider:'openai',modelId:'gpt-6.1-sol',thinkingLevel:'medium'},analysis:{provider:'openai',modelId:'gpt-6-astra',thinkingLevel:'high'}};
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const id=x=>{if(typeof x!=='string'||!(/^[a-zA-Z0-9_-]{1,150}$/).test(x))throw Error('identificador inválido');return x};
@@ -18,6 +18,8 @@ function createEngine({dir=ROOT,remote,cloud}={}){
  async function task(i){id(i);const m=meta(i);const t=await api('tasks/'+i);return {...t,pulso:m,revision:hash([t,m])};}
  async function execute(x){
   if(!x||typeof x!=='object')throw Error('pedido inválido');
+  // Preserve legacy task/session IDs; normalize the historical alias only for new commands.
+  if(x.agentId==='lastro')x={...x,agentId:'financeiro'};
   if(x.action==='read'){
    const [ts,ps,rs]=await Promise.all([api('tasks'),api('projects'),api('reminders')]);const bindings=new Map(db.prepare('SELECT * FROM bindings').all().map(b=>[b.id,JSON.parse(b.meta)]));
    const activeProjects=new Set((ps.projects||[]).filter(p=>!p.deleted_at&&!p.archived).map(p=>p.id));

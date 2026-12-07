@@ -3,7 +3,7 @@ export const DOCK_BENCHES = {
  eixo:{agent:'engenharia-produto',status:'ready'}, trama:{agent:'social-media',status:'ready'},
  forma:{agent:'designer',status:'ready'}, verbo:{agent:'comunicacao',status:'ready'},
  ritmo:{agent:'audiovisual',status:'ready'}, eco:{agent:'ressonancia',status:'ready'},
- forja:{agent:'forja',status:'planned'}, lastro:{agent:'financeiro',status:'planned'},
+ forja:{agent:'forja',status:'planned'}, lastro:{agent:'financeiro',status:'ready'},
  prumo:{agent:'administrativo',status:'ready'},
  vinculo:{agent:'experiencia-cliente',status:'ready'}, vetor:{agent:'trafego',status:'ready'},
 } as const;

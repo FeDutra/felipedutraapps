@@ -6,12 +6,15 @@ const OWNER='felipemachadodutra@gmail.com';
 const ALLOWED=new Set(['https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','tauri://localhost','https://tauri.localhost','http://tauri.localhost']);
 const revision=process.env.PULSO_BUILD_REVISION||require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'.preview-private');
+const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesApi();
+const profileBoundary=require('./client-profile-boundary.cjs').createClientProfileBoundary({profiles:clientProfiles,session:clientProfiles.session});
 const handlers=[
  require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
  require('./autoclip-api.cjs').createAutoClipApi(),require('./corvo-api.cjs').createCorvoApi(),require('./meetily-api.cjs').createMeetilyApi(),
  require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),
- require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi(),require('./crm-api.cjs').createCrmApi(),
+ require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi({linkProfileProject:clientProfiles.linkProject}),require('./crm-api.cjs').createCrmApi(),
  require('./mail-connections-api.cjs').createMailConnectionsApi(),require('./vinculo-mail-api.cjs').createVinculoMailApi(),
+ require('./chatbotx-api.cjs').createChatbotxApi(),
  require('./autoresponder-api.cjs').createAutoresponderApi(),require('./correspondencias-api.cjs').createCorrespondenciasApi(),
  require('./trama-api.cjs').createTramaApi({stateDir:require('node:path').join(state,'trama-v2')}),
  require('./ritmo-test-source.cjs').handle,require('./forma-test-source.cjs').handle,
@@ -25,7 +28,7 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Vary','Origin');
  const origin=req.headers.origin;
  if(origin&&!ALLOWED.has(origin))return send(403,{error:'origin_not_allowed'});
- if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Range');res.setHeader('Access-Control-Allow-Methods','GET,HEAD,POST,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Content-Length,X-Pulso-Version');}
+ if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Range,X-Pulso-Client-Profile,X-Pulso-Context-Id,X-Pulso-Project-Id,X-Pulso-Object-Id,X-Pulso-File-Name,X-Pulso-Response-Format');res.setHeader('Access-Control-Allow-Methods','GET,HEAD,POST,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Content-Length,X-Pulso-Version');}
  if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  let path;try{path=decodeURIComponent(new URL(req.url,'http://runtime').pathname).replace(/\/+/g,'/');}catch{return send(400,{error:'invalid_path'});}
  if(path==='/health')return send(200,{ok:true,revision,mode:'production',authenticatedData:true});
@@ -37,7 +40,9 @@ const server=http.createServer(async(req,res)=>{
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)return send(401,{error:'session_required'});
   try{const user=await getAuth(app).verifyIdToken(token,true);if(user.email!==OWNER||!user.email_verified)return send(403,{error:'owner_required'});}catch{return send(401,{error:'invalid_session'});}
  }
- try{for(const handle of handlers)if(await handle(req,res,path))return;send(404,{error:'route_not_found'});}catch{if(!res.headersSent)send(503,{error:'runtime_unavailable'});else res.destroy();}
+ try{if(await clientProfiles.handle(req,res,path))return;
+  req=await profileBoundary(req,res,path);if(!req)return;
+  for(const handle of handlers)if(await handle(req,res,path))return;send(404,{error:'route_not_found'});}catch{if(!res.headersSent)send(503,{error:'runtime_unavailable'});else res.destroy();}
 });
 server.requestTimeout=300000;server.headersTimeout=30000;
 server.listen(Number(process.env.PORT||3162),'127.0.0.1',()=>console.log('PULSO official runtime ready '+revision));

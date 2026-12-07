@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/write-build-provenance.cjs && npm run check:voice-policy && npm run check:agent-glyphs && next build",
+    "build": "python3 scripts/prepare-ritmo-engine.py && node scripts/write-build-provenance.cjs && npm run check:voice-policy && npm run check:agent-glyphs && next build",
     "start": "next start",
     "lint": "eslint",
     "pulso:web": "next dev -p 3001",

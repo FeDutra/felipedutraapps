@@ -49,8 +49,9 @@ export const resolveAssistantIdentity = (
   ];
 
   for (const candidate of candidateIds) {
-    if (typeof candidate === 'string' && AGENT_IDENTITIES[candidate]) {
-      return AGENT_IDENTITIES[candidate];
+    const canonical = candidate === 'lastro' ? 'financeiro' : candidate;
+    if (typeof canonical === 'string' && AGENT_IDENTITIES[canonical]) {
+      return AGENT_IDENTITIES[canonical];
     }
   }
   return AGENT_IDENTITIES.main;

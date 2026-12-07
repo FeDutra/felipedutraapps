@@ -5,6 +5,7 @@ import {AnimatePresence} from 'framer-motion';
 import {ContextGlass} from './ContextGlass';
 import './business-workspace.css';
 import {LoginScreen} from './auth/AuthGate';
+import {workbenchFetch as fetch} from '../services/workbenchTransport';
 import {authService} from '@/shared/services/authService';
 import {resolveBusinessSection} from '../lib/businessDna';
 import {ClientProfile,OWNER_PROFILE,setClientProfile} from '../lib/clientProfiles';
