@@ -329,7 +329,7 @@ function SessionModelSelector({ session, models, providers, onApply }: SessionMo
   );
   const installedProviderIds = React.useMemo(
     () => Array.from(new Set([
-      ...PROVIDER_CATALOG_FALLBACK.map(item => item.id),
+      // Only the authoritative catalog supplies selectable providers.
       ...providers.filter(item => item.configured !== false).map(item => item.id),
       ...models.map(model => model.provider),
     ])),
@@ -421,7 +421,7 @@ function SessionModelSelector({ session, models, providers, onApply }: SessionMo
         onClick={() => isOpen ? setIsOpen(false) : openSelector()}
         disabled={models.length === 0}
         className="flex items-center gap-1 px-1.5 py-1 text-[#fbf9f5]/40 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none disabled:opacity-20 disabled:cursor-wait"
-        title={activeModel ? `${activeModel.name} · ${session.selectedThinkingLevel || activeModel.thinkingDefault}` : 'sincronizando modelos'}
+        title={activeModel ? `${activeModel.name} · ${session.selectedThinkingLevel || activeModel.thinkingDefault}` : 'nenhuma conta de modelo associada a este perfil'}
         aria-label="Selecionar modelo desta conversa"
       >
         <span className="w-4 h-4 rounded-full border border-white/15 flex items-center justify-center text-[7px] font-medium tracking-none">
@@ -1016,6 +1016,7 @@ import {
   readLocalDeviceOrigin,
   readExecutionTarget,
   writeExecutionTarget,
+  type PulsoDeviceKey,
   type PulsoDeviceProjection,
   type PulsoExecutionTarget,
 } from '../lib/deviceExecutionTarget';
@@ -1757,11 +1758,11 @@ function LivePageContent() {
 
   const selectExecutionTarget = React.useCallback((target: PulsoExecutionTarget) => {
     setExecutionTarget(target);
-    if (typeof window !== 'undefined') writeExecutionTarget(target, window.sessionStorage);
+    if (typeof window !== 'undefined') writeExecutionTarget(target, window.localStorage);
   }, []);
 
   React.useEffect(() => {
-    setExecutionTarget(readExecutionTarget(window.sessionStorage));
+    setExecutionTarget(readExecutionTarget(window.localStorage));
     void readLocalDeviceOrigin().then(status => {
       setLocalDeviceOrigin(status.configured && status.deviceKey ? status.deviceKey : null);
     });
@@ -1823,8 +1824,8 @@ function LivePageContent() {
   const [allPendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
   /** v2: sessions loaded from Firestore pulso_sessions (replaces customContextNodes + INITIAL_CONTEXT_NODES) */
   const [sessions, setSessions] = React.useState<PulsoContextNode[]>([LOADING_PLACEHOLDER_NODE]);
-  const [modelCatalog, setModelCatalog] = React.useState<PulsoModelCatalogEntry[]>(MODEL_CATALOG_FALLBACK);
-  const [providerCatalog, setProviderCatalog] = React.useState<PulsoProviderCatalogEntry[]>(PROVIDER_CATALOG_FALLBACK);
+  const [modelCatalog, setModelCatalog] = React.useState<PulsoModelCatalogEntry[]>([]);
+  const [providerCatalog, setProviderCatalog] = React.useState<PulsoProviderCatalogEntry[]>([]);
   const [sessionsLoaded, setSessionsLoaded] = React.useState(false);
   const [sessionsHydrated, setSessionsHydrated] = React.useState(false);
   const [isAtelieActive, setIsAtelieActive] = React.useState(false);
@@ -2019,8 +2020,9 @@ function LivePageContent() {
           (snapshot) => {
             const loaded: PulsoContextNode[] = [];
             snapshot.forEach((docSnap) => {
-              const raw = docSnap.data() as Session & { documentKind?: string; models?: PulsoModelCatalogEntry[]; providers?: PulsoProviderCatalogEntry[] };
+              const raw = docSnap.data() as Session & { profileId?: string; documentKind?: string; models?: PulsoModelCatalogEntry[]; providers?: PulsoProviderCatalogEntry[] };
               if (raw.documentKind === 'model_catalog') {
+                if ((raw.profileId || 'fe') !== clientProfile.id) return;
                 const models = Array.isArray(raw.models) ? raw.models : [];
                 const liveModels = models.filter(model => (
                   model && typeof model.id === 'string' && typeof model.provider === 'string'
@@ -2588,7 +2590,7 @@ function LivePageContent() {
       openclawSessionKey: targetSession.openclawSessionKey,
       selection,
     });
-    const confirmed = (request.openclawResult as any)?.meta?.sessionModelState;
+    const confirmed = (request?.openclawResult as any)?.meta?.sessionModelState;
     if (!confirmed?.selectedModelId) throw new Error('O OpenClaw não confirmou o modelo ativo.');
     setSessions(previous => previous.map(session => (
       session.contextId === contextId ? { ...session, ...confirmed } : session
@@ -4688,6 +4690,10 @@ function LivePageContent() {
     browserContext?: BrowserNavigationContext;
   }) => {
     const originMode = options?.originMode || 'text';
+    if (clientProfile.kind === 'client' && !clientProfile.modelBindings?.some(b => b.modelIds.length)) {
+      setToastMessage('associe uma conta em configurações do negócio para conversar · texto preservado');
+      return;
+    }
     // LIVE always addresses its selected conversation, never the workspace behind it.
     if (process.env.NEXT_PUBLIC_PULSO_PREVIEW === '1') {
       setToastMessage('Prévia local: navegue e organize sessões. Conversas e ações reais não são executadas aqui.');
@@ -6931,7 +6937,9 @@ ${data.transcription}`, {
     const guard=activeMiniapp==='forma'?formaLeaveGuard.current:activeMiniapp==='eco'?ecoLeaveGuard.current:activeMiniapp==='verbo'?verboLeaveGuard.current:activeMiniapp==='ritmo'?ritmoLeaveGuard.current:isTramaOpen?tramaLeaveGuard.current:isEixoOpen?eixoLeaveGuard.current:(pendingBench==='vinculo'||pendingBench==='vetor'||pendingBench==='prumo')?operationsLeaveGuard.current:null;
     if(guard&&!await guard()){setToastMessage('não consegui preservar a edição · a bancada permanece aberta');return false;}return true;
   }
+  React.useEffect(()=>{if(ambienteView==='studio'&&liveExpanded)setLiveExpanded(false);},[ambienteView,liveExpanded]);
   function toggleLive(open:boolean){
+    if(open&&ambienteView==='studio')return;
     if(open&&!liveExpanded){const restored=pendingBench==='prumo'?benchContextNode:restoreAmbienteSession(allContextNodes,ambienteView,safeStorageGet(profileStorageKey('pulso_ambiente_session:'+ambienteView)),safeArray(state?.allAreas));if(restored){if(!splitContextNodes.some(node=>node.contextId===restored.contextId))setActiveContextNode(restored);setFocusedPaneContextId(restored.contextId);}}
     if(!open){liveFocusRef.current=document.activeElement as HTMLElement;setIsMobileMenuOpen(false);setIsContextSheetOpen(false);setHoveredAreaId(null);setIsSidebarOpen(false);}
     if(open!==liveExpanded)liveFocusPendingRef.current=true;
@@ -7040,8 +7048,9 @@ ${data.transcription}`, {
 
   const mobileLiveOrb=windowWidth<768&&!immersivePresence&&liveExpanded&&!compactPresence&&!isWorkspaceMode;
   // The standard composer is ready on entry in every bench, including mobile.
+  const mobileHeaderOrb=mobileLiveOrb||compactWorkspaceOrb;
   const mobileBenchCollapsed=false;
-  const prumoFocusVisible=pendingBench==='prumo'&&prumoRecordsFocused&&!isBenchHidden&&!ambientePickerOpen&&!immersivePresence;
+  const prumoFocusVisible=windowWidth>=768&&pendingBench==='prumo'&&prumoRecordsFocused&&!isBenchHidden&&!ambientePickerOpen&&!immersivePresence;
   const prumoChatInLive=false;
   const benchBottom=windowWidth<768?Math.max(64,composerDockHeight):Math.max(144,composerDockHeight);
   const orbOuterScale = isWorkspaceMode && orbHasEntered ? 0.42 : 1;
@@ -7389,8 +7398,8 @@ ${data.transcription}`, {
         </div>
       </header>
 
-      <button aria-hidden={immersivePresence} inert={immersivePresence} style={immersivePresence?{opacity:0,visibility:"hidden",pointerEvents:"none"}:undefined} ref={liveToggleRef} type="button" aria-label={liveExpanded?'recolher LIVE':'expandir LIVE'} aria-expanded={liveExpanded} aria-controls="pulso-live-layer" title="LIVE · recolher ou expandir; gesto horizontal neste acesso" onWheel={e=>{if(e.deltaX>55&&Math.abs(e.deltaX)>Math.abs(e.deltaY)*2)toggleLive(false);}} onTouchStart={e=>{if(e.touches.length===2)liveSwipe.current={x:e.touches[0].clientX,y:e.touches[0].clientY};else liveSwipe.current={x:0,y:0};}} onTouchMove={e=>{if(e.touches.length===2&&liveSwipe.current.x&&e.touches[0].clientX-liveSwipe.current.x < -70&&Math.abs(e.touches[0].clientY-liveSwipe.current.y)<45){toggleLive(false);liveSwipe.current={x:0,y:0};}}} onClick={()=>toggleLive(!liveExpanded)} data-expanded={liveExpanded} className="pulso-live-toggle fixed top-1/2 -translate-y-1/2 z-[115] bg-transparent border-none text-white/60 hover:text-white text-[10px] tracking-widest py-6 px-1">{liveExpanded?'‹':'›'}<span className="block [writing-mode:vertical-rl] mt-2">LIVE</span></button>
-      <div {...liveDismissGesture} id="pulso-live-layer" ref={liveLayerRef} tabIndex={-1} role="region" aria-label="LIVE" aria-hidden={!liveExpanded} inert={!liveExpanded} data-expanded={liveExpanded} className="pulso-live-layer pulso-surface-glass pulso-glass-screen fixed inset-0 z-[85] flex flex-col pt-20 pb-6 px-4 md:px-8 outline-none">
+      <button aria-hidden={immersivePresence||ambienteView==='studio'} inert={immersivePresence||ambienteView==='studio'} style={immersivePresence||ambienteView==='studio'?{opacity:0,visibility:"hidden",pointerEvents:"none"}:undefined} ref={liveToggleRef} type="button" aria-label={liveExpanded?'recolher LIVE':'expandir LIVE'} aria-expanded={liveExpanded} aria-controls="pulso-live-layer" title="LIVE · recolher ou expandir; gesto horizontal neste acesso" onWheel={e=>{if(e.deltaX>55&&Math.abs(e.deltaX)>Math.abs(e.deltaY)*2)toggleLive(false);}} onTouchStart={e=>{if(e.touches.length===2)liveSwipe.current={x:e.touches[0].clientX,y:e.touches[0].clientY};else liveSwipe.current={x:0,y:0};}} onTouchMove={e=>{if(e.touches.length===2&&liveSwipe.current.x&&e.touches[0].clientX-liveSwipe.current.x < -70&&Math.abs(e.touches[0].clientY-liveSwipe.current.y)<45){toggleLive(false);liveSwipe.current={x:0,y:0};}}} onClick={()=>toggleLive(!liveExpanded)} data-expanded={liveExpanded} className="pulso-live-toggle fixed top-1/2 -translate-y-1/2 z-[115] bg-transparent border-none text-white/60 hover:text-white text-[10px] tracking-widest py-6 px-1">{liveExpanded?'‹':'›'}<span className="block [writing-mode:vertical-rl] mt-2">LIVE</span></button>
+      <div {...liveDismissGesture} id="pulso-live-layer" ref={liveLayerRef} tabIndex={-1} role="region" aria-label="LIVE" aria-hidden={!liveExpanded||ambienteView==='studio'} inert={!liveExpanded||ambienteView==='studio'} data-expanded={liveExpanded} className="pulso-live-layer pulso-surface-glass pulso-glass-screen fixed inset-0 z-[85] flex flex-col pt-20 pb-6 px-4 md:px-8 outline-none">
 
       {/* 1. Main Icon Sidebar */}
       <div
@@ -7949,12 +7958,12 @@ ${data.transcription}`, {
             onApply={(selection) => handleApplySessionModel(sendTargetContextNode.contextId, selection)}
           />
 
-          <ExecutionTargetSelector
+          {clientProfile.kind === 'owner' && <ExecutionTargetSelector
             devices={devicePresence}
             value={executionTarget}
             localOrigin={localDeviceOrigin}
             onChange={selectExecutionTarget}
-          />
+          />}
 
         {!immersivePresence&&windowWidth<768&&<ConversationContextControl key={sendTargetContextNode.contextId} node={sendTargetContextNode} areaName={dynamicAreas.find(a=>a.id===sendTargetContextNode.areaId)?.name||sendTargetContextNode.areaId} onOrganize={()=>{void (async()=>{if(!await chooseBench('eixo'))return;setEixoOrganization(true);setWorkspaceNode({...sendTargetContextNode});})();}}/>}
           </div></div>
@@ -8153,9 +8162,9 @@ ${data.transcription}`, {
             !orbInWorkspace && isMobileOrbObscured ? 'max-md:opacity-0 max-md:!pointer-events-none' : ''
           }`}
           style={{
-            width:mobileLiveOrb||mobileBenchCollapsed?44:orbInWorkspace?workspaceOrb.hitSize:undefined,height:mobileLiveOrb||mobileBenchCollapsed?44:orbInWorkspace?workspaceOrb.hitSize:undefined,
+            width:mobileHeaderOrb||mobileBenchCollapsed?44:orbInWorkspace?workspaceOrb.hitSize:undefined,height:mobileHeaderOrb||mobileBenchCollapsed?44:orbInWorkspace?workspaceOrb.hitSize:undefined,
             borderRadius:orbInWorkspace?'50%':undefined,
-            transform: mobileLiveOrb&&orbHasEntered?`translate3d(${orbHomeCenter.x-22}px, ${orbHomeCenter.y-22}px, 0)`:mobileBenchCollapsed?`translate3d(${windowWidth-64}px, ${windowHeight-60}px, 0)`:compactWorkspaceOrb?`translate3d(${windowWidth-48-workspaceOrb.hitSize/2}px, ${Math.max(120,windowHeight-composerDockHeight-48)-workspaceOrb.hitSize/2}px, 0)` : orbInWorkspace ? `translate3d(${cornerOrb.x-workspaceOrb.hitSize/2}px, ${cornerOrb.y-workspaceOrb.hitSize/2}px, 0) scale(1)` : `translate3d(${orbTarget.x - 128}px, ${orbTarget.y - 128}px, 0) scale(${orbOuterScale})`,
+            transform: mobileHeaderOrb&&orbHasEntered?`translate3d(${orbHomeCenter.x-22}px, ${orbHomeCenter.y-22}px, 0)`:mobileBenchCollapsed?`translate3d(${windowWidth-64}px, ${windowHeight-60}px, 0)`:compactWorkspaceOrb?`translate3d(${windowWidth-48-workspaceOrb.hitSize/2}px, ${Math.max(120,windowHeight-composerDockHeight-48)-workspaceOrb.hitSize/2}px, 0)` : orbInWorkspace ? `translate3d(${cornerOrb.x-workspaceOrb.hitSize/2}px, ${cornerOrb.y-workspaceOrb.hitSize/2}px, 0) scale(1)` : `translate3d(${orbTarget.x - 128}px, ${orbTarget.y - 128}px, 0) scale(${orbOuterScale})`,
           }}
         >
           {/* A lente acompanha a escala real da membrana, mas permanece fora
@@ -8163,7 +8172,7 @@ ${data.transcription}`, {
               a conversa real por trás da orbe, inclusive no WebKit. */}
           <div
             aria-hidden="true"
-            style={mobileLiveOrb&&orbHasEntered||mobileBenchCollapsed?{scale:.095}:orbInWorkspace?{scale:workspaceOrb.scale}:undefined}
+            style={mobileHeaderOrb&&orbHasEntered||mobileBenchCollapsed?{scale:.095}:orbInWorkspace?{scale:workspaceOrb.scale}:undefined}
             className={`lotus-orb-lens-scale absolute flex items-center justify-center origin-center pointer-events-none ${orbInWorkspace?'':orbVisualScaleClass}`}
           >
             <div className="lotus-orb-lens" />
@@ -8173,7 +8182,7 @@ ${data.transcription}`, {
             onAnimationEnd={handleOrbEntryAnimationEnd}
           >
             <div
-              style={mobileLiveOrb&&orbHasEntered||mobileBenchCollapsed?{scale:.095}:orbInWorkspace?{scale:workspaceOrb.scale}:undefined}
+              style={mobileHeaderOrb&&orbHasEntered||mobileBenchCollapsed?{scale:.095}:orbInWorkspace?{scale:workspaceOrb.scale}:undefined}
               className={`lotus-orb-scale absolute flex items-center justify-center origin-center ${orbInWorkspace?'':orbVisualScaleClass}`}
               onTransitionEnd={handleOrbScaleAligned}
             >
@@ -8192,8 +8201,8 @@ ${data.transcription}`, {
         aria-label="sair do modo presença" title="sair do modo presença"
         onClick={event => { event.stopPropagation(); exitPresenceMode(); }}
         className="fixed z-[97] w-7 h-7 flex items-center justify-center rounded-none border-0 bg-transparent text-current opacity-60 hover:opacity-100 focus-visible:opacity-100 outline-none focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
-        style={{left:compactWorkspaceOrb?windowWidth-32:cornerOrb.x+workspaceOrb.hitSize/2-18,
-          top:(compactWorkspaceOrb?Math.max(120,windowHeight-composerDockHeight-48):cornerOrb.y)-workspaceOrb.hitSize/2-10}}
+        style={{left:compactWorkspaceOrb?orbHomeCenter.x+16:cornerOrb.x+workspaceOrb.hitSize/2-18,
+          top:compactWorkspaceOrb?Math.max(8,orbHomeCenter.y-26):cornerOrb.y-workspaceOrb.hitSize/2-10}}
       ><X size={12} strokeWidth={1.5}/></button>}
 
       <ArcaDrawer onOpenVerbo={(id,owner)=>{void (async()=>{const user=await authService.ensurePulsoAuthReady();if(user.uid!==owner)return;if(verboLeaveGuard.current&&!await verboLeaveGuard.current())return;if(ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return;localStorage.setItem('pulso:verbo:v1:'+JSON.stringify([owner,activeContextNode.contextId])+':active',id);await chooseMiniapp('verbo',true);setVerboRequestedProject({id,nonce:crypto.randomUUID()});setIsArcaOpen(false);})().catch(()=>{});}} isOpen={isArcaOpen} onClose={() => setIsArcaOpen(false)} contextId={activeContextNode?.contextId} />
@@ -8259,14 +8268,14 @@ ${data.transcription}`, {
             {pendingConversation?<button className="text-xs" onClick={()=>{selectChatForWriting(pendingConversation);toggleLive(true);}}>abrir conversa com {pendingIdentity.name}</button>:<p className="text-xs text-white/40">sem conversa deste ofício vinculada à área atual</p>}
             <button className="text-xs" onClick={()=>{setStudioHomeRequested(true);setAgentDockRequested(true);}}>voltar ao dock</button>
           </section>}
-          {isTramaOpen && <div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 ${tramaExpanded?'right-0 md:right-6':MINIAPP_SIDE_PANEL} z-[65] pointer-events-auto overflow-hidden pulso-surface-glass`}>
+          {isTramaOpen && <div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass`}>
             <TramaWorkspace requestedSource={tramaRequestedSource} onRegisterLeave={registerTramaLeave} onOpenStudio={async text=>{const source=benchContextNode;if(!await changeAmbiente('studio'))return;const next=[draftsByContextRef.current[source.contextId]||'',text].filter(Boolean).join('\n\n');persistDraft(source.contextId,next);selectChatForWriting(source);setInputMessage(next);void chooseMiniapp('verbo',true,source);}} expanded={tramaExpanded} onExpand={()=>setTramaExpanded(v=>!v)} onQueueEdit={queueTramaEdit} onReadEdit={readTramaEdit} key={benchContextNode.contextId} contextId={benchContextNode.contextId} contextLabel={benchContextNode.label} onClose={()=>setIsTramaOpen(false)} onPrepareRequest={prepareBenchConversation}/>
           </div>}
           {isEixoOpen && <div data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={isBenchHidden} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass">
             <EixoWorkspace requestedTarget={eixoRequestedTarget} onOpenVerbo={async(contextId,id)=>{const node=allContextNodes.find(n=>n.contextId===contextId);if(!node)throw Error('conversa do documento indisponível · documento preservado');if(!await preserveWorkspace())throw Error('salve a edição antes de abrir o VERBO');await chooseMiniapp('verbo',true,node);setVerboRequestedProject({id,nonce:crypto.randomUUID()});}} showOrganization={eixoOrganization} onShowOrganization={setEixoOrganization} organization={<ContextOrganization areas={dynamicAreas} sessions={allContextNodes} initialAreaId={benchContextNode.areaId} onAreaConfig={setAreaConfigPanelAreaId} onConversation={node=>{selectChatForWriting(node);toggleLive(true);}}/>} ambiente={ambienteView} onRegisterLeave={registerEixoLeave} key={benchContextNode.contextId} contextId={benchContextNode.contextId} contextLabel={benchContextNode.label} onClose={()=>setIsEixoOpen(false)} onPrepareRequest={prepareBenchConversation}/>
           </div>}
 
-          {isFormaOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${formaExpanded ? 'right-0 md:right-6' : isMesaOpen && !isMesaCollapsed ? 'hidden md:block md:w-[calc(50vw-3rem)]' : MINIAPP_SIDE_PANEL}`}>
+          {isFormaOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} right-0 md:right-6`}>
             <FormaWorkspace ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} onRegisterLeave={registerFormaLeave} key={benchContextNode.contextId} contextId={benchContextNode.contextId} startCreation expanded={formaExpanded} onExpand={()=>{setFormaExpanded(v=>!v);setIsMesaCollapsed(true);}} mesaVisible={isMesaOpen && !isMesaCollapsed} requestedSource={formaRequestedSource}
               onClose={()=>setIsFormaOpen(false)}
               onPrepareCreation={handoff=>{if(handoff.contextId!==benchContextNode.contextId)return;setFormaHandoff(handoff);prepareBenchConversation(handoff.prompt);}}
@@ -8277,14 +8286,14 @@ ${data.transcription}`, {
             />
           </div>}
 
-          {isVerboOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${verboExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
+          {isVerboOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} right-0 md:right-6`}>
             <VerboWorkspace requestedProject={verboRequestedProject} requestedSource={studioRequestedSource?.app==='verbo'?studioRequestedSource:undefined} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
               onExpand={()=>{setVerboExpanded(v=>!v);setIsMesaCollapsed(true);}} onClose={()=>{setVerboRequestedProject(undefined);setActiveMiniapp(null);}}
               onPrepareRequest={prepareBenchConversation}
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
           </div>}
 
-          {isRitmoOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ritmoExpanded?'right-0 md:right-6':isMesaOpen && !isMesaCollapsed?'hidden md:block md:w-[calc(50vw-3rem)]':MINIAPP_SIDE_PANEL}`}>
+          {isRitmoOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} right-0 md:right-6`}>
             <RitmoWorkspace requestedSource={studioRequestedSource?.app==='ritmo'?studioRequestedSource:undefined} ambiente={ambienteView} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ritmoContextId} contextId={ritmoContextId||benchContextNode.contextId} requestedAutoClip={ritmoRequestedAutoClip} mesaVisible={isMesaOpen && !isMesaCollapsed}
               onQueueExport={async(prompt,target)=>{
                 if(authService.getCurrentUser()?.uid!==target.ownerId||benchContextNode.contextId!==target.contextId||!bindingMatches('ritmo',miniappBinding,target.contextId)||miniappBinding?.projectId!==target.projectId)throw Error('o contexto da conversa mudou · reabra a montagem para exportar');
@@ -8300,7 +8309,7 @@ ${data.transcription}`, {
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
           </div>}
 
-          {activeMiniapp==='eco' && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} ${ecoExpanded?'right-0 md:right-6':MINIAPP_SIDE_PANEL}`}>
+          {activeMiniapp==='eco' && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} right-0 md:right-6`}>
             <EcoWorkspace ambiente={ambienteView} requestedSource={studioRequestedSource?.app==='eco'?studioRequestedSource:undefined} onQueueEdit={queueWorkspaceEdit} onReadEdit={readWorkspaceEdit} key={ecoContextId} contextId={ecoContextId} expanded={ecoExpanded} onRegisterLeave={registerEcoLeave} onClose={()=>setActiveMiniapp(null)} onExpand={()=>{setEcoExpanded(v=>!v);setIsMesaCollapsed(true);}}/>
           </div>}
 
@@ -8419,7 +8428,7 @@ ${data.transcription}`, {
 
 
 
-      {!immersivePresence && windowWidth>=768 && <DevicePresenceRail devices={devicePresence} />}
+      {clientProfile.kind === 'owner' && !immersivePresence && windowWidth>=768 && <DevicePresenceRail devices={devicePresence} />}
 
       {/* Badge flutuante mobile: quando uma área não visível apita, mostra só
           o ícone dela piscando, no mesmo alinhamento em que a lista de áreas

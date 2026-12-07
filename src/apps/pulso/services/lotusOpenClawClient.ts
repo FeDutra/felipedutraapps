@@ -7,6 +7,7 @@
  * with status 'queued_for_openclaw' for the local bridge to process.
  */
 
+import { getClientProfile, clientProfileContext } from '../lib/clientProfiles';
 import { requestsService } from "./requestsService";
 import type { PulsoExecutionTargetEnvelope } from '../lib/deviceExecutionTarget';
 
@@ -87,6 +88,7 @@ export const lotusOpenClawClient = {
     const request = await requestsService.createRequest(cleanUndefined({
       id: requestId,
       requestType: 'session_model_switch',
+      profileId: getClientProfile().id,
       operation: 'session_model_switch',
       status: 'queued_for_openclaw',
       source: 'pulso_live',
@@ -103,6 +105,7 @@ export const lotusOpenClawClient = {
       approvalMode: 'allow_read_only',
       context: {
         userName: 'Fê',
+        clientProfile: clientProfileContext(),
         locale: 'pt-BR',
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo',
         interface: 'pulso',
@@ -136,6 +139,8 @@ export const lotusOpenClawClient = {
   },
 
   queueRequest: async (payload: LotusSendPayload) => {
+    const profile = getClientProfile();
+    if (profile.kind === 'client' && !profile.modelBindings?.some(b => b.modelIds.length)) throw new Error('associe uma conta em configurações do negócio para conversar');
     const hasAttachments = payload.attachments && payload.attachments.length > 0;
 
     const reqPayload = {
@@ -183,7 +188,8 @@ export const lotusOpenClawClient = {
       mediaPath: payload.mediaPath || null,
       mediaType: payload.mediaType || null,
       mediaFileName: payload.mediaFileName || null,
-      modelSelection: payload.modelSelection || null,
+      // Model/account changes belong exclusively to session_model_switch.
+      // A stale ordinary-message snapshot must never roll back a confirmed choice.
       executionTarget: payload.executionTarget || { mode: 'auto' },
     };
 
