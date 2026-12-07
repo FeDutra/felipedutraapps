@@ -1,6 +1,6 @@
 /** Describes requirements, never claims live authentication from a catalogue. */
 export type ConnectionBench='eixo'|'trama'|'forma'|'verbo'|'ritmo'|'eco'|'forja'|'lastro'|'prumo'|'vinculo'|'vetor';
-export type BenchConnection={id:string;name:string;purpose:string;requires:string;form?:'studio'};
+export type BenchConnection={id:string;name:string;purpose:string;requires:string;form?:'studio';operationalRoute?:{profileId:string;agentId:string;connection:string;siteId:string;siteName:string;mode:'agent-mediated';verifiedAt:string};status?:string;limitations?:string[]};
 const item=(id:string,name:string,purpose:string,requires:string,form?:'studio'):BenchConnection=>({id,name,purpose,requires,form});
 export const BENCH_CONNECTIONS:Record<ConnectionBench,BenchConnection[]>={
  eixo:[item('opentodo','OpenTodo','projetos e tarefas','projeto canônico, responsável e permissões'),item('notion','Notion','fontes e documentação','workspace e páginas autorizadas'),item('calendar','calendário','datas e compromissos','conta, calendário e escopo de acesso')],
@@ -15,6 +15,18 @@ export const BENCH_CONNECTIONS:Record<ConnectionBench,BenchConnection[]>={
  vinculo:[item('mail','caixas de e-mail','leitura e correspondência','conta e provedor; autorização oficial ou referência protegida'),item('mautic','Mautic','campanhas e sequências','organização, remetente e motor'),item('twenty','Twenty','pessoas e oportunidades','workspace e permissões'),item('chatbotx','ChatbotX','fluxos de conversa','workspace, canal e conta conectada; simulação não é atendimento ativo'),item('resend','Resend','entrega de correspondências','remetente, consentimento e mandato de envio; não é caixa de entrada'),item('chatwoot','Chatwoot','conversas e atendimento','conta, caixa e canal')],
  vetor:[item('meta','Meta','coleta e anúncios','organização, conta e permissão de leitura'),item('google','Google Ads / Analytics','métricas e desempenho','conta ou propriedade e escopo de leitura'),item('tiktok','TikTok','coleta e anúncios','conta e permissão de leitura')],
 };
+const MENA_WEBFLOW:BenchConnection={
+ id:'webflow-mena',name:'Webflow',purpose:'site, páginas, CMS e acervo MENA',
+ requires:'Mena 011 · conexão oficial limitada a este site. O pedido segue pela conversa; a bancada não chama o MCP diretamente.',
+ status:'operacional via NEXO',
+ operationalRoute:{profileId:'mena',agentId:'nexo-mena',connection:'webflow-mena',siteId:'67aba340bdf1ffd46141b67e',siteName:'Mena 011',mode:'agent-mediated',verifiedAt:'2026-12-07T13:58:00-03:00'},
+ limitations:['CMS Corporates: coleção listada, leitura de itens indisponível.'],
+};
+/** A shared capability never inherits another profile's account or connection. */
+export function connectionsForBench(bench:ConnectionBench,profileId='fe'):BenchConnection[]{
+ const common=BENCH_CONNECTIONS[bench];
+ return profileId==='mena'&&['eixo','forma','verbo','trama'].includes(bench)?[...common,MENA_WEBFLOW]:common;
+}
 /** Operational references travel with the request, not as a claim of integration. */
 export const BENCH_SKILLS:Record<ConnectionBench,readonly string[]>={
  eixo:['pulso-product-portfolio','notion-product-project-operations','diagram-design'],
@@ -34,7 +46,11 @@ export function connectionBench(name:string):ConnectionBench|null{
  if(key==='ressonancia')return 'eco';
  return Object.hasOwn(BENCH_CONNECTIONS,key)?key as ConnectionBench:null;
 }
-export function connectionRequest(bench:ConnectionBench,item:BenchConnection,contextId:string,ambiente:string){
- if(!contextId||!BENCH_CONNECTIONS[bench].some(entry=>entry.id===item.id))throw Error('conexão sem contexto válido');
- return `[CONEXÕES · ${bench.toUpperCase()}]\nAmbiente: ${ambiente}\nContexto: ${contextId}\nServiço: ${item.name}\nFinalidade: ${item.purpose}\nProcedimentos: ${BENCH_SKILLS[bench].join(', ')}\n\nVerifique a integração deste serviço neste contexto. Identifique a conta e as capacidades já disponíveis antes de solicitar o que falta: ${item.requires}. Prepare o caminho oficial de configuração quando necessário e informe o estado verificado. Não presuma que uma conta de outro contexto está autorizada. Não peça segredos no chat. Este pedido não autoriza envio, publicação, contratação ou movimentação financeira.`;
+export function connectionRequest(bench:ConnectionBench,item:BenchConnection,contextId:string,ambiente:string,profileId='fe'){
+ const entry=connectionsForBench(bench,profileId).find(candidate=>candidate.id===item.id);
+ if(!contextId||!entry)throw Error('conexão sem contexto válido');
+ const route=entry.operationalRoute;
+ const bound=route?`\nPerfil: ${route.profileId}\nOperadora: NEXO MENA (${route.agentId})\nConexão: ${route.connection}\nSite: ${route.siteName} (${route.siteId})\nRota: operacional via NEXO · pedido preparado, sem chamada MCP direta\nLeitura comprovada: 07/12/2026 às 13:58 (São Paulo)\nLimites: ${entry.limitations?.join(' ')||'conforme operação solicitada'}`:'';
+ const task=route?'Verifique a identidade do site e use a conexão oficial existente pela operadora indicada, começando em leitura. Não abrir novo OAuth nem pedir credencial. Preserve perfil, contexto, agente, conexão e site no encaminhamento. O texto preparado não despacha a operadora automaticamente.':'Verifique a integração deste serviço neste contexto. Identifique a conta e as capacidades já disponíveis antes de solicitar o que falta. Prepare o caminho oficial de configuração quando necessário e informe o estado verificado.';
+ return `[CONEXÕES · ${bench.toUpperCase()}]\nAmbiente: ${ambiente}\nContexto: ${contextId}\nServiço: ${entry.name}\nFinalidade: ${entry.purpose}\nProcedimentos: ${BENCH_SKILLS[bench].join(', ')}${bound}\n\n${task} ${entry.requires} Não presuma que uma conta de outro contexto está autorizada. Não peça segredos no chat. Este pedido não autoriza envio, publicação, contratação, exclusão ou movimentação financeira.`;
 }
