@@ -3683,7 +3683,12 @@ function LivePageContent() {
           text: 'olá fê. sou a lótus. sintonizei a central viva do pulso. como posso te auxiliar a orientar e comandar a nossa operação hoje?',
           timestamp: new Date(),
         }] : [];
-        setMessages([...welcomeMessages, ...sortConversationMessages(chatHistory)]);
+        // Firestore's context subscription is the sole owner of live history.
+        // This mount-only bootstrap captures the initial context and can finish
+        // after that subscription; its bounded global sample must never erase it.
+        if (pulsoService.getDataMode() !== 'firestore') {
+          setMessages([...welcomeMessages, ...sortConversationMessages(chatHistory)]);
+        }
         void Promise.all([
           routinesService.getAll().catch(e => { console.error(e); return []; }),
           agentsService.getAll().catch(e => { console.error(e); return []; }),
