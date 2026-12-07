@@ -37,6 +37,7 @@ export function OperationsWorkspace({requestedSource,app,contextId,areaId,ambien
  const applications=vinculoApplications(businessMail);
  const identity=AGENT_IDENTITIES[app==='vinculo'?'experiencia-cliente':'trafego'];
  const[data,setData]=useState<BenchData>(()=>emptyBenchData(app)),[key,setKey]=useState(''),[tab,setTab]=useState('overview'),[selected,setSelected]=useState('demo-'+app),[error,setError]=useState(''),[notice,setNotice]=useState(''),[people,setPeople]=useState<Person[]>([]),[subscribers,setSubscribers]=useState<{id:string;name:string|null;email:string;status:string}[]>([]),[sources,setSources]=useState('lendo fontes…'),[query,setQuery]=useState(''),[platform,setPlatform]=useState('all'),[demo,setDemo]=useState(true),[importText,setImportText]=useState(''),[sourceName,setSourceName]=useState('');
+ useEffect(()=>{if(app!=='vinculo'||!key)return;const query=new URLSearchParams(window.location.search);if(query.get('bench')==='vinculo'&&query.get('crm-workspace')==='bruno'&&query.get('client')==='bruno'&&query.get('context')===contextId)setTab('crm');},[app,key,contextId]);
  const [ownerId,setOwnerId]=useState(''),[localEditor,setLocalEditor]=useState(false);
  const [emailCampaignId,setEmailCampaignId]=useState<number|null>(null),[emailContext,setEmailContext]=useState<unknown>(null);
  function selectEmailCampaign(id:number|null){setEmailCampaignId(id);if(ownerId)localStorage.setItem('pulso:email-selected:v2:'+ownerId+':'+contextId,id?String(id):'');}

@@ -6992,6 +6992,17 @@ ${data.transcription}`, {
     recordSessionActivation(target.contextId);setLiveExpanded(true);setIsMobileMenuOpen(false);
   },[sessionsHydrated,allContextNodes,clientProfile.id,ambienteView,recordSessionActivation]);
 
+  const crmLinkConsumed=React.useRef(false);
+  React.useEffect(()=>{
+    if(crmLinkConsumed.current||!sessionsHydrated)return;
+    const query=new URLSearchParams(window.location.search);
+    if(query.get('bench')!=='vinculo'||query.get('crm-workspace')!=='bruno'||clientProfile.id!=='bruno')return;
+    const target=allContextNodes.find(node=>node.contextId===query.get('context'));
+    if(!target)return;
+    if(ambienteView!=='business'){void changeAmbiente('business');return;}
+    crmLinkConsumed.current=true;void chooseBench('vinculo',target);
+  },[sessionsHydrated,allContextNodes,clientProfile.id,ambienteView]);
+
   const prumoLinkConsumed=React.useRef(false);
   React.useEffect(()=>{
     if(prumoLinkConsumed.current||!sessionsHydrated||activeContextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId)return;
