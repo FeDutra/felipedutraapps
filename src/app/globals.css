@@ -1733,3 +1733,15 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  /* Recording already exposes the same submitComposer action as stop-and-send. */
  .pulso-composer-row[data-recording-layout="active"]>button[aria-label="enviar mensagem"] {display:none;}
 }
+
+/* MESA: paint the lens above its stacking base, never behind a negative-z
+   pseudo element or an animated filter. The outer shell owns movement. */
+.pulso-mesa-panel::before { z-index:0; transform:translateZ(0); }
+.pulso-mesa-panel > * { position:relative; z-index:1; }
+@media(max-width:767px){
+ .pulso-recording-actions{min-height:44px;animation:none;color:rgb(var(--pulso-ink-rgb));}
+ .pulso-recording-actions button{color:inherit;opacity:.85;}
+ .pulso-recording-actions [data-recording-timer]{font-size:11px;}
+ .pulso-audio-recovery{flex-shrink:0;max-height:110px;overflow:auto;color:rgb(var(--pulso-ink-rgb));}
+ .pulso-audio-recovery button{min-height:44px;}
+}

@@ -1,4 +1,5 @@
 'use client';
+import {saveWebRecording,updateWebRecording,listWebRecordings,readWebRecording,discardWebRecording,type WebRecording} from '../services/webRecordingStore';
 import {VoiceScreenAwake} from '../components/VoiceScreenAwake';
 import {AttachmentViewer,MessageAttachments} from '../components/chat/MessageAttachments';
 import {listStudioSources} from '../services/studioLibrary';
@@ -1717,6 +1718,7 @@ function LivePageContent() {
   const [liveExpanded,setLiveExpanded]=useNavigationState(false);
   const [livePieceReference,setLivePieceReference]=React.useState<MiniappBinding|null>(null);
   const [pendingBench,setPendingBench]=useNavigationState<DockBenchId|null>(null);
+  const [prumoRequestedRecord,setPrumoRequestedRecord]=React.useState<string|undefined>();
   const [prumoRequestedMeeting,setPrumoRequestedMeeting]=React.useState<string|undefined>();
   const [vinculoRequestedChatbotx,setVinculoRequestedChatbotx]=React.useState<(ChatbotxExactTarget&{nonce:string})|undefined>();
   const [prumoRequestedCorvo,setPrumoRequestedCorvo]=React.useState<(CorvoExactTarget&{nonce:string})|undefined>();
@@ -3173,6 +3175,8 @@ function LivePageContent() {
 
   // ── Voice Input State ────────────────────────────────────────────────
   const [voiceError, setVoiceError] = React.useState<string | null>(null);
+  const [recoverableWebAudio,setRecoverableWebAudio]=React.useState<WebRecording[]>([]);
+  React.useEffect(()=>{let cancelled=false;const refresh=()=>{const owner=authService.getCurrentUser()?.uid;if(!owner)return;void listWebRecordings(owner,sendTargetContextNode.contextId).then(items=>{if(!cancelled)setRecoverableWebAudio(items);}).catch(()=>{});};refresh();window.addEventListener('pulso:web-recording-change',refresh);return()=>{cancelled=true;window.removeEventListener('pulso:web-recording-change',refresh);};},[sendTargetContextNode.contextId]);
   React.useEffect(() => {
     const onTtsError = (event: Event) => setVoiceError((event as CustomEvent<{message: string}>).detail.message);
     window.addEventListener('pulso:tts-error', onTtsError);
@@ -5301,7 +5305,8 @@ function LivePageContent() {
   const transcribeAudioBlob = React.useCallback(async (blob: Blob, mode: VoiceMode, recordingId?: string | null) => {
     const tauri = isTauriRuntime();
     const markRecording = async (status: string) => {
-      if (!tauri || !recordingId) return;
+      if (!recordingId) return;
+      if (!tauri) {if(['failed','transcribed'].includes(status))await updateWebRecording(recordingId,{status:status as 'failed'|'transcribed'}).catch(()=>{});return;}
       try {
         await invoke('voice_recording_mark', { recordingId, status });
       } catch (error) {
@@ -5361,6 +5366,7 @@ function LivePageContent() {
 
       const data = await response.json();
       const transcribedText = data.text || '';
+      if(!tauri&&recordingId&&transcribedText.trim())await updateWebRecording(recordingId,{transcript:transcribedText,status:'transcribed'}).catch(()=>{});
       
       if (mode === 'recording_once') {
          if (!transcribedText.trim()) {
@@ -5446,7 +5452,8 @@ function LivePageContent() {
       const location = recordingArtifactPathRef.current
         ? ` O áudio está salvo em ${recordingArtifactPathRef.current}.`
         : '';
-      setVoiceError(`Erro ao transcrever o áudio.${location}`);
+      const savedWebAudio=!tauri&&recordingId?await readWebRecording(recordingId).catch(()=>undefined):undefined;
+      setVoiceError(`Erro ao transcrever o áudio.${location}${savedWebAudio?.chunks.length?' Use recuperar áudio para tentar novamente, sem gravar outra vez.':''}`);
       if (mode === 'recording_once') {
          const originalText = baseTextBeforeRecordingRef.current.trim();
          setInputMessage(originalText);
@@ -5541,17 +5548,24 @@ function LivePageContent() {
           sampleRate: audioContext.sampleRate,
           wavPath: artifact.wavPath,
         });
-      } else {
-        recordingIdRef.current = null;
-      }
-
+      } else if(mode==='recording_once') {
+        activeRecordingId=`audio_${Date.now()}_${crypto.randomUUID()}`;
+        recordingIdRef.current=activeRecordingId;
+      } else {recordingIdRef.current=null;}
+      const webRecord:WebRecording|null=!tauriRecordingOnce&&mode==='recording_once'&&activeRecordingId?{id:activeRecordingId,ownerId:authService.getCurrentUser()?.uid||'',contextId:sendTargetContextNode.contextId,createdAt:Date.now(),status:'recording',chunks:[],mime:''}:null;
+      let webSave=Promise.resolve();
+      let lastWebSaveAt=0;
+      if(webRecord)webSave=saveWebRecording(webRecord).catch(()=>{setVoiceError('Não foi possível guardar uma cópia local. Mantenha esta aba aberta até concluir a transcrição.');});
+      const captureChunks:Blob[]=[];
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef.current = mediaRecorder;
       audioChunksRef.current = [];
 
       mediaRecorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
+          captureChunks.push(event.data);
+          audioChunksRef.current=captureChunks;
+          if(webRecord&&Date.now()-lastWebSaveAt>=2000){lastWebSaveAt=Date.now();const snapshot={...webRecord,chunks:[...captureChunks],mime:mediaRecorder.mimeType||event.data.type};webSave=webSave.then(()=>saveWebRecording(snapshot)).catch(()=>{setVoiceError('A cópia local falhou. Mantenha esta aba aberta até concluir a transcrição.');});}
         }
       };
 
@@ -5562,7 +5576,7 @@ function LivePageContent() {
         // O callback pertence à instância concreta que iniciou acima. Nunca
         // consulta a identidade de uma gravação posterior.
         const recordingId = activeRecordingId;
-        let audioBlob = new Blob(audioChunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' });
+        let audioBlob = new Blob(captureChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
         let durableCaptureReady = !tauriRecordingOnce;
         audioChunksRef.current = [];
 
@@ -5609,6 +5623,7 @@ function LivePageContent() {
           setVoiceState('error');
           voiceStateRef.current = 'error';
         }
+        if(webRecord){await webSave;if(shouldTranscribe)await saveWebRecording({...webRecord,chunks:[...captureChunks],mime:mediaRecorder.mimeType||audioBlob.type,status:'captured'}).catch(()=>{});else await discardWebRecording(webRecord.id).catch(()=>{});}
         try {
           // Only transcribe if we haven't manually aborted or completely exited
           if (shouldTranscribe && durableCaptureReady && (tauriRecordingOnce || audioBlob.size > 44)) {
@@ -5769,7 +5784,7 @@ function LivePageContent() {
       setVoiceState('error');
       setVoiceError('Permissão de microfone negada ou indisponível.');
     }
-  }, [stopVoiceRecognition, ttsAdapter, transcribeAudioBlob, flushRecordingSpool]);
+  }, [stopVoiceRecognition, ttsAdapter, transcribeAudioBlob, flushRecordingSpool,sendTargetContextNode.contextId]);
 
   React.useEffect(() => {
     startSpeechRecognitionRef.current = startSpeechRecognition;
@@ -6934,6 +6949,14 @@ ${data.transcription}`, {
     if(id!=='prumo')setPrumoRequestedMeeting(undefined);
     setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'?id:null);setStudioHomeRequested(false);setLiveExpanded(false);return true;
   }
+  const prumoLinkConsumed=React.useRef(false);
+  React.useEffect(()=>{
+    if(prumoLinkConsumed.current||!sessionsHydrated||activeContextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId)return;
+    const query=new URLSearchParams(window.location.search);
+    if(query.get('bench')!=='prumo'||query.get('prumo-record')!=='prumo-demo-immersive-v1')return;
+    prumoLinkConsumed.current=true;
+    void chooseBench('prumo',activeContextNode).then(opened=>{if(opened)setPrumoRequestedRecord('prumo-demo-immersive-v1');});
+  },[sessionsHydrated,activeContextNode.contextId]);
   async function openEixoTarget(target:EixoTarget){
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
     const u=await authService.ensurePulsoAuthReady();
@@ -7502,7 +7525,7 @@ ${data.transcription}`, {
           style={{
             transform: hasSplitChats
               ? 'none'
-              : (!isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded))
+              : (windowWidth >= 768 && !isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded))
               ? 'translateX(calc(-22vw + 1.5rem))'
               : 'translateX(0)',
 
@@ -7540,7 +7563,7 @@ ${data.transcription}`, {
           />
 
           {(!hasSplitChats && (!(isAtelieActive || isEstudioActive) || (isAtelieActive && showAtelieChatHistory))) && (
-            <div className={`pulso-live-chat-size ${(isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed) ? 'w-full px-4 md:px-8' : 'w-[90%] md:w-[75%] lg:w-[50%] 2xl:w-[75%]'} relative border-none shadow-none overflow-hidden pulso-transition flex-1 md:flex-none min-h-[120px] md:h-[60vh] md:max-h-[60vh] 2xl:max-h-[45vh] 2xl:h-[45vh] mt-1 md:mt-2 mb-2 md:mb-4 pointer-events-auto flex flex-col gap-4 ${immersivePresence ? 'pulso-hidden-center' : 'pulso-visible'}`}>
+            <div className={`pulso-live-chat-size ${(windowWidth >= 768 && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed)) ? 'w-full px-4 md:px-8' : 'w-[90%] md:w-[75%] lg:w-[50%] 2xl:w-[75%]'} relative border-none shadow-none overflow-hidden pulso-transition flex-1 md:flex-none min-h-[120px] md:h-[60vh] md:max-h-[60vh] 2xl:max-h-[45vh] 2xl:h-[45vh] mt-1 md:mt-2 mb-2 md:mb-4 pointer-events-auto flex flex-col gap-4 ${immersivePresence ? 'pulso-hidden-center' : 'pulso-visible'}`}>
 
               <div
                 className={`flex flex-col relative transition-all duration-300 ${
@@ -7673,7 +7696,7 @@ ${data.transcription}`, {
         style={{
           // Input fica sempre no centro padrão, mesmo com o split aberto —
           // é um input só, compartilhado, não pertence a um lado específico.
-            transform: (!immersivePresence && !benchComposer && !isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded) && !hasSplitChats)
+            transform: (windowWidth >= 768 && !immersivePresence && !benchComposer && !isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded) && !hasSplitChats)
             ? 'translate(calc(-50% - 22vw + 1.5rem), 0)'
             : 'translate(-50%, 0)',
 
@@ -7788,6 +7811,15 @@ ${data.transcription}`, {
             ))}
           </div>
         )}
+
+        {recoverableWebAudio.length>0&&voiceMode!=='recording_once'&&<div className="pulso-audio-recovery flex flex-wrap items-center gap-3 text-xs" aria-label="áudios recuperáveis">
+          {recoverableWebAudio.slice(0,3).map(record=><div key={record.id} className="flex flex-wrap items-center gap-3">
+            <span>áudio salvo · {new Date(record.createdAt).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>
+            <button type="button" disabled={voiceState==='transcribing'||voiceState==='submitting'} onClick={async()=>{if(recordingCycleActiveRef.current)return;recordingCycleActiveRef.current=true;try{const saved=await readWebRecording(record.id);if(!saved||saved.ownerId!==authService.getCurrentUser()?.uid||saved.contextId!==sendTargetContextNode.contextId)return;sendAfterTranscribeRef.current=false;baseTextBeforeRecordingRef.current=inputMessageRef.current;setVoiceError(null);await transcribeAudioBlob(new Blob(saved.chunks,{type:saved.mime||'audio/webm'}),'recording_once',saved.id);}finally{recordingCycleActiveRef.current=false;}}}>recuperar áudio</button>
+            <button type="button" onClick={()=>{const url=URL.createObjectURL(new Blob(record.chunks,{type:record.mime||'audio/webm'}));const a=document.createElement('a');a.href=url;a.download=record.id+(record.mime.includes('mp4')?'.m4a':'.webm');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}}>baixar</button>
+            <button type="button" onClick={()=>void discardWebRecording(record.id)}>descartar</button>
+          </div>)}
+        </div>}
 
         {/* Quote/Reply preview bar — sits above the input row, full width */}
         {replyTo && (
@@ -8023,12 +8055,13 @@ ${data.transcription}`, {
 
           {voiceMode === 'recording_once' && (
             <div className="pulso-recording-actions flex items-center gap-2 animate-fade-in">
-              <span className="text-[8px] tabular-nums tracking-[0.12em] text-[#fbf9f5]/45 select-none" aria-live="polite">
+              <span data-recording-timer="" className="text-[11px] tabular-nums tracking-[0.06em] text-current opacity-80 select-none" aria-label="tempo de gravação">
                 {`${Math.floor(recordingElapsedSeconds / 60)}:${String(recordingElapsedSeconds % 60).padStart(2, '0')} / 7:00`}
               </span>
               <button
                 onClick={cancelRecordingOnce}
-                className="p-1 text-[#fbf9f5]/40 hover:text-[#b8283e] transition-colors bg-transparent border-none cursor-pointer outline-none"
+                aria-label="cancelar gravação" type="button"
+                className="p-1 text-current opacity-80 hover:text-[#b8283e] transition-colors bg-transparent border-none cursor-pointer outline-none"
                 title="cancelar gravação"
               >
                 <X size={13} strokeWidth={1.5} />
@@ -8249,14 +8282,12 @@ ${data.transcription}`, {
           {isMesaOpen && activeMesaArtifact && (
             <motion.div
               key="live-mesa"
-              initial={reduceSurfaceMotion ? false : { x: '100%', opacity: 0, filter: 'blur(4px)' }}
+              initial={reduceSurfaceMotion ? false : { x: '100%', opacity: 0 }}
               animate={{
                 x: isMesaCollapsed ? (windowWidth < 768 ? '100%' : 'calc(100% - 16px)') : '0%',
                 opacity: 1,
-                filter: 'blur(0px)',
-                transitionEnd: { filter: 'none' },
               }}
-              exit={reduceSurfaceMotion ? { opacity: 0 } : { x: '100%', opacity: 0, filter: 'blur(4px)' }}
+              exit={reduceSurfaceMotion ? { opacity: 0 } : { x: '100%', opacity: 0 }}
               transition={{ duration: navigationIsCommitting() || reduceSurfaceMotion ? 0 : 0.4, ease: [0.16, 1, 0.3, 1] }}
               onClick={(event) => event.stopPropagation()}
               data-presence-lens={immersivePresence} data-panel-motion="local" className={`pulso-mesa-shell fixed top-20 md:top-24 right-0 md:right-8 bottom-4 z-[100] pointer-events-auto flex flex-col ${

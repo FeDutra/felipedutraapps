@@ -141,14 +141,7 @@ export function MesaPanel({
   };
 
   return (
-    <AnimatePresence>
-      <motion.div 
-        initial={{ opacity: 0, x: reduceMotion ? 0 : 32, filter: reduceMotion ? "none" : "blur(6px)" }}
-        animate={{ opacity: 1, x: 0, filter: reduceMotion ? "none" : "blur(0px)", transitionEnd: {filter: "none"} }}
-        exit={{ opacity: 0, x: reduceMotion ? 0 : 32 }}
-        transition={{ duration: navigationIsCommitting() || reduceMotion ? 0 : 0.72, ease: [0.16, 1, 0.3, 1] }}
-        className="pulso-mesa-panel pulso-surface-glass h-full w-full flex flex-col relative overflow-hidden"
-      >
+    <div className="pulso-mesa-panel pulso-surface-glass h-full w-full flex flex-col relative overflow-hidden">
         {/* Header */}
         {headerContent ?? <div className="flex items-center justify-between gap-2 px-3 sm:px-6 py-4">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
@@ -228,7 +221,8 @@ export function MesaPanel({
             <div className="w-px h-4 bg-white/10 mx-1"></div>
             
             <button 
-              onClick={onClose}
+              type="button"
+              onClick={event => { event.preventDefault(); event.stopPropagation(); onClose(); }}
               aria-label="fechar LENTE"
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
             >
@@ -255,7 +249,6 @@ export function MesaPanel({
             </div>
           ))}
         </div>
-      </motion.div>
-    </AnimatePresence>
+    </div>
   );
 }
