@@ -19,3 +19,18 @@ Demonstração `prumo-demo-immersive-v1` é claramente local: conteúdo editáve
 `scripts/test-prumo-immersive.cjs` renderiza componentes reais com auth/store/motores isolados: editar/salvar/reabrir demonstração, prazo/responsável, três pigmentos, Escape/foco, preparação contextual sem envio, troca de apps e estado preservado em1280/390/320. Nenhum registro canônico escrito. `test-prumo-contract.cjs` preserva validação/revisão. Capturas e recibo em `artifacts/pulso-prumo-immersive-20261206/` no workspace; testes não provam Safari físico nem a candidata integrada.
 
 Skill operacional: pulso-miniapp-workflows e pulso-minimalismo. Sem novo motor, instalação, credential, publicação ou promoção automática. Reversão: reverter commit do piloto; sem schema/dados canônicos alterados. Não excluir as edições de demonstração ao reverter.
+
+## v2 · correção da referência · 06/12/2026
+
+Fe rejeitou a v1: o empilhamento de cabeçalho, painéis, contagens e instrumentos seguia uma lógica de formulário, não a dinâmica flutuante de Freeform/Sketchbook. Esta revisão substitui a **apresentação do piloto de documentos**, sem generalizar a mudança às outras bancadas ou motores.
+
+- A superfície é o documento: sem barra de vistas, contadores, formulário enquadrado ou painéis permanentes.
+- Acervo e aplicativos abrem pelo instrumento no canto esquerdo, em lente local; retorno mantém posição/edição. O canto direito mantém saída explícita.
+- Um instrumento na base revela as ações de registro, prazo, fonte e revisão em arco. Os parâmetros abrem em cápsula acima delas; fechar mantém o trabalho. Mouse, toque e Escape/foco preservados.
+- Salvar permanece separado e sempre acessível; estado/erro fica discreto na base. Não há salvamento automático ou mudança no contrato transacional.
+- Mesmo `prumo-demo-immersive-v1`, chave por titular/contexto, revisão e conteúdo persistido. Sem alteração do conteúdo padrão ou limpeza do localStorage.
+- `PrumoWorkspace.onFocusModeChange` informa à casca integrada quando a vista de documentos está ativa. A integração pode liberar espaço de topo apenas nessa vista; motores recuperam navegação normal. Não substitui LIVE, Orbe ou voz.
+
+Provas de componentes: 320/390/430/1280px, três pigmentos, edição/salvamento/recarga, controle de prazo, blur real, retorno de foco, recusa de revisão concorrente e ida/volta por aplicativo; altura de500px com parâmetros acessíveis. Quando field-sizing não existe, textareas usam scrollHeight com recomposição por largura, preservando leitura de60linhas e título longo; fallback simulado aprovado, sem alegação de Safari físico. Fonte/store/motores isolados para não escrever dados canônicos. Recibo em `artifacts/pulso-prumo-floating-20261207/forma/`. Prova integrada e promoção pertencem à coordenação; estes testes não homologam Safari físico nem aceite de Fe.
+
+Reversão: restaurar componentes/styles do SHA2b74afdd e remover o consumidor da prop de foco na integração. Os registros e a demonstração local ficam intactos.
