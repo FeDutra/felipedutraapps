@@ -67,6 +67,11 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Immutable runtime authority is writable/readable only by the server.
+    match /workspaces/felipe_dutra/pulso_request_authorities/{requestId} {
+      allow read, write: if false;
+    }
+
     // Authority records are server-managed. Browser writes are always denied.
     match /workspaces/felipe_dutra/pulso_client_access_invites/{inviteId} {
       allow read: if isPulsoOwner();
@@ -120,7 +125,7 @@ service cloud.firestore {
         && workspaceId == "felipe_dutra"
         && !(collectionId in [
           "pulso_operator_approvals", "pulso_operator_runtime", "pulso_operator_automations", "pulso_operator_commands",
-          "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
+          "pulso_request_authorities", "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
           "pulso_sessions", "pulso_areas", "pulso_verbo_arca", "pulso_requests", "pulso_context_states"
         ]);
     }

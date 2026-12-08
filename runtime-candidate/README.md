@@ -46,3 +46,11 @@ Loader de teste usa dependências **somente leitura** do workspace atual para im
 ## Gate de promoção desta revisão
 
 Pode afirmar: implementação do consumidor candidato e negativas locais; negação de negócio por sessão canônica sem main fallback na candidata. Não pode afirmar: UID imutável em todos os produtores enquanto frontend legado existe; isolamento host público; ferramentas de negócio disponíveis; latência de voz; publicação/aceite de cliente. Revisão e promoção precisam escolher esse corte explicitamente, com Rules first e recibo de destino.
+
+## Integração no checkout da interface — 08/12/2026
+
+O produtor `lotusOpenClawClient.queueRequest` agora envia texto/voz transcrita/Presença ao ingresso autenticado, pelo `workbenchTransport` já existente. Falha HTTP nunca volta à escrita direta. Anexos conservam o produtor de extração owner-only, e continuam sujeitos ao gate do adapter na candidata. Origem/modo, contexto do objeto, histórico, mensagem e alvo de execução são congelados no snapshot server-owned; campos de autoridade são derivados no servidor.
+
+Rules do checkout incluem deny específico **e** exclusão do match genérico para `pulso_request_authorities`. A Rules API oficial validou 31 casos (15 regressões + 16 operações negadas na autoridade, para owner/Sara/Gabi/anônimo), sem publicação. Prova: `artifacts/pulso-sara-access-20261208/candidate-authority-rule-tests.json` no workspace operacional.
+
+Continuam não aplicados: adapter live, Rules live, serviço oficial, Hosting, convites/grants. Nenhum resultado local prova latência de voz ou isolamento de ferramentas públicas. O negócio continua sem runtime genérico; não anunciar conversa de cliente disponível. O typecheck global mantém os erros preexistentes, comparados com o log baseline; build configurado para ignorá-los não é typecheck verde.

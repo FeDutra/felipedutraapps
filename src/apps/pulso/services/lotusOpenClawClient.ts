@@ -8,6 +8,7 @@
  */
 
 import { getClientProfile, clientProfileContext } from '../lib/clientProfiles';
+import { workbenchFetch } from "./workbenchTransport";
 import { requestsService } from "./requestsService";
 import { authService } from '@/shared/services/authService';
 import type { PulsoExecutionTargetEnvelope } from '../lib/deviceExecutionTarget';
@@ -204,6 +205,24 @@ export const lotusOpenClawClient = {
 
     const cleanPayload = cleanUndefined(reqPayload);
 
-    return requestsService.createRequest(cleanPayload);
+    // Attachment extraction retains its existing owner-only producer until its
+    // server provenance is integrated. HTTP failures must never bypass admission.
+    if (hasAttachments) return requestsService.createRequest(cleanPayload);
+    const response = await workbenchFetch('/api/pulso/runtime-requests', {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({...cleanPayload, requestId: payload.requestId}),
+      cache: 'no-store',
+    });
+    const admitted = await response.json();
+    if (!response.ok) {
+      const detail = admitted.error === 'business_runtime_isolation_required'
+        ? 'a conversa deste negócio ainda aguarda isolamento; seu texto foi preservado'
+        : 'não foi possível confirmar a entrada protegida; seu texto foi preservado';
+      throw Object.assign(new Error(detail), {code: admitted.error, status: response.status});
+    }
+    if (admitted.id !== payload.requestId) throw new Error('a confirmação do pedido não corresponde à conversa');
+    const request = await requestsService.getRequest(admitted.id, {server: true});
+    if (!request) throw new Error('o pedido foi recebido, mas sua confirmação ainda está indisponível');
+    return request;
   }
 };

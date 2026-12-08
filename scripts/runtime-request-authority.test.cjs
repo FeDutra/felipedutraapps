@@ -44,3 +44,9 @@ test('ingress -> real worker build_payload -> adapter restores immutable identit
  const restored=await enforceRuntimeAuthority(payload,{readDocument:async path=>docs.get(path)||null});
  assert.equal(restored.input,input().input);assert.equal(restored.actor.uid,owner.uid);assert.equal(restored.mode,'presence');assert.equal(restored.openclawSessionKey,'agent:main:pulso:fe_chat');
 });
+
+test('authority preserves working object, Presence and execution target without accepting forged authority fields',async()=>{
+ const {api,docs}=fixture();await api.submit(req(),{...input(),messageId:'message1',executionTarget:{mode:'auto'},contextWindow:[{role:'user',text:'previous'}],context:{userName:'Fe',currentRoute:'/pulso/live',reusableContext:{objectId:'document1'},clientProfile:{id:'sara'}},runtimeAuthority:{source:'forged'}});
+ const c=docs.get(`${ROOT}/pulso_request_authorities/req_authority1`).command;
+ assert.equal(c.messageId,'message1');assert.equal(c.context.reusableContext.objectId,'document1');assert.deepEqual(c.executionTarget,{mode:'auto'});assert.equal(c.contextWindow.length,1);assert.equal(c.mode,'presence');assert.equal(c.runtimeAuthority,undefined);assert.equal(c.context.clientProfile,undefined);assert.equal(c.actor.uid,owner.uid);
+});

@@ -30,7 +30,15 @@ function createRuntimeRequestAuthority(deps={}){
   if(profileId!=='fe')fail('business_runtime_isolation_required');
   const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${input.contextId}`,sessionKey=session.openclawSessionKey||base;
   if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof sessionKey!=='string'||(sessionKey!==base&&!sessionKey.startsWith(base+':')))fail('canonical_runtime_required');
-  const command={requestId:input.requestId,contextId:input.contextId,conversationId:input.contextId,profileId:'fe',openclawSessionKey:sessionKey,sessionKey,agentId,input:input.input,rawInput:input.input,mode:input.mode==='presence'||input.originMode==='presence'?'presence':input.mode==='voice'?'voice':'text',requestType:'conversation_command',source:'pulso_live',attachments:Array.isArray(input.attachments)?input.attachments:[],context:{locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'},requestedBy:actor.uid,userId:actor.uid,actor:{...actor,subjectId:'fe'}};
+  // Presentation/routing metadata is frozen too, but can never replace actor,
+  // profile, executable input, source or the canonical runtime/session binding.
+  const metadata={};
+  for(const field of ['displayInput','messageId','areaId','areaRef','secondaryAreaRefs','chatId','contextWindow','workspaceScope','routing','approvalMode','clientCreatedAtMs','executionTarget']){
+   if(input[field]!==undefined)metadata[field]=input[field];
+  }
+  const context={};
+  for(const field of ['userName','currentRoute','reusableContext'])if(input.context?.[field]!==undefined)context[field]=input.context[field];
+  const command={...metadata,requestId:input.requestId,contextId:input.contextId,conversationId:input.contextId,profileId:'fe',openclawSessionKey:sessionKey,sessionKey,agentId,input:input.input,rawInput:input.input,mode:input.mode==='presence'||input.originMode==='presence'?'presence':input.mode==='voice'?'voice':'text',requestType:'conversation_command',source:'pulso_live',attachments:Array.isArray(input.attachments)?input.attachments:[],context:{...context,locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'},requestedBy:actor.uid,userId:actor.uid,actor:{...actor,subjectId:'fe'}};
   const authority={schema:1,source:'firebase_verified_ingress_v1',requestId:input.requestId,contextId:input.contextId,profileId:'fe',actor:{...actor,subjectId:'fe'},command,commandHash:digest(command)};
   const ref=db().doc(`${ROOT}/pulso_request_authorities/${input.requestId}`),queue=db().doc(`${ROOT}/pulso_requests/${input.requestId}`);
   await db().runTransaction(async tx=>{
