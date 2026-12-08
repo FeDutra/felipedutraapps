@@ -4,7 +4,7 @@ import React from 'react';
 import { User } from 'firebase/auth';
 import { authService } from '../../../../shared/services/authService';
 import { isFirebaseConfigured } from '../../../../shared/lib/firebase/client';
-import { ArrowRight, AlertTriangle } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import './auth-entry.css';
 
@@ -177,15 +177,18 @@ export const LoginScreen = ({ compact = false, onSuccess }: { compact?: boolean;
   }
 
   return (
-    <main className="pulso-auth-entry" data-auth-entry="white-v1">
+    <main className="pulso-auth-entry" data-auth-entry="orb-v2">
       <motion.div className="pulso-auth-content"
         initial={{opacity:0}} animate={{opacity:1}}
         transition={{duration:reducedMotion ? 0 : .45}}>
+        <div className="pulso-auth-orb" data-auth-orb="heartbeat" aria-hidden="true">
+          <div className="pulso-auth-orb-birth"><div className="lotus-orb-membrane pulso-auth-orb-membrane" /></div>
+        </div>
         <header className="pulso-auth-heading">
           <h1 className="pulso-auth-wordmark">PULSO</h1>
-          <p className="pulso-auth-signature">ÉDEN · SISTEMA OPERACIONAL</p>
+          <p className="pulso-auth-signature">ÉDEN</p>
         </header>
-        <p className="pulso-auth-intro">seu espaço de trabalho</p>
+        <p className="pulso-auth-intro">seu espaço</p>
         <button type="button" onClick={handleLogin} disabled={signingIn} className="pulso-auth-button" aria-busy={signingIn}>
           <span>{signingIn ? 'entrando…' : 'entrar com google'}</span>
           <ArrowRight size={18} strokeWidth={1.25} aria-hidden="true"/>
@@ -196,7 +199,7 @@ export const LoginScreen = ({ compact = false, onSuccess }: { compact?: boolean;
           <button type="submit" disabled={signingIn} className="pulso-auth-button"><span>{signingIn ? 'entrando…' : 'entrar com e-mail'}</span><ArrowRight size={18} strokeWidth={1.25} aria-hidden="true"/></button>
         </form>}
         {errorMsg && <p role="alert" className="pulso-auth-error">{errorMsg}</p>}
-        <p className="pulso-auth-footnote">acesse com a conta autorizada para o seu perfil</p>
+        <p className="pulso-auth-footnote">com sua conta autorizada</p>
       </motion.div>
     </main>
   );
@@ -204,21 +207,10 @@ export const LoginScreen = ({ compact = false, onSuccess }: { compact?: boolean;
 
 const ConfigErrorScreen = () => {
   return (
-    <div className="min-h-screen bg-transparent text-white flex items-center justify-center p-6">
-      <div className="w-full max-w-sm text-center">
-        <div className="inline-flex p-4 bg-red-500/10 rounded-2xl border border-red-500/20 mb-6">
-          <AlertTriangle size={32} className="text-red-400" />
-        </div>
-        <h2 className="text-xl font-black mb-2">Firebase não configurado</h2>
-        <p className="text-sm text-white/40 mb-8 leading-relaxed">
-          O modo Firestore está ativo, mas as credenciais estão ausentes. 
-          Preencha o <code className="text-red-400/60">.env.local</code> para usar a persistência real.
-        </p>
-        <div className="p-4 bg-white/2 border border-white/5 rounded-2xl">
-           <p className="text-[10px] font-black uppercase tracking-widest text-white/20">Ação Necessária</p>
-           <p className="text-[10px] text-white/40 mt-1">Defina as chaves no .env.local ou mude para modo mock.</p>
-        </div>
-      </div>
-    </div>
+    <main className="pulso-auth-entry"><div className="pulso-auth-content">
+      <h1 className="pulso-auth-wordmark">PULSO</h1>
+      <p role="alert" className="pulso-auth-error">não foi possível abrir o acesso</p>
+      <button className="pulso-auth-button" onClick={()=>location.reload()}>tentar novamente</button>
+    </div></main>
   );
 };

@@ -28,8 +28,10 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  const load=useCallback(async()=>{
   const requestEpoch=++epoch.current;setError('');
   try{
-   const data=await api<ProfilePayload>({action:'read'});if(requestEpoch!==epoch.current)return;
-   const wanted=new URLSearchParams(location.search).get('client')||data.selected,next=data.profiles.find(item=>item.id===wanted);
+   let data=await api<ProfilePayload>({action:'read'});if(requestEpoch!==epoch.current)return;
+   const wanted=new URLSearchParams(location.search).get('client')||data.selected;
+   if(data.selected!==wanted&&data.profiles.some(item=>item.id===wanted)){data=await api<ProfilePayload>({action:'select',profileId:wanted});if(requestEpoch!==epoch.current)return;}
+   const next=data.profiles.find(item=>item.id===wanted);
    if(!next)throw Object.assign(Error('este perfil não está autorizado para sua conta'),{status:403});
    const user=authService.getCurrentUser();setClientProfile(next);setProfile(next);setProfiles(data.profiles);setCanManageAccess(data.canManageAccess===true);setActor(data.identity||(user?.email?{uid:user.uid,email:user.email}:undefined));setReady(true);
   }catch(cause){if(requestEpoch!==epoch.current)return;if([401,403].includes((cause as Error&{status?:number}).status||0))clearAccess();setError((cause as Error).message);}

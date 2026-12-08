@@ -24,7 +24,7 @@ service cloud.firestore {
       return isPulsoOwner() || activeMembership(profileId);
     }
     function productControlRequest(data) {
-      return data.requestType == "session_model_switch";
+      return data.get("requestType", "") == "session_model_switch";
     }
     function validProductController(data) {
       return isPulsoOwner()
@@ -105,7 +105,10 @@ service cloud.firestore {
 
     // Conversation runtime still carries Fe authority and remains owner-only.
     match /workspaces/felipe_dutra/pulso_requests/{requestId} {
-      allow read, update, delete: if isPulsoOwner();
+      allow read, delete: if isPulsoOwner();
+      allow update: if isPulsoOwner()
+        && request.resource.data.get("requestType", "") == resource.data.get("requestType", "")
+        && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
       allow create: if isPulsoOwner()
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
     }

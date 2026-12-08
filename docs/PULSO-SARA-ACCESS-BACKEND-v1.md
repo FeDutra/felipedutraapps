@@ -15,7 +15,7 @@ Estado: candidata local para revisão. Não publicada e sem grants reais.
 ### Conteúdo do negócio
 
 - `viewer`: lê projeção sanitizada do perfil e documentos explicitamente compartilhados.
-- `editor`: tem as mesmas leituras e poderá criar conteúdo novo no contexto de equipe quando a rota correspondente for isolada. Neste corte, a escrita de membro continua negada.
+- `editor`: tem as mesmas leituras e poderá criar conteúdo novo no contexto de equipe quando a rota correspondente for isolada. No corte original da FORJA, a escrita permanecia negada; a integração abaixo adiciona edição apenas no acervo limpo de equipe.
 - Perfil bruto, fontes, contas/modelos, contexto pessoal, requests e histórico legado permanecem privados.
 
 ### Controle do produto PULSO
@@ -66,3 +66,14 @@ Conflitos de revisão devolvem `409`. Membership ausente, revogada, com UID/e-ma
 ## Integração pendente
 
 A UI de equipe é integrada em outra worktree. Antes de qualquer piloto real ainda são necessários revisão do diff combinado, build, prova de navegador, publicação coordenada de API/Rules/Storage e criação controlada dos convites. Nenhum desses efeitos ocorreu nesta branch.
+
+## Integração v1.1 · Lótus · 08/12/2026
+
+- A UI não monta LIVE, conectores nem ferramentas pessoais para membros. Biblioteca de documentos compartilhados em leitura e acervo canônico próprio da equipe com escrita apenas para editor. Viewer continua somente leitura; toda rota confirma membership/contexto a cada operação.
+- O convite preparado cria um contexto de equipe limpo e não padrão, sem runtime, permitindo compartilhar por referência antes da primeira entrada sem alterar o histórico do negócio.
+- A autoria de escrita é derivada no servidor de UID/e-mail/membership e gravada na proveniência/recibo; campos actor/requestedBy da entrada não substituem a pessoa real.
+- Cinco Ambientes sempre visíveis. Clientes/equipe: BUSINESS/STUDIO disponíveis, SELF/HOME/OUT discretos e não habilitados. Fe confirmou que [fe] permanece completo.
+- Login branco, sem cartão, com a membrana da orbe e duplo pulso visual de entrada; sem áudio ou microfone automáticos, sem atrasar o botão, respeitando movimento reduzido. Não declarar reconstrução literal de áudio histórico não recuperado.
+- Fe autorizou avisar o grupo LANÇAMENTO SARA após validação/liberação, explicando link/Google e apenas capacidades reais. Progresso/relay nesta conversa permanece aberto até concluir o trabalho.
+
+Ainda não publicado. Conversa/runtime de clientes, motores de produção e proteção universal do agent main continuam com suas próprias provas pendentes.
