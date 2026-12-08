@@ -4,7 +4,7 @@
   --pulso-ink-rgb:34 34 34;
   position:relative;display:flex;align-items:center;justify-content:center;
   min-height:100vh;min-height:100dvh;width:100%;padding:40px 24px;
-  background:#fff;color:var(--pulso-auth-ink);color-scheme:light;
+  background:#fbf9f5;color:var(--pulso-auth-ink);color-scheme:light;
 }
 .pulso-auth-content {position:relative;width:min(100%,280px);text-align:center;}
 .pulso-auth-heading {margin:30px 0 26px;}

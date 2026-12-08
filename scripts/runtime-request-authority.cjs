@@ -27,7 +27,7 @@ function createRuntimeRequestAuthority(deps={}){
   const profileId=session.profileId||(!input.contextId.startsWith('client_')?'fe':null);
   if(!profileId)fail('canonical_profile_required');
   if([input.profileId,req.headers?.['x-pulso-client-profile']].filter(x=>x!=null).some(x=>x!==profileId))fail('profile_claim_mismatch');
-  if(profileId!=='fe')fail('business_runtime_isolation_required');
+  // The verified owner retains conversations in every canonical business profile.
   const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${input.contextId}`,sessionKey=session.openclawSessionKey||base;
   if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof sessionKey!=='string'||(sessionKey!==base&&!sessionKey.startsWith(base+':')))fail('canonical_runtime_required');
   // Presentation/routing metadata is frozen too, but can never replace actor,
@@ -38,8 +38,8 @@ function createRuntimeRequestAuthority(deps={}){
   }
   const context={};
   for(const field of ['userName','currentRoute','reusableContext'])if(input.context?.[field]!==undefined)context[field]=input.context[field];
-  const command={...metadata,requestId:input.requestId,contextId:input.contextId,conversationId:input.contextId,profileId:'fe',openclawSessionKey:sessionKey,sessionKey,agentId,input:input.input,rawInput:input.input,mode:input.mode==='presence'||input.originMode==='presence'?'presence':input.mode==='voice'?'voice':'text',requestType:'conversation_command',source:'pulso_live',attachments:Array.isArray(input.attachments)?input.attachments:[],context:{...context,locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'},requestedBy:actor.uid,userId:actor.uid,actor:{...actor,subjectId:'fe'}};
-  const authority={schema:1,source:'firebase_verified_ingress_v1',requestId:input.requestId,contextId:input.contextId,profileId:'fe',actor:{...actor,subjectId:'fe'},command,commandHash:digest(command)};
+  const command={...metadata,requestId:input.requestId,contextId:input.contextId,conversationId:input.contextId,profileId,openclawSessionKey:sessionKey,sessionKey,agentId,input:input.input,rawInput:input.input,mode:input.mode==='presence'||input.originMode==='presence'?'presence':input.mode==='voice'?'voice':'text',requestType:'conversation_command',source:'pulso_live',attachments:Array.isArray(input.attachments)?input.attachments:[],context:{...context,locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'},requestedBy:actor.uid,userId:actor.uid,actor:{...actor,subjectId:'fe'}};
+  const authority={schema:1,source:'firebase_verified_ingress_v1',requestId:input.requestId,contextId:input.contextId,profileId,actor:{...actor,subjectId:'fe'},command,commandHash:digest(command)};
   const ref=db().doc(`${ROOT}/pulso_request_authorities/${input.requestId}`),queue=db().doc(`${ROOT}/pulso_requests/${input.requestId}`);
   await db().runTransaction(async tx=>{
    const [a,q,s]=await Promise.all([tx.get(ref),tx.get(queue),tx.get(db().doc(`${ROOT}/pulso_sessions/${input.contextId}`))]);
@@ -47,7 +47,7 @@ function createRuntimeRequestAuthority(deps={}){
    if(a.exists||q.exists){if(a.exists&&q.exists&&a.data().commandHash===authority.commandHash)return;fail('request_id_conflict',409);}
    tx.create(ref,authority);tx.create(queue,{...command,id:input.requestId,status:'queued_for_openclaw',origin:'lotus_live',requestedAt:new Date(),createdAt:new Date(),updatedAt:new Date(),archived:false});
   });
-  return {id:input.requestId,requestId:input.requestId,contextId:input.contextId,profileId:'fe',actor:authority.actor,commandHash:authority.commandHash,status:'queued_for_openclaw'};
+  return {id:input.requestId,requestId:input.requestId,contextId:input.contextId,profileId,actor:authority.actor,commandHash:authority.commandHash,status:'queued_for_openclaw'};
  }
  const handle=async(req,res,pathname)=>{
   if(pathname!=='/api/pulso/runtime-requests')return false;

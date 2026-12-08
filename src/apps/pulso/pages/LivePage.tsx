@@ -1913,7 +1913,14 @@ function LivePageContent() {
       const anchor = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!anchor || anchor.hasAttribute("download") || anchor.dataset.presenceDirect === "true") return;
       const href = anchor.href;
-      if (!/^https?:\/\//.test(href) || new URL(href).origin === window.location.origin) return;
+      if (!/^https?:\/\//.test(href)) return;
+      const destination=new URL(href);
+      const pulsoOrigins=new Set([window.location.origin,'https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','https://srv1499601.tailb70e29.ts.net:44989']);
+      if(pulsoOrigins.has(destination.origin)&&/^\/pulso\/live\/?$/.test(destination.pathname)&&destination.searchParams.get('bench')==='verbo'&&destination.searchParams.get('verbo-project')){
+        event.preventDefault();event.stopImmediatePropagation();
+        window.dispatchEvent(new CustomEvent('pulso:verbo:navigate',{detail:{url:destination.href}}));return;
+      }
+      if(destination.origin===window.location.origin)return;
       event.preventDefault();
       onBrowserNavigate(new CustomEvent('pulso:browser:navigate', { detail: { url: href } }));
     };
@@ -7020,10 +7027,12 @@ ${data.transcription}`, {
   },[sessionsHydrated,activeContextNode.contextId]);
   const [exactVerboMesa,setExactVerboMesa]=React.useState<{contextId:string;id:string}|null>(null);
   const verboLinkPhase=React.useRef('initial');
+  const [verboLinkRequest,setVerboLinkRequest]=React.useState<{url:string;nonce:string}|null>(null);
+  React.useEffect(()=>{const navigate=(event:Event)=>{const url=(event as CustomEvent<{url:string}>).detail?.url;if(!url)return;verboLinkPhase.current='initial';setVerboLinkRequest({url,nonce:crypto.randomUUID()});};window.addEventListener('pulso:verbo:navigate',navigate);return()=>window.removeEventListener('pulso:verbo:navigate',navigate);},[]);
   const verboRouteScope=React.useRef('');verboRouteScope.current=[clientProfile.id,ambienteView,activeMiniapp,pendingBench].join(':');
   React.useEffect(()=>{
     if(!sessionsHydrated||verboLinkPhase.current==='done'||verboLinkPhase.current==='opening')return;
-    const query=new URLSearchParams(window.location.search);
+    const query=new URLSearchParams(verboLinkRequest?new URL(verboLinkRequest.url).search:window.location.search);
     if(query.get('bench')!=='verbo'||!query.get('verbo-project'))return;
     const contextId=query.get('context'),destination=query.get('ambiente');
     if(!contextId||!isAmbiente(destination)||!clientProfile.ambienteIds.includes(destination)){verboLinkPhase.current='done';setToastMessage('destino VERBO incompleto ou indisponível');return;}
@@ -7037,7 +7046,7 @@ ${data.transcription}`, {
       if(query.get('mesa')==='1'){if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');setExactVerboMesa({contextId,id});}
       else{if(!await chooseMiniapp('verbo',true,node))throw Error('há edição pendente · documento atual preservado');setVerboRequestedProject({id,nonce:crypto.randomUUID()});}
     })().catch(e=>setToastMessage(e.message)).finally(()=>{verboLinkPhase.current='done';});
-  },[sessionsHydrated,ambienteView,allContextNodes,clientProfile]);
+  },[sessionsHydrated,ambienteView,allContextNodes,clientProfile,verboLinkRequest]);
   async function openEixoTarget(target:EixoTarget){
     if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
     const u=await authService.ensurePulsoAuthReady();

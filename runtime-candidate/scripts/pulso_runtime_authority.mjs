@@ -5,7 +5,19 @@ const ROOT='workspaces/felipe_dutra';
 const fail=(code,human)=>{throw Object.assign(Error(code),{runtimeAuthorityBlocked:true,humanMessage:human});};
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
 const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
-export async function enforceRuntimeAuthority(input,{readDocument}){
+let ownerIdentity;
+async function lookupOwnerIdentity(){
+ if(!ownerIdentity)ownerIdentity=(async()=>{
+  const {GoogleAuth}=await import('google-auth-library');
+  const auth=new GoogleAuth({keyFile:'/root/.openclaw/secrets/lotus-openclaw-felipedutraapps.json',scopes:['https://www.googleapis.com/auth/cloud-platform']});
+  const token=await auth.getAccessToken();
+  const response=await fetch('https://identitytoolkit.googleapis.com/v1/projects/felipedutraapps/accounts:lookup',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({email:['felipemachadodutra@gmail.com']}),signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('owner_identity_unavailable');
+  const user=(await response.json()).users?.[0];if(!user?.localId||user.email!=='felipemachadodutra@gmail.com'||!user.emailVerified)throw Error('owner_identity_unavailable');return {uid:user.localId,email:user.email};
+ })().catch(error=>{ownerIdentity=null;throw error;});
+ return ownerIdentity;
+}
+export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdentity=lookupOwnerIdentity}){
  const contextId=input.contextId||input.conversationId;
  if(typeof contextId!=='string'||! /^[a-zA-Z0-9_-]{2,160}$/.test(contextId))fail('canonical_context_required','Não consegui confirmar o contexto desta conversa. O pedido foi preservado, sem execução.');
  const session=await readDocument(`${ROOT}/pulso_sessions/${contextId}`);
@@ -22,15 +34,24 @@ export async function enforceRuntimeAuthority(input,{readDocument}){
  const profileId=session.profileId||(!contextId.startsWith('client_')?'fe':null);
  const claims=[input.profileId,input.clientProfile?.id,input.context?.clientProfile?.id].filter(x=>x!=null);
  if(!profileId||claims.some(x=>x!==profileId))fail('runtime_profile_mismatch','O perfil desta conversa não foi confirmado. Nada foi executado.');
- if(profileId!=='fe')fail('business_runtime_isolation_required','Neste perfil de negócio, a execução por conversa está temporariamente indisponível enquanto separo o acesso ao conteúdo do controle da PULSO. O pedido foi preservado; nada foi executado.');
  const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
  const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
  if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
  if(authority){
   const c=authority.command,a=authority.actor;
-  if(authority.schema!==1||authority.source!=='firebase_verified_ingress_v1'||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!=='fe'||!a?.uid||a.email!=='felipemachadodutra@gmail.com'||a.subjectId!=='fe'||!c||digest(c)!==authority.commandHash||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!=='fe'||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.userId!==a.uid||c.requestedBy!==a.uid)fail('runtime_authority_invalid','A identidade deste pedido não foi confirmada. O pedido foi preservado, sem execução.');
+  if(authority.schema!==1||authority.source!=='firebase_verified_ingress_v1'||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!==profileId||!a?.uid||a.email!=='felipemachadodutra@gmail.com'||a.subjectId!=='fe'||!c||digest(c)!==authority.commandHash||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!==profileId||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.userId!==a.uid||c.requestedBy!==a.uid)fail('runtime_authority_invalid','A identidade deste pedido não foi confirmada. O pedido foi preservado, sem execução.');
   // Worker controls retry/steer mechanics; executable content stays in server snapshot.
   return {...input,...c,deliveryMode:input.deliveryMode,idempotencyKey:input.idempotencyKey,sessionKey:key,openclawSessionKey:key,runtimeActor:a,runtimeAuthority:{source:authority.source,commandHash:authority.commandHash}};
+ }
+ if(profileId!=='fe'){
+  const queued=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_requests/${input.requestId}`):null;
+  // Existing extraction and reply producers remain owner-only under live Rules.
+  // Check their canonical request against Firebase's actual owner UID; neither
+  // body.actor nor a claimed name can recover this legacy route for members.
+  if(!queued||queued.contextId!==contextId||(queued.profileId&&queued.profileId!==profileId))fail('verified_owner_authority_required','Não consegui confirmar a identidade autenticada deste pedido. O texto foi preservado.');
+  const owner=await readOwnerIdentity();
+  if(!owner?.uid||owner.email!=='felipemachadodutra@gmail.com'||queued.requestedBy!==owner.uid)fail('owner_identity_required','A identidade deste pedido não tem acesso ao executor pessoal.');
+  return {...input,profileId,sessionKey:key,openclawSessionKey:key,runtimeActor:{...owner,subjectId:'fe'},runtimeAuthority:{source:'legacy_verified_owner_queue',productControlAllowed:true}};
  }
  // Explicit temporary compatibility for existing Fe owner-only queue. Does NOT
  // attest a UID and must not be extended to members/business. No inferred Fe actor.

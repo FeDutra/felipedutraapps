@@ -12,9 +12,16 @@ test('verified ingress atomically stores immutable actor and executable snapshot
  assert.equal(a.command.openclawSessionKey,'agent:main:pulso:fe_chat');assert.equal(a.command.mode,'presence');assert.equal(a.command.context.clientProfile,undefined);assert.equal(q.status,'queued_for_openclaw');assert.equal(q.requestedBy,owner.uid);assert.equal(q.actor.uid,owner.uid);assert.equal(JSON.stringify(a).includes('Bearer'),false);
  assert.deepEqual(await api.submit(req(),input()),r);await assert.rejects(api.submit(req(),{...input(),input:'different'}),e=>e.status===409);
 });
-test('Fe in Sara cannot queue generic runtime or use profile/header override',async()=>{
- const {api,docs}=fixture();for(const i of [input('client_sara_studio'),{...input('client_sara_studio'),profileId:'fe'}])await assert.rejects(api.submit(req(),i),e=>e.status===403);
- await assert.rejects(api.submit({headers:{authorization:'Bearer token','x-pulso-client-profile':'sara'}},input()),/profile_claim_mismatch/);assert.equal([...docs.keys()].some(p=>p.includes('/pulso_request_authorities/')),false);
+test('verified Fe retains Sara conversation; false profile/header cannot override canonical context',async()=>{
+ const {api,docs}=fixture();const result=await api.submit(req(),input('client_sara_studio'));
+ assert.equal(result.profileId,'sara');assert.equal(result.actor.uid,owner.uid);
+ const authority=docs.get(`${ROOT}/pulso_request_authorities/req_authority1`);
+ assert.equal(authority.command.profileId,'sara');
+ const {enforceRuntimeAuthority}=await import('../runtime-candidate/scripts/pulso_runtime_authority.mjs');
+ const restored=await enforceRuntimeAuthority({...authority.command,input:'tampered'},{readDocument:async p=>docs.get(p)||null});
+ assert.equal(restored.input,input().input);assert.equal(restored.runtimeActor.uid,owner.uid);assert.equal(restored.profileId,'sara');
+ await assert.rejects(fixture().api.submit(req(),{...input('client_sara_studio'),profileId:'fe'}),/profile_claim_mismatch/);
+ await assert.rejects(fixture().api.submit({headers:{authorization:'Bearer token','x-pulso-client-profile':'sara'}},input()),/profile_claim_mismatch/);
 });
 test('Sara/Gabi or divergent UID cannot become Fe via body or request cache',async()=>{
  for(const who of [{...owner,uid:'uid-other'},{uid:'uid-sara',email:'sara@example.test',email_verified:true},{uid:'uid-gabi',email:'gabi@example.test',email_verified:true}])await assert.rejects(fixture(who).api.submit(req(),{...input(),profileId:'fe'}),/owner_identity_required/);
@@ -24,9 +31,9 @@ test('canonical missing/archived/session collision rejected; no main fallback',a
  docs.set(`${ROOT}/pulso_sessions/fe_chat`,{profileId:'fe',openclawSessionKey:'agent:main:pulso:fe_chatCollision'});await assert.rejects(api.submit(req(),input()),/canonical_runtime_required/);
  docs.set(`${ROOT}/pulso_sessions/fe_chat`,{profileId:'fe',archived:true});await assert.rejects(api.submit(req(),input()),/canonical_session_required/);
 });
-test('registered handler returns useful denial and does not queue business',async()=>{
- const {api,docs}=fixture(),r=Readable.from([JSON.stringify(input('client_sara_studio'))]);Object.assign(r,req(),{method:'POST'});let status,body;const out={writeHead:s=>status=s,end:x=>body=JSON.parse(x)};
- assert.equal(await api.handle(r,out,'/api/pulso/runtime-requests'),true);assert.equal(status,403);assert.equal(body.error,'business_runtime_isolation_required');assert.equal([...docs.keys()].filter(x=>x.includes('req_authority1')).length,0);
+test('registered handler admits verified owner in business; clients remain rejected',async()=>{
+ const {api}=fixture(),r=Readable.from([JSON.stringify(input('client_sara_studio'))]);Object.assign(r,req(),{method:'POST'});let status,body;const out={writeHead:s=>status=s,end:x=>body=JSON.parse(x)};
+ assert.equal(await api.handle(r,out,'/api/pulso/runtime-requests'),true);assert.equal(status,200);assert.equal(body.profileId,'sara');assert.equal(body.actor.uid,owner.uid);
 });
 module.exports={store,owner,input};
 
@@ -49,4 +56,14 @@ test('authority preserves working object, Presence and execution target without 
  const {api,docs}=fixture();await api.submit(req(),{...input(),messageId:'message1',executionTarget:{mode:'auto'},contextWindow:[{role:'user',text:'previous'}],context:{userName:'Fe',currentRoute:'/pulso/live',reusableContext:{objectId:'document1'},clientProfile:{id:'sara'}},runtimeAuthority:{source:'forged'}});
  const c=docs.get(`${ROOT}/pulso_request_authorities/req_authority1`).command;
  assert.equal(c.messageId,'message1');assert.equal(c.context.reusableContext.objectId,'document1');assert.deepEqual(c.executionTarget,{mode:'auto'});assert.equal(c.contextWindow.length,1);assert.equal(c.mode,'presence');assert.equal(c.runtimeAuthority,undefined);assert.equal(c.context.clientProfile,undefined);assert.equal(c.actor.uid,owner.uid);
+});
+
+test('business legacy attachments/replies require canonical queue plus actual Firebase owner UID',async()=>{
+ const {enforceRuntimeAuthority}=await import('../runtime-candidate/scripts/pulso_runtime_authority.mjs');
+ const {docs}=store();const queued={contextId:'client_sara_studio',profileId:'sara',requestedBy:owner.uid};docs.set(`${ROOT}/pulso_requests/legacy_req`,queued);
+ const deps={readDocument:async p=>docs.get(p)||null,readOwnerIdentity:async()=>owner};
+ const r=await enforceRuntimeAuthority({requestId:'legacy_req',contextId:'client_sara_studio',profileId:'sara',input:'extracted audio preserved' },deps);
+ assert.equal(r.input,'extracted audio preserved');assert.equal(r.runtimeActor.uid,owner.uid);
+ docs.set(`${ROOT}/pulso_requests/legacy_req`,{...queued,requestedBy:'uid-gabi'});
+ await assert.rejects(enforceRuntimeAuthority({requestId:'legacy_req',contextId:'client_sara_studio',profileId:'sara'},deps),/owner_identity_required/);
 });

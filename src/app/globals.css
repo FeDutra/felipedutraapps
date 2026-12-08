@@ -1761,3 +1761,15 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
 .pulso-profile-option:disabled {cursor:wait;}
 .pulso-profile-option:focus-visible {outline:1px solid currentColor;outline-offset:4px;}
 @media(prefers-reduced-motion:reduce){.pulso-profile-option {transition:none;}}
+
+/* Direct environment lens, also on desktop; disabled environments keep ink. */
+.pulso-surface-glass.pulso-ambiente-lens {
+ -webkit-backdrop-filter:blur(24px);
+ background:rgb(var(--pulso-surface-rgb) / .10);
+ color:rgb(var(--pulso-ink-rgb));
+}
+.pulso-surface-glass.pulso-ambiente-lens::before {content:none;}
+@supports(backdrop-filter:blur(1px)){
+ .pulso-surface-glass.pulso-ambiente-lens {backdrop-filter:blur(24px);}
+}
+.pulso-ambiente-unavailable {color:rgb(var(--pulso-ink-rgb));opacity:.4;}
