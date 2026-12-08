@@ -95,7 +95,8 @@ test('boundary allows only shared context and role capability for team members',
  const accepted=request({action:'readShared',contextId:'client_sara_team'});accepted.url='/api/pulso/verbo-documents';const ok=await guard(accepted,response(),'/api/pulso/verbo-documents');assert.equal(ok.pulsoAccess.dataOwnerUid,'uid-fe');
  const old=request({action:'read',contextId:'client_sara_business'});old.url='/api/pulso/verbo-documents';const oldOut=response();assert.equal(await guard(old,oldOut,'/api/pulso/verbo-documents'),null);assert.equal(oldOut.status,403);
  const viewer=request({action:'readShared',contextId:'client_sara_team'});viewer.url='/api/pulso/verbo-documents';viewer.headers['x-test-role']='viewer';assert.equal((await guard(viewer,response(),'/api/pulso/verbo-documents')).pulsoAccess.role,'viewer');
- const memberWrite=request({action:'saveDocument',contextId:'client_sara_team'});memberWrite.url='/api/pulso/verbo-documents';const writeOut=response();assert.equal(await guard(memberWrite,writeOut,'/api/pulso/verbo-documents'),null);assert.equal(writeOut.status,403);
+ const memberWrite=request({action:'saveDocument',contextId:'client_sara_team'});memberWrite.url='/api/pulso/verbo-documents';assert.equal((await guard(memberWrite,response(),'/api/pulso/verbo-documents')).pulsoAccess.role,'editor');
+ const viewerWrite=request({action:'saveDocument',contextId:'client_sara_team'});viewerWrite.url='/api/pulso/verbo-documents';viewerWrite.headers['x-test-role']='viewer';const writeOut=response();assert.equal(await guard(viewerWrite,writeOut,'/api/pulso/verbo-documents'),null);assert.equal(writeOut.status,403);
  const eixoWrite=request({action:'saveTask',contextId:'client_sara_team'});eixoWrite.url='/api/pulso/eixo';const eixoOut=response();assert.equal(await guard(eixoWrite,eixoOut,'/api/pulso/eixo'),null);assert.equal(eixoOut.status,403);
  const runtime=request({contextId:'client_sara_team'});runtime.url='/api/pulso/presence/knowledge';const runtimeOut=response();assert.equal(await guard(runtime,runtimeOut,'/api/pulso/presence/knowledge'),null);assert.equal(runtimeOut.status,403);
 });
@@ -135,4 +136,21 @@ test('rules keep authority server-managed and exclude legacy unshared context',(
  assert.match(storage,/contextShared\(contextId\)/);assert.match(storage,/sharedWithMembers == true/);
  assert.match(fs.readFileSync('src/apps/pulso/pages/LivePage.tsx','utf8'),/where\('profileId','==',clientProfile\.id\),where\('sharedWithMembers','==',true\)/);
  assert.doesNotMatch(firestore,/allow read, write: if request\.auth != null/);assert.doesNotMatch(storage,/allow read: if request\.auth != null/);
+});
+
+test('team editor persists under canonical business owner with server-derived human authorship',async()=>{
+ const {createVerboDocumentsApi,COLLECTION}=require('./verbo-documents-api.cjs');
+ const uid='uid-gabi',email='almeidagabriela98@gmail.com',principal={uid,email,email_verified:true};
+ const contextId='client_sara_team';const db=mockDb({
+  'workspaces/felipe_dutra/pulso_client_profiles/sara':SARA,
+  ['workspaces/felipe_dutra/pulso_client_memberships/'+membershipId(uid,'sara')]:{schema:1,uid,email,subjectId:'gabriela-frinhani',profileId:'sara',role:'editor',status:'active'},
+  ['workspaces/felipe_dutra/pulso_sessions/'+contextId]:{profileId:'sara',sharedWithMembers:true},
+ });
+ const profiles=createClientProfilesApi({db,ownerUid:'uid-fe',verify:async()=>principal}),guard=createClientProfileBoundary({profiles,session:profiles.session}),verbo=createVerboDocumentsApi({db,verify:async()=>principal});
+ const input={action:'saveDocument',contextId,requestId:'gabi-draft-1',documentId:'team-draft-1',folderId:'equipe',folderName:'equipe',title:'rascunho',text:'conteúdo de teste',brief:'',source:'agent',expectedStamp:'',expectedRevision:null,actor:{uid:'uid-fe',email:'felipemachadodutra@gmail.com'},requestedBy:'fe'};
+ const req=request(input);req.url='/api/pulso/verbo-documents';const out=response(),scoped=await guard(req,out,req.url);assert.ok(scoped);await verbo.handle(scoped,out,req.url);assert.equal(out.status,200);
+ const receipt=JSON.parse(out.body);assert.equal(receipt.owner,'uid-fe');assert.equal(receipt.actor.uid,uid);assert.equal(receipt.actor.subjectId,'gabriela-frinhani');
+ const canonical=db.docs.get(COLLECTION+'/'+encodeURIComponent(JSON.stringify(['uid-fe',contextId])));const document=JSON.parse(canonical.book).projects[0];assert.equal(document.provenance.actor.uid,uid);assert.equal(document.provenance.source,'member-editor');
+ assert.equal(db.docs.has(COLLECTION+'/'+encodeURIComponent(JSON.stringify([uid,contextId]))),false);
+ const old=request({...input,contextId:'client_sara_business'});old.url=req.url;const blocked=response();assert.equal(await guard(old,blocked,old.url),null);assert.equal(blocked.status,403);
 });

@@ -38,7 +38,10 @@ function createClientProfileBoundary({profiles,session}){
    // Corvo setup is a simulation-only preference stored separately by profile.
    const simulationSetup=pathname==='/api/miniapps/corvo/setup'&&req.method==='POST';
    if(!contextId&&!capabilityStatus&&!simulationSetup)return send(403,'informe o contexto deste perfil');
-   if(member&&pathname==='/api/pulso/verbo-documents'&&input.action!=='readShared')return send(403,'membros acessam somente documentos compartilhados explicitamente');
+   if(member&&pathname==='/api/pulso/verbo-documents'){
+    if(!['readShared','read','saveDocument'].includes(input.action))return send(403,'ação não disponível para membros');
+    if(contextId!==`client_${profile.id}_team`)return send(403,'o acervo da equipe exige seu contexto canônico próprio');
+   }
    const readActions=new Set(['read','readShared','get','getTask','getReminder','history','list','status']);
    const capability=req.method==='GET'||readActions.has(input.action)?'content:read':'content:write';
    const access=await profiles.authorize(req,id,capability);

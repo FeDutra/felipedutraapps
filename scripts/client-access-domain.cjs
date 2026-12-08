@@ -67,7 +67,7 @@ function validateMembership(record,principal,profileId){
  return record;
 }
 function projectMemberProfile(profile,membership){
- return {...profile,modelBindings:[],sources:[],linkedContextIds:[],contextIds:[`client_${profile.id}_team`],areaIds:[],access:'member-pilot',accessRole:membership.role,runtimeAccess:'blocked',capabilities:membership.role==='viewer'?'read':'edit'};
+ return {...profile,ambienteIds:['business','studio'],modelBindings:[],sources:[],linkedContextIds:[],contextIds:[`client_${profile.id}_team`],areaIds:[],access:'member-pilot',accessRole:membership.role,runtimeAccess:'blocked',capabilities:membership.role==='viewer'?'read':'edit'};
 }
 
 module.exports={OWNER_ROLE,ROLES,normalizeEmail,accessSubjectId,accessProfileId,accessRole,invitationId,membershipId,capabilitiesForRole,hasCapability,verifiedPrincipal,deriveActorIdentity,isProductController,normalizeInvitation,validateMembership,projectMemberProfile};

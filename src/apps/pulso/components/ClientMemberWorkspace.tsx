@@ -6,6 +6,7 @@ import type {ClientProfile} from '../lib/clientProfiles';
 import type {VerboBook,VerboProject} from '../lib/verbo';
 import {clientAccessRequest,verifiedActorLabel,type VerifiedActor} from '../services/clientAccessApi';
 import {authService} from '@/shared/services/authService';
+import {AMBIENTES,AMBIENTE_LABELS} from '../lib/ambientes';
 
 type MemberProfile=ClientProfile;
 type SharedDocument={id:string;documentId:string;title?:string;folderName?:string;revision?:number;sharedRevision?:number;status:string;parts?:{id:string;title:string;text:string}[]};
@@ -40,7 +41,8 @@ export default function ClientMemberWorkspace({profile,actor,onRefresh}:{profile
   return <main className="theme-her min-h-screen h-dvh flex flex-col overflow-hidden" data-client-member-workspace={profile.id}>
     <header className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-5 py-4 md:px-8">
       <div><h1 className="text-sm tracking-[.18em]">{profile.name.toLocaleUpperCase('pt-BR')}</h1><p className="text-[10px] opacity-60 mt-1 break-all" data-verified-speaker>{name}</p></div>
-      <div className="flex items-center gap-4 text-xs"><button className="min-h-11" onClick={()=>setView('documents')} aria-pressed={view==='documents'}>documentos</button><button className="min-h-11" onClick={()=>setView('business')} aria-pressed={view==='business'}>negócio</button><button className="min-h-11 opacity-60" onClick={()=>void authService.logout().then(()=>location.reload())}>sair</button></div>
+      <button className="min-h-11 text-xs opacity-60" onClick={()=>void authService.logout().then(()=>location.reload())}>sair</button>
+      <nav aria-label="ambientes" className="flex w-full items-start justify-center gap-5 md:gap-8 py-1">{AMBIENTES.map(id=>{const available=profile.ambienteIds.includes(id);return <button key={id} disabled={!available} aria-pressed={available&&(id==='business'?view==='business':id==='studio'&&view==='documents')} aria-label={AMBIENTE_LABELS[id]+(available?'':' · não habilitado')} onClick={()=>{if(available)setView(id==='business'?'business':'documents');}} className={'min-h-11 flex flex-col items-center justify-start gap-1 tracking-wider '+(available?'text-[10px]':'text-[9px] opacity-25 cursor-default')}><span>{AMBIENTE_LABELS[id].toUpperCase()}</span>{!available&&<span className="text-[8px] tracking-normal whitespace-nowrap">não habilitado</span>}</button>;})}</nav>
     </header>
     <div className="flex-1 min-h-0 md:grid md:grid-cols-[13rem_minmax(0,1fr)_12rem]">
       <aside className="px-5 md:px-6 md:py-5 md:overflow-y-auto" aria-label="biblioteca do negócio">
