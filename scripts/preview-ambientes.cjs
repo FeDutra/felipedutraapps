@@ -6,6 +6,8 @@ const path = require('node:path');
 const fs = require('node:fs');
 const handleVoiceTranscription = require('./voice-transcription-proxy.cjs').handle;
 const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesApi();
+const runtimeRequests=require('./runtime-request-authority.cjs').createRuntimeRequestAuthority();
+const verboDocuments=require('./verbo-documents-api.cjs').createVerboDocumentsApi();
 const profileBoundary=require('./client-profile-boundary.cjs').createClientProfileBoundary({profiles:clientProfiles,session:clientProfiles.session});
 const handleEixo = require('./eixo-api.cjs').createEixoApi({linkProfileProject:clientProfiles.linkProject,listProfileProjects:clientProfiles.projectBindings});
 const handleCrm = require('./crm-api.cjs').createCrmApi();
@@ -69,7 +71,9 @@ const proxy = http.createServer(async (request, response) => {
     return response.end(JSON.stringify({ revision, mode:staticPreview?'production-static':'development', data:realBusiness ? 'canonical-firestore' : 'local-browser', productionAccess:realBusiness, hotReload:!staticPreview, privatePreview:true }));
   }
   if(realBusiness && await clientProfiles.handle(request,response,pathname))return;
+  if(realBusiness && await runtimeRequests.handle(request,response,pathname))return;
   if(realBusiness && pathname.startsWith('/api/')){request=await profileBoundary(request,response,pathname);if(!request)return;}
+  if(realBusiness && await verboDocuments.handle(request,response,pathname))return;
   // Canonical-data canary must retain ordinary voice; synthetic previews stay isolated.
   if (realBusiness && await handleStudioLibrary(request,response,pathname)) return;
   if (realBusiness && await handleLastro(request,response,pathname)) return;

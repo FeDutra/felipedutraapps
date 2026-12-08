@@ -2,7 +2,7 @@
 const http=require('node:http');
 const {initializeApp,getApps}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
-const ALLOWED=new Set(['https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','tauri://localhost','https://tauri.localhost','http://tauri.localhost']);
+const ALLOWED=new Set(['https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','https://srv1499601.tailb70e29.ts.net:44989','tauri://localhost','https://tauri.localhost','http://tauri.localhost']);
 const revision=process.env.PULSO_BUILD_REVISION||require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'.preview-private');
 const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesApi();
