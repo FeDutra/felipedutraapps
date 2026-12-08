@@ -1,0 +1,13 @@
+{
+  "collection": "workspaces/felipe_dutra/pulso_request_authorities",
+  "requiresGenericMatchExclusion": "pulso_request_authorities",
+  "cases": [
+    {"actor":"owner","operation":"create","expected":"deny"},
+    {"actor":"owner","operation":"read","expected":"deny"},
+    {"actor":"owner","operation":"update","expected":"deny"},
+    {"actor":"sara_member","operation":"create","expected":"deny"},
+    {"actor":"gabi_member","operation":"read","expected":"deny"},
+    {"actor":"unauthenticated","operation":"create","expected":"deny"}
+  ],
+  "notExecutedHere": "Integrar à suíte Rules API da Lótus; este JSON define casos, não simula resultados."
+}

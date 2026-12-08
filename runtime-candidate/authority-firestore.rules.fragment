@@ -1,0 +1,7 @@
+// Add a dedicated match (browser has no authority-record read/write):
+match /workspaces/felipe_dutra/pulso_request_authorities/{requestId} {
+  allow read, write: if false;
+}
+// ALSO add "pulso_request_authorities" to the exclusion list in
+// match /workspaces/{workspaceId}/{collectionId}/{document=**}.
+// A deny match alone is insufficient: Firestore grants union matching allows.

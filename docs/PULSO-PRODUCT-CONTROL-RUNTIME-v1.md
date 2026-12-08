@@ -57,3 +57,8 @@ Fe em perfil Sara perderia execução genérica, mas manteria acesso ao conteúd
 19 testes aprovados: Fe+fe, Fe+Sara, Sara/Gabi+fe forjado, UID divergente, membership divergente, header/contexto/cache de identidade, pedido no texto, token ausente/não verificado, ausência de sessão/prova, tentativa de fallback main, sessão com prefixo colidente, ferramentas genéricas, objeto de admissão forjado, escopo do broker e slash command.
 
 Não realizados: deploy, alteração config live, integração do worker/adapter, teste em Gateway/navegador, sandbox, implementação do broker, prova nativa PreToolUse, contas/grants reais. Não afirmar proteção universal nem runtime isolado ativo.
+
+
+## Continuação executada na candidata isolada
+
+A segunda revisão integra o consumidor ao snapshot real do adapter e registra ingresso HTTP no servidor candidato. Estado, diffs, fontes, provas e limites atualizados em `runtime-candidate/README.md`; o estado histórico desta primeira revisão não significa que o consumidor continuou ausente. Nada foi aplicado ao workspace runtime live.

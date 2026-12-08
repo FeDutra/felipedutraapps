@@ -1,0 +1,29 @@
+--- a/scripts/pulso_openclaw_runtime_adapter.mjs
++++ b/scripts/pulso_openclaw_runtime_adapter.mjs
+@@ -0,0 +1 @@
++import {enforceRuntimeAuthority} from './pulso_runtime_authority.mjs';
+@@ -1600 +1601 @@
+-async function main() {
++async function main({authorityReader=readClientProfileDocument,deterministicExecutor=executeCallRequest,readInput=readStdin}={}) {
+@@ -1620 +1621 @@
+-    const raw = (await readStdin()).trim();
++    const raw = (await readInput()).trim();
+@@ -1622,0 +1624 @@
++    inputData = await enforceRuntimeAuthority(inputData,{readDocument:authorityReader});
+@@ -1637 +1639 @@
+-    const deterministicCallResult = await executeCallRequest(inputData);
++    const deterministicCallResult = inputData.runtimeAuthority?.source==='public_canonical_scope' ? null : await deterministicExecutor(inputData);
+@@ -1888,0 +1891 @@
++        suppressCommandInterpretation:inputData.runtimeAuthority?.source==='public_canonical_scope',
+@@ -1994,0 +1998 @@
++      suppressCommandInterpretation:inputData.runtimeAuthority?.source==='public_canonical_scope',
+@@ -2221 +2225 @@
+-    
++
+@@ -2356,0 +2361,4 @@
++    if(err?.runtimeAuthorityBlocked){
++      emit({status:'error',responseText:err.humanMessage,rawResponse:'',actions:[],attachments:[],error:err.message,meta:{contextId:inputData.contextId||inputData.conversationId,sessionKey:inputData.openclawSessionKey||inputData.sessionKey,admissionBlocked:true,usedGatewayClient:false,taskOutcome:{state:'blocked',summary:err.humanMessage}}});
++      return;
++    }
+@@ -2403,0 +2412 @@
++  main,

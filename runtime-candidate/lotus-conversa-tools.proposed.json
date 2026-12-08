@@ -1,0 +1,11 @@
+{
+  "agents": {
+    "entries": {
+      "lotus-conversa": {
+        "tools": {
+          "deny": ["*"]
+        }
+      }
+    }
+  }
+}

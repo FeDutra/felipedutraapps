@@ -7,6 +7,7 @@ const revision=process.env.PULSO_BUILD_REVISION||require('node:child_process').e
 const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'.preview-private');
 const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesApi();
 const profileBoundary=require('./client-profile-boundary.cjs').createClientProfileBoundary({profiles:clientProfiles,session:clientProfiles.session});
+const runtimeRequests=require('./runtime-request-authority.cjs').createRuntimeRequestAuthority();
 const handlers=[
  require('./verbo-documents-api.cjs').createVerboDocumentsApi().handle,
  require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
@@ -41,6 +42,7 @@ const server=http.createServer(async(req,res)=>{
   try{const user=await getAuth(app).verifyIdToken(token,true);if(!user.uid||!user.email||!user.email_verified)return send(403,{error:'verified_google_account_required'});req.pulsoVerifiedUser=user;}catch{return send(401,{error:'invalid_session'});}
  }
  try{if(await clientProfiles.handle(req,res,path))return;
+  if(await runtimeRequests.handle(req,res,path))return;
   req=await profileBoundary(req,res,path);if(!req)return;
   for(const handle of handlers)if(await handle(req,res,path))return;send(404,{error:'route_not_found'});}catch{if(!res.headersSent)send(503,{error:'runtime_unavailable'});else res.destroy();}
 });

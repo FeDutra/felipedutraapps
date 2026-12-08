@@ -1,0 +1,2 @@
+# Unified patches preserve literal whitespace from their original source.
+*.patch -whitespace

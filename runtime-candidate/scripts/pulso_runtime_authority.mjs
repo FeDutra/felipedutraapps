@@ -1,0 +1,38 @@
+// Admission before deterministic effects, attachments, model switches or chat.send.
+// Business generic execution is closed until a separate host policy is proved.
+import {createHash} from 'node:crypto';
+const ROOT='workspaces/felipe_dutra';
+const fail=(code,human)=>{throw Object.assign(Error(code),{runtimeAuthorityBlocked:true,humanMessage:human});};
+const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+const digest=x=>createHash('sha256').update(stable(x)).digest('hex');
+export async function enforceRuntimeAuthority(input,{readDocument}){
+ const contextId=input.contextId||input.conversationId;
+ if(typeof contextId!=='string'||! /^[a-zA-Z0-9_-]{2,160}$/.test(contextId))fail('canonical_context_required','Não consegui confirmar o contexto desta conversa. O pedido foi preservado, sem execução.');
+ const session=await readDocument(`${ROOT}/pulso_sessions/${contextId}`);
+ if(!session||session.archived===true)fail('canonical_session_required','Esta conversa não está disponível para execução. O pedido foi preservado.');
+ const publicScope=session.publicSurface===true||contextId.startsWith('public_site_')||input.publicSurface===true||input.context?.publicSurface===true||input.context?.interface==='website_public'||input.source==='fe_site_public';
+ if(publicScope){
+  const requestId=input.requestId;
+  const queued=typeof requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(requestId)?await readDocument(`${ROOT}/pulso_requests/${requestId}`):null;
+  const opaque=contextId.startsWith('public_site_')?contextId.slice('public_site_'.length):'';
+  const publicKey=`agent:lotus-conversa:pulso:${opaque}`;
+  if(!opaque||! /^[a-zA-Z0-9]+$/.test(opaque)||session.publicSurface!==true||session.bootstrapVersion!=='public-isolated-v1'||session.fallbackAllowed!==false||session.openclawSessionKey!==publicKey||!queued||queued.contextId!==contextId||queued.source!=='fe_site_public'||queued.publicSurface!==true||queued.openclawSessionKey!==publicKey||typeof queued.input!=='string'||(session.profileId&&session.profileId!=='public'))fail('public_canonical_scope_mismatch','Não foi possível confirmar o contexto público desta conversa. Nenhuma ação foi executada.');
+  return {...input,input:queued.input,rawInput:queued.input,profileId:undefined,clientProfile:undefined,context:queued.context||{interface:'website_public',publicSurface:true},source:'fe_site_public',mode:'text',sessionKey:publicKey,openclawSessionKey:publicKey,runtimeActor:null,runtimeAuthority:{source:'public_canonical_scope',productControlAllowed:false}};
+ }
+ const profileId=session.profileId||(!contextId.startsWith('client_')?'fe':null);
+ const claims=[input.profileId,input.clientProfile?.id,input.context?.clientProfile?.id].filter(x=>x!=null);
+ if(!profileId||claims.some(x=>x!==profileId))fail('runtime_profile_mismatch','O perfil desta conversa não foi confirmado. Nada foi executado.');
+ if(profileId!=='fe')fail('business_runtime_isolation_required','Neste perfil de negócio, a execução por conversa está temporariamente indisponível enquanto separo o acesso ao conteúdo do controle da PULSO. O pedido foi preservado; nada foi executado.');
+ const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
+ const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
+ if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
+ if(authority){
+  const c=authority.command,a=authority.actor;
+  if(authority.schema!==1||authority.source!=='firebase_verified_ingress_v1'||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!=='fe'||!a?.uid||a.email!=='felipemachadodutra@gmail.com'||a.subjectId!=='fe'||!c||digest(c)!==authority.commandHash||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!=='fe'||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.userId!==a.uid||c.requestedBy!==a.uid)fail('runtime_authority_invalid','A identidade deste pedido não foi confirmada. O pedido foi preservado, sem execução.');
+  // Worker controls retry/steer mechanics; executable content stays in server snapshot.
+  return {...input,...c,deliveryMode:input.deliveryMode,idempotencyKey:input.idempotencyKey,sessionKey:key,openclawSessionKey:key,runtimeActor:a,runtimeAuthority:{source:authority.source,commandHash:authority.commandHash}};
+ }
+ // Explicit temporary compatibility for existing Fe owner-only queue. Does NOT
+ // attest a UID and must not be extended to members/business. No inferred Fe actor.
+ return {...input,profileId:'fe',sessionKey:key,openclawSessionKey:key,runtimeActor:null,runtimeAuthority:{source:'legacy_owner_only_queue_unattested'}};
+}
