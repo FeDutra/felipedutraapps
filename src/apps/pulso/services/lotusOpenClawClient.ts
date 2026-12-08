@@ -9,6 +9,7 @@
 
 import { getClientProfile, clientProfileContext } from '../lib/clientProfiles';
 import { requestsService } from "./requestsService";
+import { authService } from '@/shared/services/authService';
 import type { PulsoExecutionTargetEnvelope } from '../lib/deviceExecutionTarget';
 
 export interface LotusSendPayload {
@@ -84,11 +85,16 @@ const cleanUndefined = (obj: any): any => {
 
 export const lotusOpenClawClient = {
   switchSessionModel: async (payload: SessionModelSwitchPayload) => {
+    const profile = getClientProfile();
+    if (profile.runtimeAccess === 'blocked') throw new Error('conta e modelo não estão disponíveis para membros deste perfil');
+    if (profile.id !== 'fe') throw new Error('alterações do produto exigem a identidade Fe no perfil fe');
+    const user = authService.getCurrentUser();
+    if (!user?.uid || !user.email) throw new Error('identidade verificada necessária');
     const requestId = `model_switch_${payload.contextId}_${Date.now()}`;
     const request = await requestsService.createRequest(cleanUndefined({
       id: requestId,
       requestType: 'session_model_switch',
-      profileId: getClientProfile().id,
+      profileId: profile.id,
       operation: 'session_model_switch',
       status: 'queued_for_openclaw',
       source: 'pulso_live',
@@ -96,7 +102,8 @@ export const lotusOpenClawClient = {
       mode: 'text',
       input: '',
       rawInput: '',
-      requestedBy: 'fe',
+      requestedBy: user.uid,
+      actor: {uid:user.uid,email:user.email},
       createdAt: new Date(),
       requestedAt: new Date(),
       updatedAt: new Date(),
@@ -104,7 +111,7 @@ export const lotusOpenClawClient = {
       messageId: requestId,
       approvalMode: 'allow_read_only',
       context: {
-        userName: 'Fê',
+        userName: user.displayName || user.email,
         clientProfile: clientProfileContext(),
         locale: 'pt-BR',
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo',
@@ -140,12 +147,14 @@ export const lotusOpenClawClient = {
 
   queueRequest: async (payload: LotusSendPayload) => {
     const profile = getClientProfile();
+    if (profile.runtimeAccess === 'blocked') throw new Error('a conversa de equipe ainda não foi isolada; use os documentos compartilhados deste perfil');
     if (profile.kind === 'client' && !profile.modelBindings?.some(b => b.modelIds.length)) throw new Error('associe uma conta em configurações do negócio para conversar');
     const hasAttachments = payload.attachments && payload.attachments.length > 0;
 
     const reqPayload = {
       id: payload.requestId,
       requestType: "conversation_command" as any,
+      profileId: profile.id,
       // Se houver anexos: começa em processing_extraction para que o bot Python
       // só consuma o request DEPOIS que a Cloud Function terminar a extração via Gemini.
       // Sem anexos: vai direto para queued_for_openclaw.

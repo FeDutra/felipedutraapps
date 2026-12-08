@@ -6,6 +6,8 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db } from '@/shared/lib/firebase/client';
+import { authService } from '@/shared/services/authService';
+import { getClientProfile } from '../lib/clientProfiles';
 import { firestorePaths } from './firestorePaths';
 import type { PulsoDeviceProjection } from '../lib/deviceExecutionTarget';
 
@@ -147,6 +149,9 @@ export const operatorControlService = {
   async requestDecision(approval: OperatorApprovalProjection, decision: string) {
     if (approval.status !== 'pending') throw new Error('Esta decisão já não está pendente.');
     if (!approval.allowedDecisions.includes(decision)) throw new Error('Decisão indisponível para esta solicitação.');
+    if (getClientProfile().id !== 'fe') throw new Error('alterações do produto exigem a identidade Fe no perfil fe');
+    const user = authService.getCurrentUser();
+    if (!user?.uid || !user.email) throw new Error('identidade verificada necessária');
 
     await updateDoc(doc(db, firestorePaths.operatorApproval(approval.id)), {
       status: 'resolving',
@@ -154,7 +159,9 @@ export const operatorControlService = {
         decision,
         kind: approval.kind,
         requestedAt: serverTimestamp(),
-        requestedBy: 'pulso',
+        effectiveProfileId: 'fe',
+        requestedBy: user.uid,
+        actor: {uid:user.uid,email:user.email},
       },
       updatedAt: serverTimestamp(),
     });

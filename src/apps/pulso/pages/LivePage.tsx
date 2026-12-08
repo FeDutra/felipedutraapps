@@ -1990,12 +1990,14 @@ function LivePageContent() {
     if (loading || !db) return;
 
     let unsubscribe: (() => void) | null = null;
+    const sessionsCollection=collection(db!, firestorePaths.sessions());
+    const sessionsSource=clientProfile.access==='member-pilot'?query(sessionsCollection,where('profileId','==',clientProfile.id),where('sharedWithMembers','==',true)):sessionsCollection;
 
     const seedAndSubscribe = async () => {
       try {
         // Check if pulso_sessions already has documents
         const snap = await settleWithin(
-          getDocs(collection(db!, firestorePaths.sessions())),
+          getDocs(sessionsSource),
           6000,
           'sessions_seed_check',
           null
@@ -2003,7 +2005,7 @@ function LivePageContent() {
         if (!snap) {
           setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
           setSessionsLoaded(true);
-        } else if (snap.empty) {
+        } else if (snap.empty && clientProfile.access!=='member-pilot') {
           console.log('[PULSO_SESSIONS] Seeding default sessions...');
           // Seed all default sessions in parallel
           await Promise.all(
@@ -2022,7 +2024,7 @@ function LivePageContent() {
       // Real-time subscription to pulso_sessions
       try {
         unsubscribe = onSnapshot(
-          collection(db!, firestorePaths.sessions()),
+          sessionsSource,
           // getDocs above warms the cache. The server may confirm identical
           // documents with metadata only; restoration must receive that event.
           { includeMetadataChanges: true },
@@ -2081,7 +2083,7 @@ function LivePageContent() {
     seedAndSubscribe();
 
     return () => { if (unsubscribe) unsubscribe(); };
-  }, [db, loading]);
+  }, [db, loading, clientProfile.id, clientProfile.access]);
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;

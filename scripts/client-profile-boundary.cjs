@@ -3,15 +3,21 @@ const {Readable}=require('node:stream');
 function createClientProfileBoundary({profiles,session}){
  return async(req,res,pathname)=>{
   const id=req.headers['x-pulso-client-profile']||'fe';
-  if(id==='fe')return req;
   const send=(status,error)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({error,code:'profile_scope_required'}));return null;};
   try{
-   await profiles.verify(req);const profile=await profiles.get(id);if(profile.kind!=='client')throw Error('perfil inválido');
+   const initialAccess=await profiles.authorize(req,id,'profile:read');
+   if(id==='fe'){req.pulsoAccess=initialAccess;return req;}
+   const profile=await profiles.get(id);if(profile.kind!=='client')throw Error('perfil inválido');
+   const member=initialAccess.role!=='owner';
    // Audio and uploads remain opaque streams. Their adapters own MIME/size parsing.
-   if(pathname==='/api/pulso/transcribe'){req.pulsoClientProfile=profile;return req;}
+   if(pathname==='/api/pulso/transcribe'){
+    if(member)return send(403,'transcrição aguarda isolamento do runtime deste perfil');
+    req.pulsoClientProfile=profile;req.pulsoAccess=initialAccess;return req;
+   }
    const scoped=['/api/pulso/verbo-documents','/api/pulso/eixo','/api/pulso/trama','/api/pulso/presence/knowledge','/api/miniapps/studio-native','/api/miniapps/studio-library','/api/miniapps/forma-web','/api/pulso/vinculo/chatbotx'];
    const miniapp=/^\/api\/miniapps\/(autoclip|corvo|meetily)(?:\/|$)/.test(pathname);
    const safe=scoped.includes(pathname)||miniapp;
+   if(member&&pathname!=='/api/pulso/verbo-documents')return send(403,'esta capacidade ainda não foi isolada para acesso de equipe');
    // A legacy globally curated catalogue is not the client's library.
    if(pathname==='/api/miniapps/forma'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({items:[],projects:[],notice:'nenhuma fonte vinculada a este perfil'}));return null;
@@ -27,13 +33,17 @@ function createClientProfileBoundary({profiles,session}){
    if(candidates.some(value=>typeof value!=='string'||value!==candidates[0]))return send(403,'contextos divergentes no pedido');
    const contextId=candidates[0];
    if(boundCrm&&input.workspace!=='bruno')return send(403,'o CRM não pertence a este perfil');
-   if(contextId){const s=await session(contextId);if(!s||s.archived||s.profileId!==profile.id)return send(403,'o contexto não pertence a este perfil');}
+   if(contextId){const s=await session(contextId);if(!s||s.archived||s.profileId!==profile.id||(member&&s.sharedWithMembers!==true))return send(403,'o contexto não pertence ao recorte compartilhado deste perfil');}
    const capabilityStatus=req.method==='GET'&&/^\/api\/miniapps\/(autoclip|corvo|meetily)\/status$/.test(pathname)&&!url.searchParams.has('objectId');
    // Corvo setup is a simulation-only preference stored separately by profile.
    const simulationSetup=pathname==='/api/miniapps/corvo/setup'&&req.method==='POST';
    if(!contextId&&!capabilityStatus&&!simulationSetup)return send(403,'informe o contexto deste perfil');
-   if(raw===null){req.pulsoClientProfile=profile;return req;}
-   const next=Readable.from(raw.length?[raw]:[]);Object.assign(next,{url:req.url,method:req.method,headers:req.headers,socket:req.socket,pulsoClientProfile:profile});return next;
+   if(member&&pathname==='/api/pulso/verbo-documents'&&input.action!=='readShared')return send(403,'membros acessam somente documentos compartilhados explicitamente');
+   const readActions=new Set(['read','readShared','get','getTask','getReminder','history','list','status']);
+   const capability=req.method==='GET'||readActions.has(input.action)?'content:read':'content:write';
+   const access=await profiles.authorize(req,id,capability);
+   if(raw===null){req.pulsoClientProfile=profile;req.pulsoAccess=access;return req;}
+   const next=Readable.from(raw.length?[raw]:[]);Object.assign(next,{url:req.url,method:req.method,headers:req.headers,socket:req.socket,pulsoClientProfile:profile,pulsoAccess:access,pulsoVerifiedUser:req.pulsoVerifiedUser});return next;
   }catch(e){return send(e.status||409,/Firebase|token|credential/i.test(e.message)?'sessão não confirmada':e.message);}
  };
 }

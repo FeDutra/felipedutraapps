@@ -1,42 +1,126 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function isPulsoOwner() {
+    function hasVerifiedEmail() {
       return request.auth != null
-        && request.auth.token.email == "felipemachadodutra@gmail.com";
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+    function isPulsoOwner() {
+      return hasVerifiedEmail() && request.auth.token.email == "felipemachadodutra@gmail.com";
+    }
+    function membershipPath(profileId) {
+      return /databases/$(database)/documents/workspaces/felipe_dutra/pulso_client_memberships/$(request.auth.uid + "__" + profileId);
+    }
+    function activeMembership(profileId) {
+      return hasVerifiedEmail() && profileId is string
+        && exists(membershipPath(profileId))
+        && get(membershipPath(profileId)).data.uid == request.auth.uid
+        && get(membershipPath(profileId)).data.email == request.auth.token.email
+        && get(membershipPath(profileId)).data.profileId == profileId
+        && get(membershipPath(profileId)).data.status == "active";
+    }
+    function canReadProfile(profileId) {
+      return isPulsoOwner() || activeMembership(profileId);
+    }
+    function productControlRequest(data) {
+      return data.requestType == "session_model_switch";
+    }
+    function validProductController(data) {
+      return isPulsoOwner()
+        && data.profileId == "fe"
+        && data.requestedBy == request.auth.uid
+        && data.actor.uid == request.auth.uid
+        && data.actor.email == request.auth.token.email;
     }
 
-    // Projeções do operador: o browser nunca cria nem remove autoridade.
-    // O Admin SDK do bridge não passa por estas regras.
     match /workspaces/felipe_dutra/pulso_operator_approvals/{approvalId} {
       allow read: if isPulsoOwner();
       allow create, delete: if false;
       allow update: if isPulsoOwner()
+        && request.resource.data.decisionRequest.effectiveProfileId == "fe"
+        && request.resource.data.decisionRequest.requestedBy == request.auth.uid
+        && request.resource.data.decisionRequest.actor.uid == request.auth.uid
+        && request.resource.data.decisionRequest.actor.email == request.auth.token.email
         && resource.data.status == "pending"
         && request.resource.data.status == "resolving"
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["status", "decisionRequest", "updatedAt"])
-        && request.resource.data.decisionRequest.requestedBy == "pulso"
-        && resource.data.allowedDecisions.hasAny([
-          request.resource.data.decisionRequest.decision
-        ]);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "decisionRequest", "updatedAt"])
+        && resource.data.allowedDecisions.hasAny([request.resource.data.decisionRequest.decision]);
     }
-
     match /workspaces/felipe_dutra/pulso_operator_runtime/{documentId} {
       allow read: if isPulsoOwner();
       allow write: if false;
     }
-
-    // Workspace pessoal: acesso somente para usuário autenticado com Google
-    match /workspaces/{workspaceId}/{collectionId}/{document=**} {
-      allow read, write: if request.auth != null
-        && workspaceId == "felipe_dutra"
-        && collectionId != "pulso_operator_approvals"
-        && collectionId != "pulso_operator_runtime";
+    match /workspaces/felipe_dutra/pulso_operator_automations/{automationId} {
+      allow read: if isPulsoOwner();
+      allow write: if false;
+    }
+    match /workspaces/felipe_dutra/pulso_operator_commands/{commandId} {
+      allow read: if isPulsoOwner();
+      allow create: if isPulsoOwner()
+        && request.resource.data.status == "pending"
+        && request.resource.data.effectiveProfileId == "fe"
+        && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.actor.uid == request.auth.uid
+        && request.resource.data.actor.email == request.auth.token.email
+        && request.resource.data.action in ["create", "update", "run", "remove"];
+      allow update, delete: if false;
     }
 
-    // Qualquer outro path: bloqueado por padrão
+    // Authority records are server-managed. Browser writes are always denied.
+    match /workspaces/felipe_dutra/pulso_client_access_invites/{inviteId} {
+      allow read: if isPulsoOwner();
+      allow write: if false;
+    }
+    match /workspaces/felipe_dutra/pulso_client_memberships/{membershipId} {
+      allow read: if isPulsoOwner();
+      allow write: if false;
+    }
+
+    match /workspaces/felipe_dutra/pulso_client_profiles/{profileId} {
+      // Members receive a sanitized projection from the API.
+      allow read, write: if isPulsoOwner();
+      match /revisions/{revisionId} {
+        allow read, write: if isPulsoOwner();
+      }
+      match /{collectionId}/{document=**} {
+        allow read, write: if isPulsoOwner();
+      }
+    }
+    match /workspaces/felipe_dutra/pulso_sessions/{sessionId} {
+      allow read: if isPulsoOwner() || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
+      allow write: if isPulsoOwner();
+    }
+    match /workspaces/felipe_dutra/pulso_areas/{areaId} {
+      allow read: if isPulsoOwner() || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
+      allow write: if isPulsoOwner();
+    }
+    match /workspaces/felipe_dutra/pulso_verbo_arca/{bookId} {
+      // Team access goes through the revisioned API and its canonical owner UID.
+      allow read, write: if isPulsoOwner();
+      match /agentRequests/{requestId} {
+        allow read, write: if isPulsoOwner();
+      }
+    }
+
+    // Conversation runtime still carries Fe authority and remains owner-only.
+    match /workspaces/felipe_dutra/pulso_requests/{requestId} {
+      allow read, update, delete: if isPulsoOwner();
+      allow create: if isPulsoOwner()
+        && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
+    }
+    match /workspaces/felipe_dutra/pulso_context_states/{contextId} {
+      allow read, write: if isPulsoOwner();
+    }
+    match /workspaces/{workspaceId}/{collectionId}/{document=**} {
+      allow read, write: if isPulsoOwner()
+        && workspaceId == "felipe_dutra"
+        && !(collectionId in [
+          "pulso_operator_approvals", "pulso_operator_runtime", "pulso_operator_automations", "pulso_operator_commands",
+          "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
+          "pulso_sessions", "pulso_areas", "pulso_verbo_arca", "pulso_requests", "pulso_context_states"
+        ]);
+    }
     match /{document=**} {
       allow read, write: if false;
     }

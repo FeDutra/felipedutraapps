@@ -2,7 +2,6 @@
 const http=require('node:http');
 const {initializeApp,getApps}=require('firebase-admin/app');
 const {getAuth}=require('firebase-admin/auth');
-const OWNER='felipemachadodutra@gmail.com';
 const ALLOWED=new Set(['https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','tauri://localhost','https://tauri.localhost','http://tauri.localhost']);
 const revision=process.env.PULSO_BUILD_REVISION||require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
 const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'.preview-private');
@@ -39,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
  const grantedFile=(path.startsWith('/api/miniapps/autoclip/files/')||path.startsWith('/api/miniapps/corvo/files/'))&&new URL(req.url,'http://runtime').searchParams.has('access');
  if(!studioFile&&!grantedFile){
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)return send(401,{error:'session_required'});
-  try{const user=await getAuth(app).verifyIdToken(token,true);if(user.email!==OWNER||!user.email_verified)return send(403,{error:'owner_required'});}catch{return send(401,{error:'invalid_session'});}
+  try{const user=await getAuth(app).verifyIdToken(token,true);if(!user.uid||!user.email||!user.email_verified)return send(403,{error:'verified_google_account_required'});req.pulsoVerifiedUser=user;}catch{return send(401,{error:'invalid_session'});}
  }
  try{if(await clientProfiles.handle(req,res,path))return;
   req=await profileBoundary(req,res,path);if(!req)return;

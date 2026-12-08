@@ -7,7 +7,7 @@ function createEixoApi({engine={run:require('./eixo-client.cjs').call},verify,ca
   try{
    if(req.method!=='POST'){send(405,{});return true;}const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token){send(401,{});return true;}
    if(!check){const{initializeApp,getApps}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth');const app=getApps().find(a=>a.name==='eixo-api')||initializeApp({projectId:'felipedutraapps'},'eixo-api');check=t=>getAuth(app).verifyIdToken(t);}
-   let u;try{u=await check(token)}catch{send(401,{});return true;}if(!u.uid||u.email!==OWNER||!u.email_verified){send(403,{});return true;}
+   let u;try{u=req.pulsoVerifiedUser||await check(token)}catch{send(401,{});return true;}if(!u.uid||!u.email_verified||(!req.pulsoAccess&&u.email!==OWNER)){send(403,{});return true;}
    let raw='';for await(const b of req){raw+=b;if(Buffer.byteLength(raw)>150000){send(413,{});return true;}}
    const input=JSON.parse(raw); const profile=req.pulsoClientProfile; let data;
    if(profile&&!String(input.action).startsWith('campaign')){

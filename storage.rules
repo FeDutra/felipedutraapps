@@ -1,21 +1,52 @@
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Pulso chat attachments: allow authenticated users (including anonymous) to read and write
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+    function isPulsoOwner() {
+      return hasVerifiedEmail() && request.auth.token.email == "felipemachadodutra@gmail.com";
+    }
+    function profileForContext(contextId) {
+      return firestore.get(/databases/(default)/documents/workspaces/felipe_dutra/pulso_sessions/$(contextId)).data.profileId;
+    }
+    function contextShared(contextId) {
+      return firestore.get(/databases/(default)/documents/workspaces/felipe_dutra/pulso_sessions/$(contextId)).data.sharedWithMembers == true;
+    }
+    function membership(contextId) {
+      return firestore.get(/databases/(default)/documents/workspaces/felipe_dutra/pulso_client_memberships/$(request.auth.uid + "__" + profileForContext(contextId))).data;
+    }
+    function activeMember(contextId) {
+      return hasVerifiedEmail() && contextShared(contextId)
+        && firestore.exists(/databases/(default)/documents/workspaces/felipe_dutra/pulso_sessions/$(contextId))
+        && firestore.exists(/databases/(default)/documents/workspaces/felipe_dutra/pulso_client_memberships/$(request.auth.uid + "__" + profileForContext(contextId)))
+        && membership(contextId).uid == request.auth.uid
+        && membership(contextId).email == request.auth.token.email
+        && membership(contextId).profileId == profileForContext(contextId)
+        && membership(contextId).status == "active";
+    }
+    function canWrite(contextId) {
+      return isPulsoOwner() || (activeMember(contextId) && membership(contextId).role == "editor");
+    }
+    function validClientUpload(contextId) {
+      return request.resource.size < 50 * 1024 * 1024
+        && request.resource.metadata.context == contextId
+        && request.resource.metadata.owner == request.auth.uid;
+    }
     match /pulso/chats/{contextId}/attachments/{fileName} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && request.resource.size < 50 * 1024 * 1024; // max 50MB
+      allow read: if isPulsoOwner() || activeMember(contextId);
+      allow write: if isPulsoOwner()
+        ? request.resource.size < 50 * 1024 * 1024
+        : canWrite(contextId) && validClientUpload(contextId);
     }
-
-    // Pulso meeting recordings: allow authenticated users (including anonymous) to read and write
     match /pulso/chats/{contextId}/arca/recordings/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && request.resource.size < 50 * 1024 * 1024; // max 50MB
+      allow read: if isPulsoOwner() || activeMember(contextId);
+      allow write: if isPulsoOwner()
+        ? request.resource.size < 50 * 1024 * 1024
+        : canWrite(contextId) && validClientUpload(contextId);
     }
-
-    // Deny all other paths by default
     match /{allPaths=**} {
       allow read, write: if false;
     }

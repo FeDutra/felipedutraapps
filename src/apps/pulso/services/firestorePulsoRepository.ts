@@ -82,7 +82,8 @@ export class FirestorePulsoRepository implements IPulsoRepository {
   }
 
   async getAreas() {
-    const snap = await getDocs(collection(db!, firestorePaths.areas()));
+    const profile=getClientProfile(),col=collection(db!, firestorePaths.areas());
+    const snap = await getDocs(profile.access==='member-pilot'?query(col,where('profileId','==',profile.id),where('sharedWithMembers','==',true)):col);
     return snap.docs.map(d => this.toData<Area>(d)).filter(a=>recordInClientProfile(a));
   }
 
@@ -505,12 +506,14 @@ export class FirestorePulsoRepository implements IPulsoRepository {
   // --- Requests ---
 
   async getRawRequests(limitCount = 20) {
+    if(getClientProfile().runtimeAccess==='blocked')return [];
     const qSimple = query(collection(db!, firestorePaths.requests()), limit(limitCount));
     const snapSimple = await getDocs(qSimple);
     return snapSimple.docs.map(d => ({ ...d.data(), id: d.id })).filter(r=>recordInClientProfile(r));
   }
 
   async getRequests(limitCount = 20, includeArchived?: boolean) {
+    if(getClientProfile().runtimeAccess==='blocked')return [];
     console.log('FirestorePulsoRepository: getRequests called with limitCount:', limitCount, 'includeArchived:', includeArchived, 'Path:', firestorePaths.requests());
     const constraints: any[] = [];
     if (!includeArchived) {
@@ -538,6 +541,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
   }
 
   async getPendingRequests() {
+    if(getClientProfile().runtimeAccess==='blocked')return [];
     const constraints = [where("status", "in", ["requested", "accepted", "running", "needs_approval", "needs_clarification"])];
     try {
       const q = query(collection(db!, firestorePaths.requests()), ...constraints, orderBy("requestedAt", "desc"), limit(50));
@@ -608,7 +612,8 @@ export class FirestorePulsoRepository implements IPulsoRepository {
    * (so the UI sees them in creation order).
    */
   async getSessions(): Promise<Session[]> {
-    const snap = await getDocs(collection(db!, firestorePaths.sessions()));
+    const profile=getClientProfile(),col=collection(db!, firestorePaths.sessions());
+    const snap = await getDocs(profile.access==='member-pilot'?query(col,where('profileId','==',profile.id),where('sharedWithMembers','==',true)):col);
     const all = snap.docs.map(d => this.toData<Session>(d));
     return all
       .filter(s => !s.archived && recordInClientProfile(s))
