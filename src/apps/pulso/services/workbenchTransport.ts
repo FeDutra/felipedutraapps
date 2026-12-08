@@ -1,7 +1,7 @@
 import {getClientProfile} from '../lib/clientProfiles';
 import {authService} from '@/shared/services/authService';
 const base=process.env.NODE_ENV==='development'?'':(process.env.NEXT_PUBLIC_PULSO_WORKBENCH_ORIGIN??'https://72-62-105-195.nip.io/pulso-runtime');
-const routes=/^\/api\/(?:miniapps(?:\/|$)|pulso\/(?:client-profiles|eixo|trama|vinculo|mail-connections|lastro|presence\/knowledge|work-intake|transcribe)(?:\/|\?|$))/;
+const routes=/^\/api\/(?:miniapps(?:\/|$)|pulso\/(?:client-profiles|verbo-documents|eixo|trama|vinculo|mail-connections|lastro|presence\/knowledge|work-intake|transcribe)(?:\/|\?|$))/;
 export function workbenchURL(path:string):string{return path.startsWith('/')&&routes.test(path)?base+path:path;}
 /** Authenticate only our managed paths. Never send a Firebase token to a third-party URL. */
 export async function workbenchFetch(input:RequestInfo|URL,init?:RequestInit):Promise<Response>{

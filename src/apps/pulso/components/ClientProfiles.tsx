@@ -1,44 +1,68 @@
 'use client';
-import React,{createContext,useContext,useEffect,useState} from 'react';
+import React,{createContext,useContext,useEffect,useState,useCallback,useRef} from 'react';
 import dynamic from 'next/dynamic';
 import {Check} from 'lucide-react';
 import {AnimatePresence} from 'framer-motion';
 import {ContextGlass} from './ContextGlass';
 import './business-workspace.css';
 import {LoginScreen} from './auth/AuthGate';
-import {workbenchFetch as fetch} from '../services/workbenchTransport';
+import {clientProfilesRequest as api,verifiedActorLabel,type VerifiedActor} from '../services/clientAccessApi';
+import ClientAccessPanel from './ClientAccessPanel';
+import ClientMemberWorkspace from './ClientMemberWorkspace';
 import {authService} from '@/shared/services/authService';
 import {resolveBusinessSection} from '../lib/businessDna';
 import {ClientProfile,OWNER_PROFILE,setClientProfile} from '../lib/clientProfiles';
 const BusinessWorkspace=dynamic(()=>import('./BusinessWorkspace'),{ssr:false,loading:()=> <div role="status" className="fixed bottom-8 right-8 text-xs">abrindo negócio…</div>});
-type State={profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;openBusiness:()=>void;openAccount:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
-const Context=createContext<State>({profile:OWNER_PROFILE,profiles:[OWNER_PROFILE],enabled:false,openBusiness:()=>{},openAccount:()=>{},select:async()=>{},save:async p=>p});
+type State={profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;canManageAccess:boolean;openBusiness:()=>void;openAccount:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
+type ProfilePayload={profiles:ClientProfile[];selected:string;canManageAccess?:boolean;identity?:VerifiedActor};
+const Context=createContext<State>({profile:OWNER_PROFILE,profiles:[OWNER_PROFILE],enabled:false,canManageAccess:false,openBusiness:()=>{},openAccount:()=>{},select:async()=>{},save:async p=>p});
 export const useClientProfiles=()=>useContext(Context);
-async function api(input:unknown){const user=await authService.ensurePulsoAuthReady();const r=await fetch('/api/pulso/client-profiles',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify(input),credentials:'same-origin'});const data=await r.json();if(!r.ok)throw Error(data.error||'não foi possível ler o perfil');return data as {profiles:ClientProfile[];selected:string};}
 export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  const enabled=process.env.NEXT_PUBLIC_PULSO_BUSINESS_WEB==='1';
  const [businessSection,setBusinessSection]=useState(()=>typeof window!=='undefined'?resolveBusinessSection(new URLSearchParams(window.location.search).get('business')):null);
- const businessOpen=businessSection!==null;
- const [accountOpen,setAccountOpen]=useState(false);
+ const [accountOpen,setAccountOpen]=useState(false),[profile,setProfile]=useState(OWNER_PROFILE),[profiles,setProfiles]=useState([OWNER_PROFILE]),[ready,setReady]=useState(!enabled),[error,setError]=useState(''),[canManageAccess,setCanManageAccess]=useState(false),[actor,setActor]=useState<VerifiedActor>();
+ const epoch=useRef(0),identity=useRef('');
  function changeBusinessSection(section:string){const safe=resolveBusinessSection(section);if(!safe)return;setBusinessSection(safe);const u=new URL(location.href);u.searchParams.set('business',safe);history.replaceState(null,'',u);}
- function openBusiness(){changeBusinessSection('overview');}
  function closeBusiness(){setBusinessSection(null);const u=new URL(location.href);u.searchParams.delete('business');history.replaceState(null,'',u);}
- const [profile,setProfile]=useState(OWNER_PROFILE),[profiles,setProfiles]=useState([OWNER_PROFILE]),[ready,setReady]=useState(!enabled),[error,setError]=useState('');
- async function load(){setError('');try{const data=await api({action:'read'}),wanted=new URLSearchParams(location.search).get('client')||data.selected,p=data.profiles.find(p=>p.id===wanted);if(!p)throw Error('perfil não encontrado · escolha um perfil disponível');setClientProfile(p);setProfiles(data.profiles);setProfile(p);setReady(true);}catch(e){setError((e as Error).message);}}
+ const clearAccess=useCallback(()=>{epoch.current++;setReady(false);setProfiles([]);setCanManageAccess(false);setActor(undefined);setProfile(OWNER_PROFILE);setClientProfile(OWNER_PROFILE);},[]);
+ const load=useCallback(async()=>{
+  const requestEpoch=++epoch.current;setError('');
+  try{
+   const data=await api<ProfilePayload>({action:'read'});if(requestEpoch!==epoch.current)return;
+   const wanted=new URLSearchParams(location.search).get('client')||data.selected,next=data.profiles.find(item=>item.id===wanted);
+   if(!next)throw Object.assign(Error('este perfil não está autorizado para sua conta'),{status:403});
+   const user=authService.getCurrentUser();setClientProfile(next);setProfile(next);setProfiles(data.profiles);setCanManageAccess(data.canManageAccess===true);setActor(data.identity||(user?.email?{uid:user.uid,email:user.email}:undefined));setReady(true);
+  }catch(cause){if(requestEpoch!==epoch.current)return;if([401,403].includes((cause as Error&{status?:number}).status||0))clearAccess();setError((cause as Error).message);}
+ },[clearAccess]);
  useEffect(()=>{
-  if(enabled){
-   if(new URLSearchParams(location.search).get('client')===OWNER_PROFILE.id){setClientProfile(OWNER_PROFILE);setReady(true);}
-   void Promise.resolve().then(load);
-  }else{
-   setClientProfile(OWNER_PROFILE);
-  }
- },[enabled]);
- useEffect(()=>{const refresh=()=>{void load();};window.addEventListener('pulso:client-profile-updated',refresh);return()=>window.removeEventListener('pulso:client-profile-updated',refresh);},[]);
- const value:State={profile,profiles,enabled,openBusiness,openAccount:()=>setAccountOpen(true),select:async id=>{const data=await api({action:'select',profileId:id});const next=data.profiles.find(p=>p.id===id);if(!next)throw Error('perfil não encontrado');setClientProfile(next);setProfiles(data.profiles);setProfile(next);const url=new URL(location.href);url.searchParams.set('client',id);history.replaceState(null,'',url);},save:async p=>{let data;try{data=await api({action:'save',profileId:p.id,revision:p.revision,businessName:p.businessName,setup:p.setup,businessDna:p.businessDna});}catch(error){try{const fresh=await api({action:'read'}),current=fresh.profiles.find(v=>v.id===p.id);if(current){setProfiles(fresh.profiles);setProfile(current);setClientProfile(current);}}catch{}throw error;}const next=data.profiles.find(v=>v.id===p.id)!;setClientProfile(next);setProfiles(data.profiles);setProfile(next);return next;}};
- if(!ready)return <div className="theme-her min-h-screen flex flex-col items-center justify-center gap-5 text-sm" role="status"><p>{error||'abrindo seu perfil…'}</p>{error&&<><button onClick={()=>void load()}>tentar novamente</button><LoginScreen compact onSuccess={()=>void load()}/></>}</div>;
- return <Context.Provider value={value}><React.Fragment key={profile.id}>{children}</React.Fragment>{businessOpen&&profile.kind==='client'&&<BusinessWorkspace key={profile.id} initialSection={businessSection||'overview'} onSectionChange={changeBusinessSection} profile={profile} save={value.save} onClose={closeBusiness}/>}{accountOpen&&<ContextGlass label="conta" surfaceClassName="pulso-business-lens" onClose={()=>setAccountOpen(false)}><header className="flex items-center justify-between gap-6 mb-8"><h2 className="text-xs tracking-widest">CONTA</h2><button aria-label="fechar conta" onClick={()=>setAccountOpen(false)} className="min-h-11 min-w-11">×</button></header><dl className="space-y-7 text-sm"><div><dt className="text-[10px] opacity-50 uppercase mb-2">acesso piloto</dt><dd>{authService.getCurrentUser()?.displayName||"conta do piloto"}</dd></div><div><dt className="text-[10px] opacity-50 uppercase mb-2">negócio selecionado</dt><dd>{profile.businessName}</dd></div></dl><p className="text-xs leading-6 opacity-55 mt-8">Neste piloto, você opera este negócio pela sua conta. Convites e acessos de equipe ainda não estão disponíveis.</p><p className="mt-10 text-[9px] tracking-[.22em] opacity-40">ÉDEN · SISTEMA OPERACIONAL</p></ContextGlass>}</Context.Provider>;
+  if(!enabled){setClientProfile(OWNER_PROFILE);return;}
+  const unsubscribe=authService.onAuthStateChange(user=>{if(identity.current!==user?.uid){identity.current=user?.uid||'';clearAccess();}if(user&&!user.isAnonymous)void load();});
+  return()=>{epoch.current++;unsubscribe();};
+ },[enabled,clearAccess,load]);
+ useEffect(()=>{
+  if(!enabled)return;
+  const refresh=()=>{void load();},denied=()=>{if(profile.access==='member-pilot'){clearAccess();setError('acesso não confirmado · seus dados não foram alterados');}};
+  window.addEventListener('pulso:client-profile-updated',refresh);window.addEventListener('pulso:client-access-denied',denied);window.addEventListener('focus',refresh);
+  const timer=profile.access==='member-pilot'?window.setInterval(()=>{if(!document.hidden)void load();},30000):undefined;
+  return()=>{window.removeEventListener('pulso:client-profile-updated',refresh);window.removeEventListener('pulso:client-access-denied',denied);window.removeEventListener('focus',refresh);if(timer)window.clearInterval(timer);};
+ },[enabled,load,clearAccess,profile.access]);
+ async function acceptAccess(){setError('');try{const profileId=new URLSearchParams(location.search).get('client');if(!profileId||profileId==='fe')throw Error('abra o link do negócio para aceitar o acesso');await api({action:'acceptAccess',profileId});await load();}catch(cause){setError((cause as Error).message);}}
+ const value:State={profile,profiles,enabled,canManageAccess,openBusiness:()=>changeBusinessSection('overview'),openAccount:()=>setAccountOpen(true),select:async id=>{
+  const data=await api<ProfilePayload>({action:'select',profileId:id}),next=data.profiles.find(item=>item.id===id);if(!next)throw Error('perfil não encontrado');epoch.current++;setClientProfile(next);setProfile(next);setProfiles(data.profiles);setCanManageAccess(data.canManageAccess===true);if(data.identity)setActor(data.identity);const url=new URL(location.href);url.searchParams.set('client',id);history.replaceState(null,'',url);
+ },save:async input=>{
+  let data:ProfilePayload;
+  try{data=await api<ProfilePayload>({action:'save',profileId:input.id,revision:input.revision,businessName:input.businessName,setup:input.setup,businessDna:input.businessDna});}
+  catch(cause){try{await load();}catch{}throw cause;}
+  const next=data.profiles.find(item=>item.id===input.id);if(!next)throw Error('perfil não confirmado após salvar');setClientProfile(next);setProfile(next);setProfiles(data.profiles);return next;
+ }};
+ if(!ready)return <div className="theme-her min-h-screen flex flex-col items-center justify-center gap-5 p-6 text-sm" role="status"><p>{error||'abrindo seu perfil…'}</p>{error&&<><p className="text-xs opacity-60 break-all">{authService.getCurrentUser()?.email}</p><button className="min-h-11" onClick={()=>void load()}>tentar novamente</button>{authService.getCurrentUser()?.email&&new URLSearchParams(location.search).get('client')&&<button className="min-h-11" onClick={()=>void acceptAccess()}>aceitar acesso a este negócio</button>}<LoginScreen compact onSuccess={()=>void load()}/></>}</div>;
+ return <Context.Provider value={value}>
+  <React.Fragment key={(actor?.uid||'owner')+':'+profile.id}>{profile.access==='member-pilot'?<ClientMemberWorkspace profile={profile} actor={actor} onRefresh={load}/>:children}</React.Fragment>
+  {businessSection&&profile.kind==='client'&&profile.access!=='member-pilot'&&<BusinessWorkspace key={profile.id} initialSection={businessSection} onSectionChange={changeBusinessSection} profile={profile} save={value.save} onClose={closeBusiness}/>}
+  {accountOpen&&<ContextGlass label="conta" surfaceClassName="pulso-business-lens" onClose={()=>setAccountOpen(false)}><header className="flex items-center justify-between gap-6 mb-8"><h2 className="text-xs tracking-widest">CONTA</h2><button aria-label="fechar conta" onClick={()=>setAccountOpen(false)} className="min-h-11 min-w-11">×</button></header><dl className="space-y-7 text-sm"><div><dt className="text-[10px] opacity-50 uppercase mb-2">pessoa</dt><dd>{verifiedActorLabel(actor)||authService.getCurrentUser()?.email||'conta verificada'}</dd></div><div><dt className="text-[10px] opacity-50 uppercase mb-2">negócio selecionado</dt><dd>{profile.businessName}</dd></div></dl>{canManageAccess&&profile.kind==='client'?<ClientAccessPanel profileId={profile.id}/>:<p className="text-xs leading-6 opacity-55 mt-8">Somente os perfis autorizados para seu login ficam disponíveis.</p>}<p className="mt-10 text-[9px] tracking-[.22em] opacity-40">ÉDEN · SISTEMA OPERACIONAL</p></ContextGlass>}
+ </Context.Provider>;
 }
-export async function loadProfileHistory(profileId:string){return await api({action:'history',profileId}) as unknown as {revisions:ClientProfile[]};}
+export async function loadProfileHistory(profileId:string){return await api<{revisions:ClientProfile[]}>({action:'history',profileId});}
 export function ClientProfileBusinessMenu({onOpen}:{onOpen:()=>void}){
  const state=useClientProfiles();if(!state.enabled||state.profile.kind!=='client')return null;
  return <div data-business-account-menu={state.profile.id} className="flex flex-col gap-3"><div className="flex items-center justify-between gap-5"><p className="text-[10px] tracking-widest opacity-50">CONTA E NEGÓCIO</p><button aria-label="fechar mais opções" className="min-h-11 min-w-11" onClick={onOpen}>×</button></div><button type="button" className="text-left text-sm py-2 min-h-11" onClick={()=>{onOpen();state.openBusiness();}}>negócio</button><button type="button" className="text-left text-sm py-2 min-h-11" onClick={()=>{onOpen();state.openAccount();}}>conta</button><p className="text-[9px] tracking-[.22em] opacity-40 mt-5">ÉDEN</p></div>;
