@@ -11,7 +11,7 @@
 .pilot :global(.verbo-paper-top button){width:44px;height:44px;display:grid;place-items:center}
 .pilot :global(.verbo-writing-column){width:100%;max-width:760px;padding:8px clamp(4px,3vw,40px) 48px;margin:auto}
 .pilot :global(.verbo-title){font-size:clamp(28px,3vw,38px);line-height:1.25;font-weight:300}
-.pilot :global(.verbo-library){position:absolute;z-index:20;top:8px;bottom:12px;left:16px;width:min(320px,calc(100% - 96px));max-height:none;overflow:auto;padding:16px 20px 24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.42);border:0;border-radius:22px;background-image:none;box-shadow:none;animation:emerge .18s ease-out}
+.pilot :global(.verbo-library){position:absolute;z-index:40;top:8px;bottom:12px;left:16px;width:min(320px,calc(100% - 96px));max-height:none;overflow:auto;padding:16px 20px 24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.42);border:0;border-radius:22px;background-image:none;box-shadow:none;animation:emerge .18s ease-out}
 .pilot :global(.verbo-library.verbo-hidden){display:none}
 .pilot :global(.verbo-library input),.pilot :global(.verbo-library button){min-height:44px}
 .pilot :global(.verbo-library input){font-size:16px}
