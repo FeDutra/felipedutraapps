@@ -130,7 +130,7 @@ test('VERBO shares exact canonical documents read-only without cloning a team bo
 test('rules keep authority server-managed and exclude legacy unshared context',()=>{
  const firestore=fs.readFileSync('firestore.rules','utf8'),storage=fs.readFileSync('storage.rules','utf8');
  for(const collection of ['pulso_operator_approvals','pulso_operator_runtime','pulso_operator_automations','pulso_operator_commands','pulso_client_access_invites','pulso_client_memberships','pulso_client_profiles','pulso_sessions','pulso_areas','pulso_verbo_arca','pulso_requests','pulso_context_states'])assert.match(firestore,new RegExp(`"${collection}"`));
- assert.match(firestore,/sharedWithMembers == true/);assert.match(firestore,/Members receive a sanitized projection from the API/);assert.match(firestore,/Conversation runtime still carries Fe authority/);
+ assert.match(firestore,/sharedWithMembers == true/);assert.match(firestore,/Members receive a sanitized projection from the API/);assert.match(firestore,/function canReadSharedConversation/);assert.match(firestore,/allow read: if isPulsoOwner\(\) \|\| canReadSharedConversation\(resource.data\)/);assert.match(firestore,/allow delete: if isPulsoOwner\(\)/);
  assert.match(firestore,/data\.profileId == "fe"/);assert.match(firestore,/data\.requestedBy == request\.auth\.uid/);assert.match(firestore,/data\.actor\.email == request\.auth\.token\.email/);
  assert.match(firestore,/decisionRequest\.effectiveProfileId == "fe"/);assert.match(firestore,/request\.resource\.data\.effectiveProfileId == "fe"/);
  assert.match(storage,/contextShared\(contextId\)/);assert.match(storage,/sharedWithMembers == true/);
