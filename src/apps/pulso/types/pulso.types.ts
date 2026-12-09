@@ -285,6 +285,9 @@ export interface PulsoContextNode {
  * or be free/transversal (e.g. "general planning").
  */
 export interface Session {
+  revision?:number;
+  sharedWithMembers?:boolean;
+  profileId?:string;
   originAmbiente?: import('../lib/ambientes').AmbienteId;
   ambienteIds?: import('../lib/ambientes').AmbienteId[];
   /** Unique identifier — used as the contextId in chat and requests */
@@ -337,6 +340,9 @@ export interface Session {
 }
 
 export interface PulsoRequest {
+  actor?:import('../services/clientAccessApi').VerifiedActor;
+  sharedWithMembers?:boolean;
+  profileId?:string;
   id: string;
   requestType: RequestType | 'conversation_command' | string;
   title: string;

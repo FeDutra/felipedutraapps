@@ -11,7 +11,7 @@ export function verifiedActorLabel(actor:VerifiedActor|undefined){
 export async function clientProfilesRequest<T>(input:unknown):Promise<T>{
   return clientAccessRequest<T>('/api/pulso/client-profiles',input);
 }
-export async function clientAccessRequest<T>(path:'/api/pulso/client-profiles'|'/api/pulso/verbo-documents',input:unknown):Promise<T>{
+export async function clientAccessRequest<T>(path:'/api/pulso/client-profiles'|'/api/pulso/verbo-documents'|'/api/pulso/client-sessions',input:unknown):Promise<T>{
   const user=await authService.ensurePulsoAuthReady();
   const response=await workbenchFetch(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify(input),cache:'no-store'});
   const data=await response.json();

@@ -1,4 +1,6 @@
 'use client';
+import {historicalConversationUser} from '../lib/conversationActor';
+import {memberReadConstraints} from '../services/memberQuery';
 import {visibleConversationInput} from '../lib/visibleConversationInput';
 import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,conversationDate,runtimeBoilerplate} from '../lib/chatRequestPresentation';
 import React from 'react';
@@ -62,6 +64,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
     if (!db) return;
     const q = query(
       collection(db, firestorePaths.requests()),
+      ...memberReadConstraints(),
       where('requestType', 'in', ['conversation_command', 'active_message', 'local_interaction', 'progress_update']),
       where('contextId', '==', contextNode.contextId)
     );
@@ -75,6 +78,7 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           items.push({
             id: `user-${docSnap.id}`,
             sender: 'user',
+            ...historicalConversationUser(data),
             text: visibleConversationInput(data),
             timestamp,
             contextId: contextNode.contextId,

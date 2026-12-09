@@ -11,9 +11,9 @@ import ClientAccessPanel from './ClientAccessPanel';
 import ClientMemberWorkspace from './ClientMemberWorkspace';
 import {authService} from '@/shared/services/authService';
 import {resolveBusinessSection} from '../lib/businessDna';
-import {ClientProfile,OWNER_PROFILE,setClientProfile} from '../lib/clientProfiles';
+import {ClientProfile,OWNER_PROFILE,setClientProfile,trustedMemberProfile} from '../lib/clientProfiles';
 const BusinessWorkspace=dynamic(()=>import('./BusinessWorkspace'),{ssr:false,loading:()=> <div role="status" className="fixed bottom-8 right-8 text-xs">abrindo negócio…</div>});
-type State={profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;canManageAccess:boolean;openBusiness:()=>void;openAccount:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
+type State={actor?:VerifiedActor;profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;canManageAccess:boolean;openBusiness:()=>void;openAccount:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
 type ProfilePayload={profiles:ClientProfile[];selected:string;canManageAccess?:boolean;identity?:VerifiedActor};
 const Context=createContext<State>({profile:OWNER_PROFILE,profiles:[OWNER_PROFILE],enabled:false,canManageAccess:false,openBusiness:()=>{},openAccount:()=>{},select:async()=>{},save:async p=>p});
 export const useClientProfiles=()=>useContext(Context);
@@ -49,7 +49,7 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
   return()=>{window.removeEventListener('pulso:client-profile-updated',refresh);window.removeEventListener('pulso:client-access-denied',denied);window.removeEventListener('focus',refresh);if(timer)window.clearInterval(timer);};
  },[enabled,load,clearAccess,profile.access]);
  async function acceptAccess(){setError('');try{const profileId=new URLSearchParams(location.search).get('client');if(!profileId||profileId==='fe')throw Error('abra o link do negócio para aceitar o acesso');await api({action:'acceptAccess',profileId});await load();}catch(cause){setError((cause as Error).message);}}
- const value:State={profile,profiles,enabled,canManageAccess,openBusiness:()=>changeBusinessSection('overview'),openAccount:()=>setAccountOpen(true),select:async id=>{
+ const value:State={actor,profile,profiles,enabled,canManageAccess,openBusiness:()=>changeBusinessSection('overview'),openAccount:()=>setAccountOpen(true),select:async id=>{
   const data=await api<ProfilePayload>({action:'select',profileId:id}),next=data.profiles.find(item=>item.id===id);if(!next)throw Error('perfil não encontrado');epoch.current++;setClientProfile(next);setProfile(next);setProfiles(data.profiles);setCanManageAccess(data.canManageAccess===true);if(data.identity)setActor(data.identity);const url=new URL(location.href);url.searchParams.set('client',id);history.replaceState(null,'',url);
  },save:async input=>{
   let data:ProfilePayload;
@@ -59,7 +59,7 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  }};
  if(!ready)return <div className="theme-her min-h-screen flex flex-col items-center justify-center gap-5 p-6 text-sm" role="status"><p>{error||'abrindo seu perfil…'}</p>{error&&<><p className="text-xs opacity-60 break-all">{authService.getCurrentUser()?.email}</p><button className="min-h-11" onClick={()=>void load()}>tentar novamente</button>{authService.getCurrentUser()?.email&&new URLSearchParams(location.search).get('client')&&<button className="min-h-11" onClick={()=>void acceptAccess()}>aceitar acesso a este negócio</button>}<LoginScreen compact onSuccess={()=>void load()}/></>}</div>;
  return <Context.Provider value={value}>
-  <React.Fragment key={(actor?.uid||'owner')+':'+profile.id}>{profile.access==='member-pilot'?<ClientMemberWorkspace profile={profile} actor={actor} onRefresh={load}/>:children}</React.Fragment>
+  <React.Fragment key={(actor?.uid||'owner')+':'+profile.id}>{profile.access==='member-pilot'&&!trustedMemberProfile(profile)?<ClientMemberWorkspace profile={profile} actor={actor} onRefresh={load}/>:children}</React.Fragment>
   {businessSection&&profile.kind==='client'&&profile.access!=='member-pilot'&&<BusinessWorkspace key={profile.id} initialSection={businessSection} onSectionChange={changeBusinessSection} profile={profile} save={value.save} onClose={closeBusiness}/>}
   {accountOpen&&<ContextGlass label="conta" surfaceClassName="pulso-business-lens" onClose={()=>setAccountOpen(false)}><header className="flex items-center justify-between gap-6 mb-8"><h2 className="text-xs tracking-widest">CONTA</h2><button aria-label="fechar conta" onClick={()=>setAccountOpen(false)} className="min-h-11 min-w-11">×</button></header><dl className="space-y-7 text-sm"><div><dt className="text-[10px] opacity-50 uppercase mb-2">pessoa</dt><dd>{verifiedActorLabel(actor)||authService.getCurrentUser()?.email||'conta verificada'}</dd></div><div><dt className="text-[10px] opacity-50 uppercase mb-2">negócio selecionado</dt><dd>{profile.businessName}</dd></div></dl>{canManageAccess&&profile.kind==='client'?<ClientAccessPanel profileId={profile.id}/>:<p className="text-xs leading-6 opacity-55 mt-8">Somente os perfis autorizados para seu login ficam disponíveis.</p>}<p className="mt-10 text-[9px] tracking-[.22em] opacity-40">ÉDEN · SISTEMA OPERACIONAL</p></ContextGlass>}
  </Context.Provider>;

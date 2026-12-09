@@ -1,3 +1,4 @@
+import {getClientProfile} from '../lib/clientProfiles';
 import { pulsoRepository, getRepository } from "./pulsoRepositoryInstance";
 import { areasService } from "./areasService";
 import { projectsService } from "./projectsService";
@@ -41,6 +42,7 @@ const safeArray = (arr: any) => Array.isArray(arr) ? arr.filter(Boolean) : [];
 // Main Pulso Service for Global State
 export const pulsoService = {
   getDashboardState: async () => {
+    if(getClientProfile().access==='member-pilot')return {activeAreas:await areasService.getAll(),activeProjects:[],openTasks:[],pendingInbox:[],activeAlerts:[]};
     const [areas, projects, tasks, inbox, alerts] = await Promise.all([
       areasService.getAll().catch(e => { console.error(e); return []; }),
       projectsService.getAll().catch(e => { console.error(e); return []; }),

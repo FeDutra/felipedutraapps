@@ -37,6 +37,8 @@ export interface OpenClawResult {
 }
 
 export interface Message {
+  actor?:import('../../services/clientAccessApi').VerifiedActor;
+  userName?:string;
   id: string;
   sender: 'user' | 'lotus' | 'system';
   text: string;

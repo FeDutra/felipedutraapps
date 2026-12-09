@@ -1,4 +1,8 @@
 'use client';
+import {ConversationUserIdentity} from '../components/chat/ConversationUserIdentity';
+import {historicalConversationUser,conversationUserLabel} from '../lib/conversationActor';
+import {memberReadConstraints} from '../services/memberQuery';
+import type {VerifiedActor} from '../services/clientAccessApi';
 import {saveWebRecording,updateWebRecording,listWebRecordings,readWebRecording,discardWebRecording,type WebRecording} from '../services/webRecordingStore';
 import {VoiceScreenAwake} from '../components/VoiceScreenAwake';
 import {AttachmentViewer,MessageAttachments} from '../components/chat/MessageAttachments';
@@ -1420,6 +1424,8 @@ interface PulsoContextState {
 }
 
 export interface Message {
+  actor?:VerifiedActor;
+  userName?:string;
   id: string;
   sender: 'user' | 'lotus' | 'system';
   text: string;
@@ -1687,7 +1693,7 @@ function BrowserLotusSurface({ context, contextNode, assistantName, messages, in
             }
             if (!message.text && !message.attachments?.length) return null;
             return <article key={message.id} data-message-sender={message.sender} className={isLotus ? 'pr-8 text-left' : 'pl-10 text-right'}>
-              <span className="mb-1 block text-[8px] lowercase tracking-[0.15em] text-white/28">{isLotus ? (message.assistantName || 'lótus') : 'fê'}</span>
+              <span className="mb-1 block text-[8px] lowercase tracking-[0.15em] text-white/28">{isLotus ? (message.assistantName || 'lótus') : <ConversationUserIdentity message={message}/>}</span>
               {message.text && <div className="text-[12px] font-light leading-[1.65] text-white/78"><PulsoMessageContent text={message.text} sender={message.sender} contextId={message.contextId || undefined} onOpenMesa={onOpenMesa} /></div>}
               {message.attachments?.length ? <p className="mt-2 text-[9px] text-white/30">{message.attachments.map(attachment => attachment.name).join(' · ')}</p> : null}
             </article>;
@@ -1709,7 +1715,7 @@ function BrowserLotusSurface({ context, contextNode, assistantName, messages, in
 
 export default function LivePage() { return <ClientProfilesProvider><ContextRelationsProvider><LivePageContent/></ContextRelationsProvider></ClientProfilesProvider>; }
 function LivePageContent() {
-  const {profile:clientProfile}=useClientProfiles();
+  const {profile:clientProfile,actor:verifiedActor}=useClientProfiles();
   const profileDefaultSessions = clientProfile.kind==='owner'?DEFAULT_SESSIONS:[];
 
   const {graph:contextGraph,update:updateContextGraph,ready:contextGraphReady}=useContextRelations();
@@ -2002,6 +2008,8 @@ function LivePageContent() {
 
     const seedAndSubscribe = async () => {
       try {
+        // The authenticated API prepares only the team's canonical shared binding.
+        if(clientProfile.access==='member-pilot')await sessionsService.getAll();
         // Check if pulso_sessions already has documents
         const snap = await settleWithin(
           getDocs(sessionsSource),
@@ -2155,7 +2163,7 @@ function LivePageContent() {
     safeStorageSet(`pulso_last_read_${contextId}`, nowStr);
     
     const isFirestore = pulsoService.getDataMode() === 'firestore';
-    if (isFirestore && db) {
+    if (isFirestore && db && clientProfile.access!=='member-pilot') {
       setDoc(doc(db, `workspaces/felipe_dutra/pulso_meta/read_status`), {
         [contextId]: nowStr
       }, { merge: true }).catch(err => console.error("Failed to save read status to Firestore:", err));
@@ -2497,7 +2505,7 @@ function LivePageContent() {
 
     // 2. Load and listen from Firestore
     const isFirestore = pulsoService.getDataMode() === 'firestore';
-    if (isFirestore && db) {
+    if (isFirestore && db && clientProfile.access!=='member-pilot') {
       const docRef = doc(db, 'workspaces/felipe_dutra/pulso_meta/read_status');
       const unsubscribe = onSnapshot(docRef, (snapshot) => {
         if (snapshot.exists()) {
@@ -3618,6 +3626,7 @@ function LivePageContent() {
             chatHistory.push({
               id: `user-${req.id || Math.random()}`,
               sender: 'user',
+              ...historicalConversationUser(req),
               text: visibleConversationInput(req),
               timestamp: reqTime,
               contextId: req.contextId || null
@@ -3744,6 +3753,7 @@ function LivePageContent() {
       console.log('[PULSO_ONSNAPSHOT] Iniciando escuta real-time do Firestore para contexto:', activeContextNode.contextId);
       const q = query(
         collection(db, firestorePaths.requests()),
+        ...memberReadConstraints(clientProfile),
         where("requestType", "in", ["conversation_command", "active_message", "local_interaction", "progress_update"]),
         where("contextId", "in", observedContexts)
       );
@@ -3836,6 +3846,7 @@ function LivePageContent() {
             chatHistory.push({
               id: `user-${req.id}`,
               sender: 'user',
+              ...historicalConversationUser(req),
               text: visibleConversationInput(req),
               timestamp: reqTime,
               contextId: req.contextId || null,
@@ -4139,7 +4150,7 @@ function LivePageContent() {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [db, loading, activeContextNode, presenceSessionNode?.contextId, compactPresence]);
+  }, [db, loading, activeContextNode, presenceSessionNode?.contextId, compactPresence,clientProfile]);
 
   // ── Sincronização em Tempo Real Global de Estados Conversacionais e Compromissos ──
   React.useEffect(() => {
@@ -4149,7 +4160,7 @@ function LivePageContent() {
     let unsubContextStates: (() => void) | null = null;
     try {
       console.log('[PULSO_CONTEXT_STATE] Iniciando escuta global da coleção pulso_context_states');
-      const colRef = collection(db, `workspaces/felipe_dutra/pulso_context_states`);
+      const colRef = query(collection(db, `workspaces/felipe_dutra/pulso_context_states`),...memberReadConstraints(clientProfile));
 
       unsubContextStates = onSnapshot(colRef, (snapshot: any) => {
         setContextStatesMap(prev => {
@@ -4175,7 +4186,7 @@ function LivePageContent() {
     return () => {
       if (unsubContextStates) unsubContextStates();
     };
-  }, [db]);
+  }, [db,clientProfile]);
 
   // ── Global incoming-message listener ─────────────────────────────────────
   // Watches real Lótus outputs in every chat. User sends and generic session
@@ -4192,7 +4203,10 @@ function LivePageContent() {
       // recomputação pesada no cliente toda hora, causando o "instável" que
       // Fe reportou nas notificações. Bound pelos mais recentes é suficiente
       // pra saber o que está não-lido.
-      const incomingQuery = query(
+      const incomingQuery = clientProfile.access==='member-pilot'?query(
+        collection(db,firestorePaths.requests()),...memberReadConstraints(clientProfile),
+        where('requestType','in',['conversation_command','active_message','local_interaction'])
+      ):query(
         collection(db, firestorePaths.requests()),
         where("requestType", "in", ["conversation_command", "active_message", "local_interaction"]),
         orderBy("requestedAt", "desc"),
@@ -4311,7 +4325,7 @@ function LivePageContent() {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [db, markContextAsRead]);
+  }, [db, markContextAsRead,clientProfile]);
 
   const createPulsoConversationRequest = React.useCallback(async (
     input: string,
@@ -4397,7 +4411,7 @@ function LivePageContent() {
         currentRoute: typeof window !== 'undefined' ? window.location.pathname : '/pulso/live',
         timezone: typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : 'America/Sao_Paulo',
         locale: "pt-BR" as const,
-        userName: "Fê",
+        userName: conversationUserLabel({actor:verifiedActor,userName:clientProfile.access==='owner-pilot'?'Fe':undefined}),
         interface: "pulso" as const,
         deviceId: getPresenceDeviceId(),
         deviceClass: isTauri ? 'desktop_local' : 'web_mobile',
@@ -4489,7 +4503,7 @@ function LivePageContent() {
       console.log('[PULSO_DEBUG_LAST_SUBMIT]', JSON.stringify((window as any).lastPulsoSubmit, null, 2));
       throw err;
     }
-  }, [state, activeContextNode, executionTarget, sessions, ambienteView, activeAreaId, benchComposer, composerApp]);
+  }, [state, activeContextNode, executionTarget, sessions, ambienteView, activeAreaId, benchComposer, composerApp,verifiedActor]);
 
   const validateAttachmentSource = async (file: File) => {
     if (!file.size) throw new Error(`O arquivo ${file.name} veio vazio. Envie esse anexo novamente.`);
@@ -4829,6 +4843,8 @@ function LivePageContent() {
     const userMsg: Message = {
       id: `user-msg-${preGeneratedReqId}`,
       sender: 'user',
+      actor: verifiedActor,
+      userName:clientProfile.access==='owner-pilot'?'Fe':undefined,
       text: options?.displayText || cleanMsg,
       timestamp: new Date(),
       contextId: sendingNode.contextId,
@@ -5005,7 +5021,7 @@ function LivePageContent() {
         deviceId: getPresenceDeviceId(),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         locale: 'pt-BR',
-        userName: 'Fê',
+        userName: conversationUserLabel({actor:verifiedActor,userName:clientProfile.access==='owner-pilot'?'Fe':undefined}),
         localFastPath: true,
         presenceRoute: result.routeKind || 'local_reflex',
         capability: result.capability || null,
@@ -5097,6 +5113,8 @@ function LivePageContent() {
     setMessages(previous => [...previous, {
       id: `user-msg-${requestId}`,
       sender: 'user',
+      actor: verifiedActor,
+      userName:clientProfile.access==='owner-pilot'?'Fe':undefined,
       text: cleanText,
       timestamp: new Date(),
       contextId: target.contextId,
@@ -5160,7 +5178,7 @@ function LivePageContent() {
       responseText: 'Fechei a MESA.',
       durationMs: 0,
     };
-  }, [activeMesaArtifact?.id, isMesaOpen, presenceItems, presenceTargetNode.contextId]);
+  }, [activeMesaArtifact?.id, isMesaOpen, presenceItems, presenceTargetNode.contextId,verifiedActor]);
 
   const presenceConversationContext = React.useMemo(() => ({
     contextId: presenceTargetNode.contextId,
@@ -6367,8 +6385,8 @@ ${data.transcription}`, {
                             ? `${msg.assistantName || 'Lótus'} · voz`
                             : (msg.assistantName || 'Lótus')
                           : isPresenceMessageOrigin(msg.originMode)
-                            ? 'fê · voz'
-                            : 'fê'}
+                            ? <ConversationUserIdentity message={msg} voice/>
+                            : <ConversationUserIdentity message={msg}/>}
                       </span>
 
                       {/* Reply quote block */}
@@ -6875,7 +6893,7 @@ ${data.transcription}`, {
     if(miniappBinding?.projectId!==edit.target.projectId||miniappBinding.revision!==edit.target.revision)throw Error('o projeto aberto mudou');
     const request=await createPulsoConversationRequest(workspacePrompt(edit),{requestId:edit.id,mode:'text',areaId:node.areaId,contextId:node.contextId,chatId:node.chatId,openclawSessionKey:node.openclawSessionKey,context:{workspaceEdit:edit}});
     setLastSentRequestsByContext(prev=>({...prev,[node.contextId]:request.id}));setContextTyping(node.contextId,true);sessionsService.touchSession(node.contextId);
-    setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',text:edit.instruction,timestamp:new Date(),contextId:node.contextId}]);return request.id;
+    setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',actor:verifiedActor,userName:clientProfile.access==='owner-pilot'?'Fe':undefined,text:edit.instruction,timestamp:new Date(),contextId:node.contextId}]);return request.id;
   }
   async function queueOperationsEdit(edit:WorkspaceEditRequest){
     const u=authService.getCurrentUser(),node=benchContextNode;
@@ -6883,7 +6901,7 @@ ${data.transcription}`, {
     if(!u||u.uid!==edit.target.ownerId||node.contextId!==edit.target.contextId||pendingBench!==edit.target.app||!node.openclawSessionKey)throw Error('a bancada e a conversa mudaram');
     const request=await createPulsoConversationRequest(workspacePrompt(edit),{requestId:edit.id,mode:'text',areaId:node.areaId,contextId:node.contextId,chatId:node.chatId,openclawSessionKey:node.openclawSessionKey,context:{workspaceEdit:edit}});
     setLastSentRequestsByContext(prev=>({...prev,[node.contextId]:request.id}));setContextTyping(node.contextId,true);
-    setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',text:edit.instruction,timestamp:new Date(),contextId:node.contextId}]);return request.id;
+    setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',actor:verifiedActor,userName:clientProfile.access==='owner-pilot'?'Fe':undefined,text:edit.instruction,timestamp:new Date(),contextId:node.contextId}]);return request.id;
   }
   async function queueTramaEdit(edit:WorkspaceEditRequest){
     const u=authService.getCurrentUser(),node=benchContextNode;
@@ -6891,7 +6909,7 @@ ${data.transcription}`, {
     if(!isTramaOpen||!u||u.uid!==edit.target.ownerId||node.contextId!==edit.target.contextId||edit.target.app!=='trama'||!node.openclawSessionKey)throw Error('a pauta e a conversa não estão no mesmo contexto');
     const request=await createPulsoConversationRequest(workspacePrompt(edit),{requestId:edit.id,mode:'text',areaId:node.areaId,contextId:node.contextId,chatId:node.chatId,openclawSessionKey:node.openclawSessionKey,context:{workspaceEdit:edit}});
     setLastSentRequestsByContext(prev=>({...prev,[node.contextId]:request.id}));setContextTyping(node.contextId,true);sessionsService.touchSession(node.contextId);
-    setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',text:edit.instruction,timestamp:new Date(),contextId:node.contextId}]);return request.id;
+    setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',actor:verifiedActor,userName:clientProfile.access==='owner-pilot'?'Fe':undefined,text:edit.instruction,timestamp:new Date(),contextId:node.contextId}]);return request.id;
   }
   async function readTramaEdit(id:string){const r=await requestsService.getRequest(id,{server:true});if(r&&r.contextId!==benchContextNode.contextId)throw Error('pedido de outra conversa');return {status:r?String(r.status||''):'not_found',text:r?.openclawResult?.responseText||''};}
   async function readWorkspaceEdit(id:string){const r=await requestsService.getRequest(id,{server:true});if(r&&r.contextId!==benchContextNode.contextId)throw Error('pedido de outra conversa');return {status:r?String(r.status||''):'not_found',text:r?.openclawResult?.responseText||''};}
@@ -8370,7 +8388,7 @@ ${data.transcription}`, {
                 const request=await createPulsoConversationRequest(prompt,{mode:'text',areaId:benchContextNode.areaId,contextId:target.contextId,chatId:benchContextNode.chatId,openclawSessionKey:benchContextNode.openclawSessionKey,context:{miniappRender:{operation:'ritmo.render',...target}}});
                 setLastSentRequestsByContext(prev=>({...prev,[target.contextId]:request.id}));
                 setContextTyping(target.contextId,true);sessionsService.touchSession(target.contextId);
-                setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',text:'RITMO · exportar montagem salva em MP4',timestamp:new Date(),contextId:target.contextId}]);
+                setMessages(prev=>[...prev,{id:'user-msg-'+request.id,sender:'user',actor:verifiedActor,userName:clientProfile.access==='owner-pilot'?'Fe':undefined,text:'RITMO · exportar montagem salva em MP4',timestamp:new Date(),contextId:target.contextId}]);
                 return request.id;
               }}
               onClose={()=>{setRitmoRequestedAutoClip(undefined);setIsRitmoOpen(false);}} expanded={ritmoExpanded} onRegisterLeave={registerRitmoLeave} onExpand={()=>{setRitmoExpanded(v=>!v);setIsMesaCollapsed(true);}}

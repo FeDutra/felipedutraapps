@@ -1,3 +1,5 @@
+import {memberReadConstraints} from './memberQuery';
+import {clientAccessRequest} from './clientAccessApi';
 import {sanitizeForFirestore} from '../lib/firestorePayload';
 import {getClientProfile,recordInClientProfile,clientProfileContext} from '../lib/clientProfiles';
 import { 
@@ -165,7 +167,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   async getTasks(includeArchived?: boolean) {
     const col = collection(db!, firestorePaths.tasks());
-    const constraints: any[] = [];
+    const constraints: any[] = [...memberReadConstraints()];
     if (!includeArchived) {
       constraints.push(where("archived", "==", false));
     }
@@ -507,7 +509,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   async getRawRequests(limitCount = 20) {
     if(getClientProfile().runtimeAccess==='blocked')return [];
-    const qSimple = query(collection(db!, firestorePaths.requests()), limit(limitCount));
+    const qSimple = query(collection(db!, firestorePaths.requests()), ...memberReadConstraints(), limit(limitCount));
     const snapSimple = await getDocs(qSimple);
     return snapSimple.docs.map(d => ({ ...d.data(), id: d.id })).filter(r=>recordInClientProfile(r));
   }
@@ -515,7 +517,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
   async getRequests(limitCount = 20, includeArchived?: boolean) {
     if(getClientProfile().runtimeAccess==='blocked')return [];
     console.log('FirestorePulsoRepository: getRequests called with limitCount:', limitCount, 'includeArchived:', includeArchived, 'Path:', firestorePaths.requests());
-    const constraints: any[] = [];
+    const constraints: any[] = [...memberReadConstraints()];
     if (!includeArchived) {
       constraints.push(where("archived", "==", false));
     }
@@ -542,7 +544,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   async getPendingRequests() {
     if(getClientProfile().runtimeAccess==='blocked')return [];
-    const constraints = [where("status", "in", ["requested", "accepted", "running", "needs_approval", "needs_clarification"])];
+    const constraints = [...memberReadConstraints(),where("status", "in", ["requested", "accepted", "running", "needs_approval", "needs_clarification"])];
     try {
       const q = query(collection(db!, firestorePaths.requests()), ...constraints, orderBy("requestedAt", "desc"), limit(50));
       const snap = await getDocs(q);
@@ -626,6 +628,10 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   /** Creates or upserts a session document. */
   async saveSession(session: Partial<Session>): Promise<Session> {
+    if(getClientProfile().access==='member-pilot'){
+      const result=await clientAccessRequest<{session:Session}>('/api/pulso/client-sessions',{action:'create',profileId:getClientProfile().id,requestId:crypto.randomUUID(),label:session.label,originAmbiente:session.originAmbiente||'business',ambienteIds:session.ambienteIds||['business'],areaId:session.areaId??null});
+      return result.session;
+    }
     const id = session.id || `sess_${Date.now()}`;
     const now = serverTimestamp();
     const data = sanitizeForFirestore({
@@ -641,6 +647,13 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   /** Partially updates a session document. */
   async updateSession(id: string, data: Partial<Session>): Promise<Session> {
+    if(getClientProfile().access==='member-pilot'){
+      // Activity/read status is local to the viewer; it does not mutate shared authority.
+      if(!['label','archived','ambienteIds'].some(key=>key in data))return (await this.getSessions()).find(session=>session.id===id) as Session;
+      const existing=(await this.getSessions()).find(session=>session.id===id) as (Session&{revision?:number})|undefined;
+      if(!existing)throw Error('sessão compartilhada indisponível');
+      const result=await clientAccessRequest<{session:Session}>('/api/pulso/client-sessions',{action:'update',profileId:getClientProfile().id,contextId:id,revision:existing.revision,...(data.label!==undefined?{label:data.label}:{}),...(data.archived===true?{archived:true}:{}),...(data.ambienteIds?{ambienteIds:data.ambienteIds}:{})});return result.session;
+    }
     const ref = doc(db!, firestorePaths.session(id));
     const clean = sanitizeForFirestore(data);
     await updateDoc(ref, { ...clean, updatedAt: serverTimestamp() });
