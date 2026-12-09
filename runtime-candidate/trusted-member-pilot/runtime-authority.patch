@@ -1,0 +1,15 @@
+--- scripts/pulso_runtime_authority.mjs
++++ scripts/pulso_runtime_authority.mjs
+@@ -37,6 +37,12 @@
+  const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
+  const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
+  if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
++ if(authority?.source==='firebase_verified_trusted_member_ingress_v1'){
++  const c=authority.command,a=authority.actor,allowed={'saraperondi9@gmail.com':'sara-perondi','almeidagabriela98@gmail.com':'gabriela-frinhani'};
++  const membership=a?.uid?await readDocument(`${ROOT}/pulso_client_memberships/${a.uid}__${profileId}`):null;
++  if(authority.schema!==1||authority.pilot!=='sara-trusted-team-v1'||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!=='sara'||profileId!=='sara'||session.sharedWithMembers!==true||agentId!=='main'||!a?.uid||allowed[a.email]!==a.subjectId||!membership||membership.schema!==1||membership.uid!==a.uid||membership.email!==a.email||membership.profileId!==profileId||membership.status!=='active'||membership.subjectId!==a.subjectId||!['editor','viewer'].includes(membership.role)||membership.role!==a.role||(membership.revision||0)!==authority.membershipRevision||!c||digest(c)!==authority.commandHash||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!==profileId||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.actor?.subjectId!==a.subjectId||stable(c.actor)!==stable(a)||c.userId!==a.uid||c.requestedBy!==a.uid)fail('trusted_member_authority_invalid','O acesso desta pessoa à conversa compartilhada não foi confirmado. O texto foi preservado.');
++  return {...input,...c,sharedWithMembers:true,trustedPilot:'sara-trusted-team-v1',deliveryMode:input.deliveryMode,idempotencyKey:input.idempotencyKey,sessionKey:key,openclawSessionKey:key,runtimeActor:a,runtimeAuthority:{source:authority.source,commandHash:authority.commandHash,pilot:authority.pilot,trustedPilot:true,productControlAllowed:false}};
++ }
+  if(authority){
+   const c=authority.command,a=authority.actor;
+   if(authority.schema!==1||authority.source!=='firebase_verified_ingress_v1'||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!==profileId||!a?.uid||a.email!=='felipemachadodutra@gmail.com'||a.subjectId!=='fe'||!c||digest(c)!==authority.commandHash||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!==profileId||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.userId!==a.uid||c.requestedBy!==a.uid)fail('runtime_authority_invalid','A identidade deste pedido não foi confirmada. O pedido foi preservado, sem execução.');

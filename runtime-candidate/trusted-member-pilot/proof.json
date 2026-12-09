@@ -1,0 +1,12 @@
+{
+  "state": "source_tested_not_live",
+  "baseline": "1d59c175a4574db2a9abc7bde3cf2a7a62d4f2c7",
+  "tests": {"finished": 41, "passed": 41, "failed": 0},
+  "command": "node --test scripts/trusted-member-pilot.test.cjs scripts/runtime-request-authority.test.cjs scripts/client-access.test.cjs scripts/product-control-boundary.test.cjs",
+  "newPilotCases": 12,
+  "liveChanges": false,
+  "realProviderCanary": false,
+  "publishedRules": false,
+  "externalMessages": false,
+  "limits": ["root must integrate server handler and runtime patch", "frontend and Rules require integrated proof", "attachments authority remains explicitly unavailable", "normal tools trusted pilot is not universal product-control enforcement"]
+}

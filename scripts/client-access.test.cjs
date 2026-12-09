@@ -71,8 +71,8 @@ test('verified invite acceptance creates one canonical membership and a new empt
  const api=createClientProfilesApi({db,ownerUid:'uid-fe',verify:async()=>({uid,email,email_verified:true})});
  const out=response();await api.handle(request({action:'acceptAccess',profileId}),out,'/api/pulso/client-profiles');
  assert.equal(out.status,200);const body=JSON.parse(out.body);assert.deepEqual(body.profiles.map(p=>p.id),['sara']);
- assert.deepEqual(body.identity,{uid,email,subjectId:'sara-perondi',businessProfileId:'sara',role:'editor',productControlAllowed:false});
- assert.deepEqual(body.profiles[0].modelBindings,[]);assert.deepEqual(body.profiles[0].sources,[]);assert.deepEqual(body.profiles[0].linkedContextIds,[]);assert.deepEqual(body.profiles[0].contextIds,['client_sara_team']);assert.equal(body.profiles[0].runtimeAccess,'blocked');
+ assert.deepEqual(body.identity,{name:'Sara Perondi',uid,email,subjectId:'sara-perondi',businessProfileId:'sara',role:'editor',productControlAllowed:false});
+ assert.deepEqual(body.profiles[0].modelBindings,[]);assert.deepEqual(body.profiles[0].sources,[]);assert.deepEqual(body.profiles[0].linkedContextIds,[]);assert.deepEqual(body.profiles[0].contextIds,['client_sara_team']);assert.equal(body.profiles[0].runtimeAccess,'trusted-pilot');assert.equal(body.profiles[0].trustedPilot,true);
  const member=db.docs.get(`workspaces/felipe_dutra/pulso_client_memberships/${membershipId(uid,profileId)}`);assert.equal(member.email,email);assert.equal(member.status,'active');assert.equal(member.role,'editor');
  const team=db.docs.get('workspaces/felipe_dutra/pulso_sessions/client_sara_team');assert.equal(team.sharedWithMembers,true);assert.equal(team.openclawSessionKey,null);assert.equal(team.runtimeStatus,'blocked_pending_isolation');
 });

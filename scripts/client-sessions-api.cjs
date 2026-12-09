@@ -1,0 +1,38 @@
+'use strict';
+const {createHash}=require('node:crypto');
+const {verifiedPrincipal,membershipId}=require('./client-access-domain.cjs');
+const {trustedPilotIdentity,PILOT}=require('./trusted-member-pilot.cjs');
+const ROOT='workspaces/felipe_dutra';
+const fail=(code,status=403)=>{throw Object.assign(Error(code),{status});};
+const id=x=>{if(typeof x!=='string'||!/^[a-zA-Z0-9_-]{2,160}$/.test(x))fail('invalid_identifier',400);return x;};
+const text=x=>{if(typeof x!=='string'||!x.trim()||x.length>160)fail('invalid_session_label',400);return x.trim();};
+function fields(input,allowed){if(Object.keys(input).some(k=>!allowed.includes(k)))fail('unsupported_session_field',400);}
+function ambientes(input){if(!Array.isArray(input)||!input.length||input.length>2||input.some(x=>!['business','studio'].includes(x)))fail('member_environment_required',400);return [...new Set(input)];}
+function createClientSessionsApi(deps={}){
+ let services;
+ function service(){if(services)return services;const{initializeApp,getApps,cert}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth'),{getFirestore}=require('firebase-admin/firestore');const app=getApps().find(a=>a.name==='client-sessions')||initializeApp({credential:cert(require('/root/.openclaw/secrets/lotus-openclaw-felipedutraapps.json'))},'client-sessions');return services={db:getFirestore(app),verify:t=>getAuth(app).verifyIdToken(t,true)};}
+ const db=()=>deps.db||service().db;
+ async function principal(req){const token=req.headers?.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)fail('verified_login_required',401);const verified=await(deps.verify||service().verify)(token);return {...verified,...verifiedPrincipal(verified)};}
+ async function authorize(tx,user,profileId){const [m,p]=await Promise.all([tx.get(db().doc(`${ROOT}/pulso_client_memberships/${membershipId(user.uid,profileId)}`)),tx.get(db().doc(`${ROOT}/pulso_client_profiles/${profileId}`))]);const actor=trustedPilotIdentity(user,m.data(),profileId);if(!actor||!p.exists||p.data().id!==profileId||p.data().kind!=='client')fail('trusted_pilot_membership_required');return {actor,profile:p.data()};}
+ function shared(s){if(!s||s.archived||s.profileId!=='sara'||s.sharedWithMembers!==true)fail('shared_session_required');return s;}
+ const publicSession=s=>{const {creationHash,...visible}=s;return visible;};
+ async function operate(req,input){
+  const user=await principal(req);
+  if(input.action==='list'){
+   fields(input,['action','profileId']);const profileId=id(input.profileId);await db().runTransaction(tx=>authorize(tx,user,profileId));const snap=await db().collection(`${ROOT}/pulso_sessions`).where('profileId','==',profileId).where('sharedWithMembers','==',true).get();const sessions=[];for(const row of snap.docs){if(row.data().archived)continue;const session=await db().runTransaction(async tx=>{await authorize(tx,user,profileId);const ref=db().doc(`${ROOT}/pulso_sessions/${row.id}`),s=shared((await tx.get(ref)).data()),stateRef=db().doc(`${ROOT}/pulso_context_states/${row.id}`),state=await tx.get(stateRef);if(state.exists&&(state.data().sharedWithMembers!==true||state.data().profileId!==profileId))fail('shared_state_conflict',409);const expected=`agent:main:pulso:${row.id}`;if(s.openclawSessionKey&&s.openclawSessionKey!==expected)fail('shared_runtime_conflict',409);const next={...s,id:row.id,agentId:'main',openclawSessionKey:expected,trustedPilot:PILOT,...(!s.openclawSessionKey?{runtimeStatus:'pending',revision:(s.revision||0)+1,updatedAt:new Date()}: {})};tx.set(ref,next);if(!state.exists)tx.create(stateRef,{contextId:row.id,profileId,sharedWithMembers:true,updatedAt:new Date()});return publicSession(next);});sessions.push(session);}return {sessions};
+  }
+  if(input.action==='create'){
+   fields(input,['action','profileId','requestId','label','originAmbiente','ambienteIds','areaId']);const profileId=id(input.profileId),requestId=id(input.requestId),label=text(input.label),ambienteIds=ambientes(input.ambienteIds||[input.originAmbiente||'business']),originAmbiente=input.originAmbiente||ambienteIds[0];if(!ambienteIds.includes(originAmbiente))fail('member_environment_required',400);
+   const sessionId='client_'+profileId+'_shared_'+createHash('sha256').update(user.uid+'\0'+requestId).digest('hex').slice(0,24),ref=db().doc(`${ROOT}/pulso_sessions/${sessionId}`),creationHash=createHash('sha256').update(JSON.stringify({uid:user.uid,profileId,label,ambienteIds,originAmbiente,areaId:input.areaId||null})).digest('hex');
+   const session=await db().runTransaction(async tx=>{const {actor,profile}=await authorize(tx,user,profileId);if(ambienteIds.some(a=>!profile.ambienteIds?.includes(a)))fail('member_environment_required');const old=await tx.get(ref);const area=input.areaId?await tx.get(db().doc(`${ROOT}/pulso_areas/${id(input.areaId)}`)):null;if(area&&(!area.exists||area.data().profileId!==profileId||area.data().sharedWithMembers!==true))fail('shared_area_required');if(old.exists){if(old.data().creationHash!==creationHash)fail('session_request_conflict',409);return publicSession(shared(old.data()));}const now=new Date(),record={id:sessionId,label,profileId,areaId:input.areaId||null,ambienteIds,originAmbiente,sharedWithMembers:true,trustedPilot:PILOT,createdBy:actor.uid,createdByName:actor.name,agentId:'main',openclawSessionKey:`agent:main:pulso:${sessionId}`,runtimeStatus:'pending',fallbackAllowed:false,isDefault:false,archived:false,revision:1,creationHash,createdAt:now,updatedAt:now};const stateRef=db().doc(`${ROOT}/pulso_context_states/${sessionId}`),state=await tx.get(stateRef);if(state.exists)fail('shared_state_conflict',409);tx.create(ref,record);tx.create(stateRef,{contextId:sessionId,profileId,sharedWithMembers:true,updatedAt:now});return publicSession(record);});return {session};
+  }
+  if(input.action==='update'){
+   fields(input,['action','contextId','revision','label','archived','ambienteIds']);const contextId=id(input.contextId);if(!Number.isSafeInteger(input.revision)||input.revision<0)fail('session_revision_required',400);if(input.archived!==undefined&&input.archived!==true)fail('invalid_session_archive',400);if(input.label===undefined&&input.archived===undefined&&input.ambienteIds===undefined)fail('empty_session_update',400);const ref=db().doc(`${ROOT}/pulso_sessions/${contextId}`);
+   const session=await db().runTransaction(async tx=>{const snap=await tx.get(ref),old=shared(snap.exists?snap.data():null);const {profile}=await authorize(tx,user,old.profileId);if((old.revision||0)!==input.revision)fail('session_revision_conflict',409);const ids=input.ambienteIds?ambientes(input.ambienteIds):old.ambienteIds;if(ids.some(a=>!profile.ambienteIds.includes(a)))fail('member_environment_required');const next={...old,...(input.label!==undefined?{label:text(input.label)}:{}),...(input.archived?{archived:true}:{}),ambienteIds:ids,revision:(old.revision||0)+1,updatedAt:new Date()};tx.set(ref,next);return publicSession(next);});return {session};
+  }
+  fail('invalid_session_action',400);
+ }
+ async function handle(req,res,pathname){if(pathname.replace(/\/$/,'')!=='/api/pulso/client-sessions')return false;const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));};try{if(req.method!=='POST')fail('method_not_allowed',405);let raw='';for await(const chunk of req){raw+=chunk;if(Buffer.byteLength(raw)>16000)fail('session_request_too_large',413);}send(200,await operate(req,JSON.parse(raw||'{}')));}catch(error){send(error.status||503,{error:error.status?error.message:'client_sessions_unavailable'});}return true;}
+ return {handle,operate};
+}
+module.exports={createClientSessionsApi};

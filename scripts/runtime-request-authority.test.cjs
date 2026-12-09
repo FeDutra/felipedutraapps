@@ -24,7 +24,7 @@ test('verified Fe retains Sara conversation; false profile/header cannot overrid
  await assert.rejects(fixture().api.submit({headers:{authorization:'Bearer token','x-pulso-client-profile':'sara'}},input()),/profile_claim_mismatch/);
 });
 test('Sara/Gabi or divergent UID cannot become Fe via body or request cache',async()=>{
- for(const who of [{...owner,uid:'uid-other'},{uid:'uid-sara',email:'sara@example.test',email_verified:true},{uid:'uid-gabi',email:'gabi@example.test',email_verified:true}])await assert.rejects(fixture(who).api.submit(req(),{...input(),profileId:'fe'}),/owner_identity_required/);
+ for(const who of [{...owner,uid:'uid-other'},{uid:'uid-sara',email:'sara@example.test',email_verified:true},{uid:'uid-gabi',email:'gabi@example.test',email_verified:true}])await assert.rejects(fixture(who).api.submit(req(),{...input(),profileId:'fe'}),/trusted_pilot_membership_required/);
 });
 test('canonical missing/archived/session collision rejected; no main fallback',async()=>{
  const {api,docs}=fixture();await assert.rejects(api.submit(req(),input('missing')),/canonical_session_required/);
