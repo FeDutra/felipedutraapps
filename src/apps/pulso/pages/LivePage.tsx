@@ -50,7 +50,7 @@ import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/min
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
 import {ClientProfilesProvider,ClientProfileControl,ClientProfileBusinessMenu,useClientProfiles} from '../components/ClientProfiles';
-import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext} from '../lib/clientProfiles';
+import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile} from '../lib/clientProfiles';
 import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
 import { AMBIENTE_LABELS, initialAmbienteMembership, isAmbiente, normalizeAmbientes, type AmbienteView } from '../lib/ambientes';
@@ -4727,7 +4727,7 @@ function LivePageContent() {
     browserContext?: BrowserNavigationContext;
   }) => {
     const originMode = options?.originMode || 'text';
-    if (clientProfile.kind === 'client' && !clientProfile.modelBindings?.some(b => b.modelIds.length)) {
+    if (clientProfile.kind === 'client' && !trustedMemberProfile(clientProfile) && !clientProfile.modelBindings?.some(b => b.modelIds.length)) {
       setToastMessage('associe uma conta em configurações do negócio para conversar · texto preservado');
       return;
     }
