@@ -8374,7 +8374,7 @@ ${data.transcription}`, {
           </div>}
 
           {isVerboOpen && <div aria-hidden={isBenchHidden||undefined} inert={isBenchHidden||undefined} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className={`pulso-studio-surface ${MINIAPP_PANEL_BASE} right-0 md:right-6`}>
-            <VerboWorkspace requestedProject={verboRequestedProject} requestedSource={studioRequestedSource?.app==='verbo'?studioRequestedSource:undefined} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
+            <VerboWorkspace relatedContexts={allContextNodes.filter(n=>n.contextId&&n.contextId!=='loading').map(n=>({id:n.contextId,label:n.label}))} onOpenRelated={async(contextId,id)=>{const node=allContextNodes.find(n=>n.contextId===contextId);if(!node)throw Error('contexto indisponível · documento preservado');if(!await chooseMiniapp('verbo',true,node))throw Error('há edição pendente · documento atual preservado');setVerboRequestedProject({id,nonce:crypto.randomUUID()});}} requestedProject={verboRequestedProject} requestedSource={studioRequestedSource?.app==='verbo'?studioRequestedSource:undefined} key={benchContextNode.contextId+':'+ambienteView} contextId={benchContextNode.contextId} ambiente={ambienteView} expanded={verboExpanded} onRegisterLeave={registerVerboLeave}
               onExpand={()=>{setVerboExpanded(v=>!v);setIsMesaCollapsed(true);}} onClose={()=>{setVerboRequestedProject(undefined);setActiveMiniapp(null);}}
               onPrepareRequest={prepareBenchConversation}
               onOpenResult={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/>
