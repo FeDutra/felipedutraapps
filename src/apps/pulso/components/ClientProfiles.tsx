@@ -5,7 +5,7 @@ import {Check} from 'lucide-react';
 import {AnimatePresence} from 'framer-motion';
 import {ContextGlass} from './ContextGlass';
 import './business-workspace.css';
-import {LoginScreen} from './auth/AuthGate';
+import {AuthOrb} from './auth/AuthGate';
 import {clientProfilesRequest as api,verifiedActorLabel,type VerifiedActor} from '../services/clientAccessApi';
 import ClientAccessPanel from './ClientAccessPanel';
 import ClientMemberWorkspace from './ClientMemberWorkspace';
@@ -15,6 +15,12 @@ import {ClientProfile,OWNER_PROFILE,setClientProfile,trustedMemberProfile} from 
 const BusinessWorkspace=dynamic(()=>import('./BusinessWorkspace'),{ssr:false,loading:()=> <div role="status" className="fixed bottom-8 right-8 text-xs">abrindo negócio…</div>});
 type State={actor?:VerifiedActor;profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;canManageAccess:boolean;openBusiness:()=>void;openAccount:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
 type ProfilePayload={profiles:ClientProfile[];selected:string;canManageAccess?:boolean;identity?:VerifiedActor};
+const PROFILE_TIMEOUT_MS=12000;
+async function boundedProfileRead<T>(input:unknown):Promise<T>{
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{return await Promise.race([api<T>(input),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('não foi possível carregar seu perfil · tente novamente')),PROFILE_TIMEOUT_MS);})]);}
+ finally{if(timer)clearTimeout(timer);}
+}
 const Context=createContext<State>({profile:OWNER_PROFILE,profiles:[OWNER_PROFILE],enabled:false,canManageAccess:false,openBusiness:()=>{},openAccount:()=>{},select:async()=>{},save:async p=>p});
 export const useClientProfiles=()=>useContext(Context);
 export function ClientProfilesProvider({children}:{children:React.ReactNode}){
@@ -28,9 +34,9 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  const load=useCallback(async()=>{
   const requestEpoch=++epoch.current;setError('');
   try{
-   let data=await api<ProfilePayload>({action:'read'});if(requestEpoch!==epoch.current)return;
+   let data=await boundedProfileRead<ProfilePayload>({action:'read'});if(requestEpoch!==epoch.current)return;
    const wanted=new URLSearchParams(location.search).get('client')||data.selected;
-   if(data.selected!==wanted&&data.profiles.some(item=>item.id===wanted)){data=await api<ProfilePayload>({action:'select',profileId:wanted});if(requestEpoch!==epoch.current)return;}
+   if(data.selected!==wanted&&data.profiles.some(item=>item.id===wanted)){data=await boundedProfileRead<ProfilePayload>({action:'select',profileId:wanted});if(requestEpoch!==epoch.current)return;}
    const next=data.profiles.find(item=>item.id===wanted);
    if(!next)throw Object.assign(Error('este perfil não está autorizado para sua conta'),{status:403});
    const user=authService.getCurrentUser();setClientProfile(next);setProfile(next);setProfiles(data.profiles);setCanManageAccess(data.canManageAccess===true);setActor(data.identity||(user?.email?{uid:user.uid,email:user.email}:undefined));setReady(true);
@@ -57,7 +63,7 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
   catch(cause){try{await load();}catch{}throw cause;}
   const next=data.profiles.find(item=>item.id===input.id);if(!next)throw Error('perfil não confirmado após salvar');setClientProfile(next);setProfile(next);setProfiles(data.profiles);return next;
  }};
- if(!ready)return <div className="theme-her min-h-screen flex flex-col items-center justify-center gap-5 p-6 text-sm" role="status"><p>{error||'abrindo seu perfil…'}</p>{error&&<><p className="text-xs opacity-60 break-all">{authService.getCurrentUser()?.email}</p><button className="min-h-11" onClick={()=>void load()}>tentar novamente</button>{authService.getCurrentUser()?.email&&new URLSearchParams(location.search).get('client')&&<button className="min-h-11" onClick={()=>void acceptAccess()}>aceitar acesso a este negócio</button>}<LoginScreen compact onSuccess={()=>void load()}/></>}</div>;
+ if(!ready)return <main className="pulso-auth-entry"><div className="pulso-auth-content"><AuthOrb/><header className="pulso-auth-heading"><h1 className="pulso-auth-wordmark">PULSO</h1><p className="pulso-auth-signature">ÉDEN</p></header><p className="pulso-auth-status" role={error?'alert':'status'}>{error||'abrindo seu perfil…'}</p>{error&&<><p className="pulso-auth-status">{authService.getCurrentUser()?.email}</p>{authService.getCurrentUser()?.email&&new URLSearchParams(location.search).get('client')&&<button className="pulso-auth-button" onClick={()=>void acceptAccess()}>aceitar acesso a este negócio</button>}<button className="pulso-auth-button" onClick={()=>void load()}>tentar novamente</button><button className="pulso-auth-button" onClick={()=>void authService.logout()}>entrar com outra conta</button></>}</div></main>;
  return <Context.Provider value={value}>
   <React.Fragment key={(actor?.uid||'owner')+':'+profile.id}>{profile.access==='member-pilot'&&!trustedMemberProfile(profile)?<ClientMemberWorkspace profile={profile} actor={actor} onRefresh={load}/>:children}</React.Fragment>
   {businessSection&&profile.kind==='client'&&profile.access!=='member-pilot'&&<BusinessWorkspace key={profile.id} initialSection={businessSection} onSectionChange={changeBusinessSection} profile={profile} save={value.save} onClose={closeBusiness}/>}

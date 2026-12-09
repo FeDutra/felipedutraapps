@@ -124,6 +124,8 @@ function loginError(error: unknown): string {
   return 'não foi possível entrar · tente novamente';
 }
 
+export const AuthOrb = () => <div className="pulso-auth-orb" data-auth-orb="heartbeat" aria-hidden="true"><div className="pulso-auth-orb-birth"><div className="lotus-orb-membrane pulso-auth-orb-membrane" /></div></div>;
+
 export const LoginScreen = ({ compact = false, onSuccess }: { compact?: boolean; onSuccess?: () => void }) => {
   const reducedMotion = useReducedMotion();
   const [signingIn, setSigningIn] = React.useState(false);
@@ -181,9 +183,7 @@ export const LoginScreen = ({ compact = false, onSuccess }: { compact?: boolean;
       <motion.div className="pulso-auth-content"
         initial={{opacity:0}} animate={{opacity:1}}
         transition={{duration:reducedMotion ? 0 : .45}}>
-        <div className="pulso-auth-orb" data-auth-orb="heartbeat" aria-hidden="true">
-          <div className="pulso-auth-orb-birth"><div className="lotus-orb-membrane pulso-auth-orb-membrane" /></div>
-        </div>
+        <AuthOrb />
         <header className="pulso-auth-heading">
           <h1 className="pulso-auth-wordmark">PULSO</h1>
           <p className="pulso-auth-signature">ÉDEN</p>
