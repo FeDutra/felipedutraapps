@@ -3693,7 +3693,7 @@ function LivePageContent() {
           activeContextNode as unknown as Record<string, unknown>,
           activeContextNode.openclawSessionKey,
         );
-        const welcomeMessages: Message[] = sessionAssistant.agentId === 'main' ? [{
+        const welcomeMessages: Message[] = clientProfile.access === 'owner-pilot' && sessionAssistant.agentId === 'main' ? [{
           id: 'welcome',
           sender: 'lotus',
           assistantName: sessionAssistant.name,
@@ -4087,7 +4087,7 @@ function LivePageContent() {
           activeContextNode as unknown as Record<string, unknown>,
           activeContextNode.openclawSessionKey,
         );
-        const welcomeMessages: Message[] = sessionAssistant.agentId === 'main' ? [{
+        const welcomeMessages: Message[] = clientProfile.access === 'owner-pilot' && sessionAssistant.agentId === 'main' ? [{
           id: 'welcome',
           sender: 'lotus',
           assistantName: sessionAssistant.name,
