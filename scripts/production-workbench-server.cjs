@@ -8,6 +8,7 @@ const state=require('node:path').resolve(process.env.PULSO_RUNTIME_STATE_ROOT||'
 const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesApi();
 const profileBoundary=require('./client-profile-boundary.cjs').createClientProfileBoundary({profiles:clientProfiles,session:clientProfiles.session});
 const runtimeRequests=require('./runtime-request-authority.cjs').createRuntimeRequestAuthority();
+const clientSessions=require('./client-sessions-api.cjs').createClientSessionsApi();
 const handlers=[
  require('./verbo-documents-api.cjs').createVerboDocumentsApi().handle,
  require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
@@ -43,6 +44,7 @@ const server=http.createServer(async(req,res)=>{
  }
  try{if(await clientProfiles.handle(req,res,path))return;
   if(await runtimeRequests.handle(req,res,path))return;
+  if(await clientSessions.handle(req,res,path))return;
   req=await profileBoundary(req,res,path);if(!req)return;
   for(const handle of handlers)if(await handle(req,res,path))return;send(404,{error:'route_not_found'});}catch{if(!res.headersSent)send(503,{error:'runtime_unavailable'});else res.destroy();}
 });

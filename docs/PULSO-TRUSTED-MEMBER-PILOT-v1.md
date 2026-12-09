@@ -35,3 +35,11 @@ Aceite de integração: Sara e Gabi usam a casca existente no LIVE e nos composi
 ## Evolução, sem solução permanente empobrecida
 
 A proposta conversation-only foi retirada deste patch antes de commit e guardada somente como histórico técnico no workspace operacional. Futuras ferramentas de negócio scoped e política host por perfil permanecem evolução explícita e testável; não são pré-requisito inventado para este piloto confiável nem capacidade já entregue.
+
+## Integração compartilhada
+
+Fonte incorpora casca atual e entrega exata MESA1d59c175. Rotas client-sessions em ambos servidores precedem middleware de conteúdo. Rules compartilham somente leitura de requests/context_states explicitamente marcados pelo servidor; autoridade e gravação da fila continuam privadas. Adapter candidato propaga identidade confirmada no turno normal e steering, incluindo Presença; comandos de transporte são suprimidos para membros trusted, sem retirar ferramentas comuns do piloto. Progresso herda visibilidade da request canônica, nunca do texto do cliente. Conta/modelo do negócio continuam a associação canônica já existente.
+
+Este é piloto de confiança Sara/Gabi expressamente aceito por Fe em08/12/2026, não certificação de isolamento universal do executor Main. Não ampliar essa exceção a clientes futuros. Apps instalados e Storage não recebem mudança neste corte. Anexos/extração de membros não estão homologados; preservar texto e não usar fallback para fila owner. Membros não recebem histórico privado antigo. Primeiro login Google real das duas ainda deve ser observado; testes técnicos não simulam presença humana.
+
+Provas e reversão operacional da integração: artifacts/pulso-mesa-invite-20261208 no workspace técnico. Guard e adapter em runtime-candidate/trusted-member-pilot são fontes para promoção coordenada ao workspace, não módulos ativos por constarem no Git. Preservar backups de adapter/guard e drop-ins antes de promover.

@@ -23,6 +23,11 @@ service cloud.firestore {
     function canReadProfile(profileId) {
       return isPulsoOwner() || activeMembership(profileId);
     }
+    // These sharing fields are server-managed; clients cannot create/mutate queue rows.
+    function canReadSharedConversation(data) {
+      return data.get("sharedWithMembers", false) == true
+        && activeMembership(data.get("profileId", ""));
+    }
     function productControlRequest(data) {
       return data.get("requestType", "") == "session_model_switch";
     }
@@ -108,9 +113,10 @@ service cloud.firestore {
       }
     }
 
-    // Conversation runtime still carries Fe authority and remains owner-only.
+    // Trusted pilot conversation: read shared rows only; admission stays server-side.
     match /workspaces/felipe_dutra/pulso_requests/{requestId} {
-      allow read, delete: if isPulsoOwner();
+      allow read: if isPulsoOwner() || canReadSharedConversation(resource.data);
+      allow delete: if isPulsoOwner();
       allow update: if isPulsoOwner()
         && request.resource.data.get("requestType", "") == resource.data.get("requestType", "")
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
@@ -118,7 +124,8 @@ service cloud.firestore {
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
     }
     match /workspaces/felipe_dutra/pulso_context_states/{contextId} {
-      allow read, write: if isPulsoOwner();
+      allow read: if isPulsoOwner() || canReadSharedConversation(resource.data);
+      allow write: if isPulsoOwner();
     }
     match /workspaces/{workspaceId}/{collectionId}/{document=**} {
       allow read, write: if isPulsoOwner()

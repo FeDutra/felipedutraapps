@@ -652,7 +652,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
       if(!['label','archived','ambienteIds'].some(key=>key in data))return (await this.getSessions()).find(session=>session.id===id) as Session;
       const existing=(await this.getSessions()).find(session=>session.id===id) as (Session&{revision?:number})|undefined;
       if(!existing)throw Error('sessão compartilhada indisponível');
-      const result=await clientAccessRequest<{session:Session}>('/api/pulso/client-sessions',{action:'update',profileId:getClientProfile().id,contextId:id,revision:existing.revision,...(data.label!==undefined?{label:data.label}:{}),...(data.archived===true?{archived:true}:{}),...(data.ambienteIds?{ambienteIds:data.ambienteIds}:{})});return result.session;
+      const result=await clientAccessRequest<{session:Session}>('/api/pulso/client-sessions',{action:'update',contextId:id,revision:existing.revision,...(data.label!==undefined?{label:data.label}:{}),...(data.archived===true?{archived:true}:{}),...(data.ambienteIds?{ambienteIds:data.ambienteIds}:{})});return result.session;
     }
     const ref = doc(db!, firestorePaths.session(id));
     const clean = sanitizeForFirestore(data);

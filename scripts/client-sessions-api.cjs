@@ -15,7 +15,7 @@ function createClientSessionsApi(deps={}){
  async function principal(req){const token=req.headers?.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)fail('verified_login_required',401);const verified=await(deps.verify||service().verify)(token);return {...verified,...verifiedPrincipal(verified)};}
  async function authorize(tx,user,profileId){const [m,p]=await Promise.all([tx.get(db().doc(`${ROOT}/pulso_client_memberships/${membershipId(user.uid,profileId)}`)),tx.get(db().doc(`${ROOT}/pulso_client_profiles/${profileId}`))]);const actor=trustedPilotIdentity(user,m.data(),profileId);if(!actor||!p.exists||p.data().id!==profileId||p.data().kind!=='client')fail('trusted_pilot_membership_required');return {actor,profile:p.data()};}
  function shared(s){if(!s||s.archived||s.profileId!=='sara'||s.sharedWithMembers!==true)fail('shared_session_required');return s;}
- const publicSession=s=>{const {creationHash,...visible}=s;return visible;};
+ const publicSession=s=>{const {creationHash,...visible}=s;for(const field of ['createdAt','updatedAt'])if(visible[field]?.toDate)visible[field]=visible[field].toDate();return visible;};
  async function operate(req,input){
   const user=await principal(req);
   if(input.action==='list'){
