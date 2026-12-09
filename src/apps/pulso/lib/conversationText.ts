@@ -1,3 +1,4 @@
+import {projectVerboDocumentLinks} from './verboDocumentDelivery';
 import { parsePulsoDocument, PRESENCE_NAV_PATTERN, EIXO_DESTINATION_PATTERN } from './presenceResult';
 
 /** View-only projection. Never modify canonical requests or interpret prose as actions. */
@@ -18,7 +19,7 @@ export function toRenderableConversationText(value: unknown): string {
 export function humanMessageText(value: string): string {
   const text = toRenderableConversationText(value);
   const { displayText, artifact } = parsePulsoDocument(text);
-  return [displayText, artifact?.content].filter(Boolean).join('\n\n')
+  return projectVerboDocumentLinks([displayText, artifact?.content].filter(Boolean).join('\n\n'))
     .replace(PRESENCE_NAV_PATTERN, (_, bench, _sourceId, title) => title || bench.toUpperCase())
     .replace(EIXO_DESTINATION_PATTERN, '')
     .replace(/<pulso-chatbotx\s+[^>]*\/>/g,'fluxo de conversa no VÍNCULO')
