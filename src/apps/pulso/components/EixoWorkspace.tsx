@@ -51,8 +51,8 @@ function EixoLegacyWorkspace({organization,showOrganization=false,onShowOrganiza
  </section>;
 }
 
-export function EixoWorkspace(props:React.ComponentProps<typeof EixoLegacyWorkspace>&{onOpenVerbo:(contextId:string,id:string)=>Promise<void>;requestedTarget?:{nonce:string;projectId?:string;taskId?:string}}){
+export function EixoWorkspace(props:React.ComponentProps<typeof EixoLegacyWorkspace>&{onOpenVerbo:(contextId:string,id:string)=>Promise<void>;requestedTarget?:{nonce:string;projectId?:string;taskId?:string};companionMode?:boolean;onSelectionChange?:(selection:{tab:string;projectId?:string;taskId?:string})=>void}){
  const [legacy,setLegacy]=useState(false);
  if(legacy)return <div className="h-full flex flex-col"><button className="text-xs text-white/60 py-2 px-6 text-left" onClick={()=>setLegacy(false)}>← central de tarefas e agentes</button><div className="flex-1 min-h-0"><EixoLegacyWorkspace {...props}/></div></div>;
- return <EixoControlBench requestedTarget={props.requestedTarget} onOpenVerbo={props.onOpenVerbo} key={props.contextId+':'+props.ambiente} ambiente={props.ambiente||'business'} contextId={props.contextId} contextLabel={props.contextLabel} onClose={props.onClose} onLegacy={()=>setLegacy(true)} onPrepareRequest={props.onPrepareRequest} onRegisterLeave={props.onRegisterLeave}/>;
+ return <EixoControlBench companionMode={props.companionMode} onSelectionChange={props.onSelectionChange} requestedTarget={props.requestedTarget} onOpenVerbo={props.onOpenVerbo} key={props.contextId+':'+props.ambiente} ambiente={props.ambiente||'business'} contextId={props.contextId} contextLabel={props.contextLabel} onClose={props.onClose} onLegacy={()=>setLegacy(true)} onPrepareRequest={props.onPrepareRequest} onRegisterLeave={props.onRegisterLeave}/>;
 }

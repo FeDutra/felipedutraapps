@@ -106,7 +106,7 @@ export function MessageAttachments({attachments,align='start',onPreviewImage,onP
 
   return <div className={`mt-2 flex w-full max-w-xl flex-col gap-2 ${align==='end'?'items-end':'items-start'}`} data-attachment-group={groupKey}>
     {ordered.length>1&&<div className="flex w-full items-center justify-between border-b border-white/10 pb-2 text-[9px] uppercase tracking-widest text-[#fbf9f5]/50"><span>{ordered.length} arquivos{totalBytes?` · ${formatSize(totalBytes)}`:''}</span><span>{selected.size?`${selected.size} selecionados`:'conjunto ordenado'}</span></div>}
-    <div className={`grid w-full grid-cols-1 gap-2 ${ordered.length>1?'sm:grid-cols-2':''}`}>{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} />)}</div>
+    <div className={`grid w-full grid-cols-1 gap-2 ${ordered.length>1?'sm:grid-cols-2':''}`}>{ordered.map((attachment,index)=><AttachmentItem key={attachment.id} attachment={attachment} groupCount={ordered.length} selected={selected.has(attachment.id)} onToggle={()=>toggle(attachment.id)} onOpen={()=>setCurrent(index)} onResolved={updateResolved} onPreviewImage={onPreviewImage} onPreviewPdf={onPreviewPdf} />)}</div>
     <div className="flex flex-wrap items-center gap-3 text-[9px] uppercase tracking-widest text-[#fbf9f5]/55">
       {ordered.length>1&&<button type="button" onClick={()=>setSelected(selected.size===ordered.length?new Set():new Set(ordered.map(item=>item.id)))} className="hover:text-white">{selected.size===ordered.length?'limpar seleção':'selecionar todos'}</button>}
       <button type="button" disabled={preparing} onClick={()=>void download(chosen.length?chosen:ordered)} className="inline-flex items-center gap-1 hover:text-white"><Download size={12}/>{prepared?'salvar conjunto':preparing?'preparando…':chosen.length?`baixar ${chosen.length} selecionados`:ordered.length===1?'baixar original':'baixar todos'}</button>
@@ -137,7 +137,10 @@ function AttachmentItem({attachment,groupCount,selected,onToggle,onOpen,onResolv
     return()=>{cancelled=true;};
   },[attachment,onResolved]);
   const kind=attachmentKind(attachment);
-  const open=onOpen;
+  const open=()=>{
+    if(kind==='pdf'&&onPreviewPdf&&url){onPreviewPdf({...attachment,url});return;}
+    onOpen();
+  };
   return <article className="relative min-w-0 border-b border-white/10 pb-2" data-attachment-id={attachment.id}>
     {groupCount>1&&<button type="button" aria-label={selected?`remover ${attachment.name} da seleção`:`selecionar ${attachment.name}`} aria-pressed={selected} onClick={onToggle} className="absolute right-0 top-0 z-10 p-1 text-white/50 hover:text-white">{selected?<CheckSquare size={14}/>:<Square size={14}/>}</button>}
     <button type="button" onClick={open} disabled={!url||failed} className={`flex w-full min-w-0 gap-2 bg-transparent py-1 text-left disabled:opacity-40 ${kind==='image'?'flex-col items-start':'items-center pr-7'}`} title={`Visualizar ${attachment.name}`}>

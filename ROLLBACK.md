@@ -1124,3 +1124,33 @@ Baseline candidata dbe3644f; Hosting anterior 8c4907e7; main remoto1117963f. Ant
 ## Boundary de produto · 08/12/2026
 
 Mudança aditiva isolada, sem config/serviço live. Procedimento: `ROLLBACK-PRODUCT-CONTROL-RUNTIME.md`. Base preservada: `b2f6b5e761307ca0d4aab286ac0dbd03ce5eaa66`.
+
+
+## PULSO Modular OS v1 · 11/12/2026 (Pass 1 + Pass 2 Refinements)
+
+Escopo: casca desktop modular em `LivePage.tsx` (barra superior de Ambientes estilo Mac Spaces filtrada por `clientProfile` com responsividade `768–1024px`, trilho vertical ultrafino de agentes à direita abaixo do `DevicePresenceRail` com colapso não-destrutivo `benchCollapsed`, composição redimensionável Chat | Bancada | MESA, foco não-destrutivo por painel com `Escape` e `inert`, piloto limitado de coexistência real `EIXO + VERBO` no `Studio`, prévia lateral de PDF na MESA preservando a galeria de imagens, geometria para portais MESA e snapshots versionados por perfil/Ambiente em `localStorage` com hidratação por estado comprometido). Mobile (`< 768px`), voz, runtime, Tauri, Hosting, CSP/env, APIs e regras de autorização não foram alterados.
+
+Arquivos introduzidos/alterados:
+- `src/apps/pulso/lib/modularWorkspaceLayout.ts` (novo)
+- `src/apps/pulso/lib/ambienteWorkspaceSnapshot.ts` (novo)
+- `src/apps/pulso/lib/modularWorkspace.test.ts` (novo)
+- `src/apps/pulso/components/ModularOSControls.tsx` (novo)
+- `src/apps/pulso/components/modular-os.css` (novo)
+- `src/apps/pulso/components/chat/MessageAttachments.tsx` (prop `onPreviewPdf` conectada; clique de imagem preservado na galeria original)
+- `src/apps/pulso/components/MesaPanel.tsx` (suporte `pdf-attachment` usando `PdfPreview`)
+- `src/apps/pulso/components/EixoControlBench.tsx` (props opcionais `companionMode` e `onSelectionChange`)
+- `src/apps/pulso/components/EixoWorkspace.tsx` (repasse opcional de `companionMode` e `onSelectionChange`)
+- `src/apps/pulso/components/VerboWorkspace.tsx` (props opcionais `companionMode` e `onSelectionChange`)
+- `src/apps/pulso/components/PrumoRecordsWorkspace.tsx` (emissão de `pulso:bench-view` com `recordId` ativo)
+- `src/apps/pulso/pages/LivePage.tsx`
+- `docs/PULSO-MODULAR-OS-v1.md` (novo)
+
+Reversão:
+1. Reverter somente os commits desta frente (`git revert <sha>`) ou restaurar `LivePage.tsx`, `MesaPanel.tsx`, `MessageAttachments.tsx`, `EixoControlBench.tsx`, `EixoWorkspace.tsx`, `VerboWorkspace.tsx` e `PrumoRecordsWorkspace.tsx` para o commit anterior e remover os arquivos novos acima.
+2. Reconstruir o cliente web/nativo somente dentro da promoção autorizada.
+3. Nenhum dado de Firestore, rascunho (`pulso_draft_*`), áudio, credencial, serviço ou esquema precisa ser migrado ou apagado. As chaves `pulso:modular-os:v1:workspace:*` no `localStorage` são completamente inertes para versões anteriores do cliente.
+
+
+### Complemento · candidata modular e revisão final
+
+O artefato deste corte deve usar a receita em `docs/PULSO-MODULAR-OS-v1.md`, incluindo `NEXT_PUBLIC_PULSO_WORKBENCH_ORIGIN=''` para APIs na mesma origem; não ampliar CSP por contorno. A reversão do serviço candidato é restaurar exclusivamente seu override anterior, sob custódia da Lótus e backup operacional, sem tocar Hosting ou Tauri. O foco é estado visual temporário: sair remove atributos/estilos de foco e repõe `inert` anterior dos portais sem modificar dados. Os snapshots continuam inertes em versões anteriores.

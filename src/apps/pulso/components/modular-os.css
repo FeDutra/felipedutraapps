@@ -1,0 +1,839 @@
+/* ============================================================================
+   PULSO MODULAR OS v1 · Desktop-first fluid columns, Mac-Spaces header,
+   permanent ultrathin right agent rail, per-panel non-destructive focus lens,
+   bounded Studio EIXO+VERBO companion bench, portal MESA geometry, and
+   accessible luminous separators.
+   Zero boxes/cards/rigid borders; strictly respects PULSO Manifesto Visual
+   and preserves all 3 themes (ivory / black / orange) + mobile single-surface.
+   ============================================================================ */
+
+@media (min-width: 768px) {
+  [data-pulso-navigation-root][data-modular-os="true"] {
+    --pulso-modular-ease: cubic-bezier(0.16, 1, 0.3, 1);
+    --pulso-modular-duration: 340ms;
+    --pulso-modular-top: 5.15rem;
+    --pulso-modular-bottom: 1rem;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] * {
+    user-select: none;
+  }
+
+  /* ── Top Header: responsive Mac-Spaces row without clipping at 768–1024px ── */
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-main-header {
+    max-width: none;
+    padding-right: calc(var(--pulso-rail-w, 58px) - 8px);
+    flex-wrap: nowrap;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .pulso-modular-spaces {
+    align-items: center;
+    justify-content: center;
+    gap: 1.15rem;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.15rem 0.25rem;
+  }
+
+  .pulso-modular-spaces::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 1120px) {
+    [data-pulso-navigation-root][data-modular-os="true"] .pulso-main-header {
+      gap: 0.5rem;
+    }
+
+    .pulso-modular-spaces {
+      justify-content: flex-start;
+      gap: 0.7rem;
+    }
+
+    .pulso-space-label {
+      letter-spacing: 0.11em;
+    }
+  }
+
+  .pulso-space-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+    flex-shrink: 0;
+    padding: 0.25rem 0.15rem;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.34);
+    cursor: pointer;
+    outline: none;
+    transition:
+      color 220ms ease,
+      opacity 220ms ease,
+      filter 260ms ease;
+  }
+
+  .pulso-space-tab:hover,
+  .pulso-space-tab:focus-visible {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.82);
+  }
+
+  .pulso-space-tab:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.4);
+    outline-offset: 5px;
+  }
+
+  .pulso-space-tab[data-active="true"] {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.96);
+    filter: drop-shadow(0 0 10px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.28));
+  }
+
+  .pulso-space-tab[data-active="true"]::after {
+    content: "";
+    position: absolute;
+    left: 20%;
+    right: 20%;
+    bottom: -4px;
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      rgb(var(--pulso-ink-rgb, 251 249 245) / 0.58),
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  .pulso-space-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+  }
+
+  .pulso-space-label {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 9px;
+    font-weight: 300;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  /* ── Permanent Ultrathin Right-Side Vertical Agent Rail ──
+     Starts below DevicePresenceRail (which occupies top: 5.5rem..10.5rem)
+     so real machine indicators remain untouched and clearly visible. */
+  .pulso-agent-rail {
+    position: fixed;
+    right: 0;
+    top: 11.75rem;
+    bottom: 1.5rem;
+    width: var(--pulso-rail-w, 58px);
+    z-index: 106;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .pulso-agent-rail-list {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.95rem;
+    max-height: 100%;
+    overflow-y: auto;
+    padding: 0.5rem 0.25rem;
+    scrollbar-width: none;
+    pointer-events: auto;
+  }
+
+  .pulso-agent-rail-list::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pulso-agent-rail-slot {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.15rem;
+  }
+
+  .pulso-agent-rail-item {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.32rem;
+    width: 48px;
+    padding: 0.3rem 0.15rem;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.32);
+    cursor: pointer;
+    outline: none;
+    transition:
+      color 220ms ease,
+      opacity 220ms ease,
+      filter 260ms ease;
+  }
+
+  .pulso-agent-rail-item:disabled {
+    opacity: 0.2;
+    cursor: wait;
+  }
+
+  .pulso-agent-rail-item:hover:not(:disabled),
+  .pulso-agent-rail-item:focus-visible {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.88);
+  }
+
+  .pulso-agent-rail-item:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.42);
+    outline-offset: 3px;
+  }
+
+  .pulso-agent-rail-item[data-active="true"] {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.98);
+    filter: drop-shadow(0 0 11px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.34));
+  }
+
+  .pulso-agent-rail-item[data-active="true"]::after {
+    content: "";
+    position: absolute;
+    right: -3px;
+    top: 22%;
+    bottom: 22%;
+    width: 1.5px;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(var(--pulso-ink-rgb, 251 249 245) / 0.72),
+      transparent
+    );
+    pointer-events: none;
+  }
+
+  /* Mounted-but-collapsed bench indicator: gentle dotted pulse instead of unmounted dim */
+  .pulso-agent-rail-item[data-collapsed="true"] {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.56);
+  }
+
+  .pulso-agent-rail-item[data-collapsed="true"]::after {
+    content: "";
+    position: absolute;
+    right: -2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3px;
+    height: 3px;
+    border-radius: 9999px;
+    background: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.65);
+    pointer-events: none;
+  }
+
+  .pulso-agent-rail-add {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 16px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.36);
+    cursor: pointer;
+    outline: none;
+    transition: color 180ms ease, filter 220ms ease;
+  }
+
+  .pulso-agent-rail-add:hover:not(:disabled),
+  .pulso-agent-rail-add:focus-visible {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.96);
+    filter: drop-shadow(0 0 8px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.3));
+  }
+
+  .pulso-agent-rail-add:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.45);
+    outline-offset: 2px;
+  }
+
+  .pulso-agent-rail-glyph {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    line-height: 1;
+    font-weight: 300;
+  }
+
+  .pulso-agent-rail-name {
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 7.5px;
+    font-weight: 300;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    line-height: 1;
+    max-width: 48px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ── LIVE Chat Layer Geometry in Modular Desktop OS ── */
+  [data-pulso-navigation-root][data-modular-os="true"] #pulso-live-layer {
+    top: 0;
+    bottom: 0;
+    left: var(--pulso-chat-left, 0px);
+    width: var(--pulso-chat-w, calc(100vw - var(--pulso-rail-w, 58px)));
+    right: auto;
+    z-index: 66;
+    background: transparent;
+    transition:
+      left var(--pulso-modular-duration) var(--pulso-modular-ease),
+      width var(--pulso-modular-duration) var(--pulso-modular-ease),
+      opacity 260ms ease,
+      filter 260ms ease,
+      transform 280ms var(--pulso-modular-ease),
+      visibility 0s;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"] #pulso-live-layer::before {
+    content: none;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] #pulso-live-layer,
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] .pulso-composer-shell,
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] .pulso-studio-surface[data-modular-bench="true"],
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] [data-modular-panel="companion"],
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] .pulso-mesa-shell,
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-resizing="true"] .pulso-browser-shell {
+    transition: none !important;
+  }
+
+  /* Solo Chat keeps exact original centered chat dimensions */
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-mode="solo-chat"] #pulso-live-layer {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    filter: none;
+    pointer-events: auto;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-mode="solo-chat"] .pulso-composer-shell {
+    left: calc((100vw - var(--pulso-rail-w, 58px)) / 2) !important;
+    transform: translate(-50%, 0) !important;
+  }
+
+  /* Multi-column chat (Chat + Bench, Chat + MESA, 3-column) */
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="chat-bench"],
+    [data-modular-mode="chat-mesa"],
+    [data-modular-mode="three-col"]
+  ) #pulso-live-layer {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    filter: none;
+    pointer-events: auto;
+    padding-top: var(--pulso-modular-top);
+    padding-left: 12px;
+    padding-right: 12px;
+    padding-bottom: 12px;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="chat-bench"],
+    [data-modular-mode="chat-mesa"],
+    [data-modular-mode="three-col"]
+  ) #pulso-live-layer > main {
+    transform: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    height: 100%;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    padding-left: 38px;
+    padding-right: 4px;
+    padding-bottom: 8.25rem;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-end !important;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="chat-bench"],
+    [data-modular-mode="chat-mesa"],
+    [data-modular-mode="three-col"]
+  ) #pulso-live-layer .pulso-live-chat-size {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: 1 1 auto !important;
+    height: auto !important;
+    max-height: none !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+    padding-inline: 0 !important;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="chat-bench"],
+    [data-modular-mode="chat-mesa"],
+    [data-modular-mode="three-col"]
+  ) #pulso-live-layer .pulso-live-chat-size > div {
+    height: 100% !important;
+    flex: 1 1 auto !important;
+    margin-bottom: 0 !important;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="chat-bench"],
+    [data-modular-mode="chat-mesa"],
+    [data-modular-mode="three-col"]
+  ) [data-testid="pulso-split-grid"] {
+    left: 48px !important;
+    right: auto !important;
+    width: calc(var(--pulso-chat-w, 420px) - 60px) !important;
+    top: var(--pulso-modular-top) !important;
+    bottom: 8.75rem !important;
+    gap: 1rem !important;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="chat-bench"],
+    [data-modular-mode="chat-mesa"],
+    [data-modular-mode="three-col"]
+  ) .pulso-composer-shell {
+    left: calc(var(--pulso-chat-left, 0px) + var(--pulso-chat-w, 420px) / 2) !important;
+    width: min(560px, calc(var(--pulso-chat-w, 420px) - 36px)) !important;
+    max-width: calc(var(--pulso-chat-w, 420px) - 24px) !important;
+    transform: translate(-50%, 0) !important;
+    padding-inline: 4px !important;
+    transition:
+      left var(--pulso-modular-duration) var(--pulso-modular-ease),
+      width var(--pulso-modular-duration) var(--pulso-modular-ease),
+      opacity 220ms ease,
+      visibility 0s !important;
+  }
+
+  /* Collapsed chat column */
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="bench-only"],
+    [data-modular-mode="mesa-only"],
+    [data-modular-mode="bench-mesa"],
+    [data-modular-mode="browser-expanded"]
+  ) #pulso-live-layer {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateX(-18px);
+    filter: blur(4px);
+    transition-delay: 0s, 0s, 0s, 0s, 0s, 260ms;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"]:is(
+    [data-modular-mode="bench-only"],
+    [data-modular-mode="mesa-only"],
+    [data-modular-mode="bench-mesa"],
+    [data-modular-mode="browser-expanded"]
+  ) .pulso-composer-shell {
+    opacity: 0 !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+
+  /* ── Real Primary Bench Column ── */
+  [data-pulso-navigation-root][data-modular-os="true"]
+    .pulso-studio-surface[data-modular-bench="true"]:not([data-prumo-focus="true"]) {
+    top: var(--pulso-modular-top) !important;
+    bottom: var(--pulso-modular-bottom) !important;
+    left: var(--pulso-bench-left, 0px) !important;
+    width: var(--pulso-bench-w, 600px) !important;
+    right: auto !important;
+    z-index: 68;
+    transition:
+      left var(--pulso-modular-duration) var(--pulso-modular-ease),
+      width var(--pulso-modular-duration) var(--pulso-modular-ease),
+      opacity var(--pulso-surface-duration, 420ms) var(--pulso-surface-ease, ease),
+      visibility 0s linear 0s;
+  }
+
+  /* ── Real Companion Bench Column (bounded Studio EIXO+VERBO pilot) ── */
+  [data-pulso-navigation-root][data-modular-os="true"] [data-modular-panel="companion"] {
+    position: fixed;
+    top: var(--pulso-modular-top) !important;
+    bottom: var(--pulso-modular-bottom) !important;
+    left: var(--pulso-companion-left, 60vw) !important;
+    width: var(--pulso-companion-w, 32vw) !important;
+    right: auto !important;
+    z-index: 69;
+    overflow: hidden;
+    pointer-events: auto;
+    transition:
+      left var(--pulso-modular-duration) var(--pulso-modular-ease),
+      width var(--pulso-modular-duration) var(--pulso-modular-ease),
+      opacity 260ms ease;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-mode="browser-expanded"]
+    .pulso-studio-surface[data-modular-bench="true"],
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-mode="browser-expanded"]
+    [data-modular-panel="companion"],
+  [data-pulso-navigation-root][data-modular-os="true"]
+    [data-modular-panel="companion"][data-studio-hidden="true"] {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none !important;
+  }
+
+  /* ── MESA & Browser Right Column (never over Chat or Bench) ── */
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-mesa-shell,
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-browser-shell {
+    top: var(--pulso-modular-top) !important;
+    bottom: var(--pulso-modular-bottom) !important;
+    left: var(--pulso-mesa-left, 60vw) !important;
+    width: var(--pulso-mesa-w, 36vw) !important;
+    right: auto !important;
+    z-index: 88;
+    transition:
+      left var(--pulso-modular-duration) var(--pulso-modular-ease),
+      width var(--pulso-modular-duration) var(--pulso-modular-ease),
+      opacity 260ms ease;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-mesa-shell[data-mesa-collapsed="true"],
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-browser-shell[data-browser-collapsed="true"] {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+  }
+
+  /* Portal-mounted MESA panels (EixoVerboDocuments, ContextProjectLinks, etc.) */
+  body[data-pulso-modular-os="true"] > .pulso-mesa-shell,
+  body[data-pulso-modular-os="true"] .pulso-mesa-shell[data-eixo-verbo-mesa="true"],
+  body[data-pulso-modular-os="true"] .pulso-mesa-shell[data-eixo-project-mesa] {
+    top: 5.15rem !important;
+    bottom: 1rem !important;
+    left: var(--pulso-mesa-left, calc(100vw - var(--pulso-rail-w, 58px) - 38vw)) !important;
+    width: var(--pulso-mesa-w, 38vw) !important;
+    right: auto !important;
+    z-index: 89 !important;
+    transition:
+      left 340ms cubic-bezier(0.16, 1, 0.3, 1),
+      width 340ms cubic-bezier(0.16, 1, 0.3, 1),
+      opacity 240ms ease;
+  }
+
+  /* ── Explicit Non-Destructive Focus Mode (lifts the SAME mounted panel) ── */
+  .pulso-modular-focus-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 130;
+    background: rgb(var(--pulso-surface-rgb, 15 15 15) / 0.32);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    pointer-events: auto;
+    animation: pulso-modular-focus-in 240ms ease-out both;
+  }
+
+  @keyframes pulso-modular-focus-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .pulso-modular-focus-bar {
+    position: fixed;
+    top: 1.35rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 140;
+    align-items: center;
+    gap: 1.25rem;
+    pointer-events: auto;
+    user-select: none;
+  }
+
+  .pulso-modular-focus-caption {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.45);
+  }
+
+  .pulso-modular-focus-close {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.5rem;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.78);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    cursor: pointer;
+    outline: none;
+    transition: color 180ms ease, filter 220ms ease;
+  }
+
+  .pulso-modular-focus-close:hover,
+  .pulso-modular-focus-close:focus-visible {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 1);
+    filter: drop-shadow(0 0 10px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.35));
+  }
+
+  .pulso-modular-focus-close:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.55);
+    outline-offset: 4px;
+  }
+
+  /* Block pointer access to non-focused panels under the backdrop */
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus]:not([data-modular-focus="none"])
+    :is(#pulso-live-layer, .pulso-composer-shell, .pulso-studio-surface[data-modular-bench="true"], [data-modular-panel="companion"], .pulso-mesa-shell, .pulso-browser-shell, .pulso-agent-rail, .pulso-main-header),
+  body[data-pulso-modular-os="true"][data-pulso-modular-focus]:not([data-pulso-modular-focus="none"]):not([data-pulso-modular-focus="mesa"]) > .pulso-mesa-shell {
+    pointer-events: none;
+  }
+
+  /* Lift Chat (same mounted instance + composer) */
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] #pulso-live-layer {
+    z-index: 135 !important;
+    left: 50% !important;
+    width: min(960px, calc(100vw - 6rem)) !important;
+    top: 3.75rem !important;
+    bottom: 1rem !important;
+    transform: translateX(-50%) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    filter: none !important;
+    pointer-events: auto !important;
+  }
+
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] .pulso-composer-shell {
+    z-index: 136 !important;
+    left: 50% !important;
+    width: min(640px, calc(100vw - 8rem)) !important;
+    max-width: min(640px, calc(100vw - 8rem)) !important;
+    transform: translate(-50%, 0) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  /* Lift Primary Bench (same mounted instance) */
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="bench"]
+    .pulso-studio-surface[data-modular-bench="true"]:not([data-studio-hidden="true"]) {
+    z-index: 135 !important;
+    left: 50% !important;
+    width: min(1180px, calc(100vw - 6rem)) !important;
+    top: 4.25rem !important;
+    bottom: 1.5rem !important;
+    transform: translateX(-50%) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  /* Lift Companion Bench (same mounted instance) */
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="companion"]
+    [data-modular-panel="companion"] {
+    z-index: 135 !important;
+    left: 50% !important;
+    width: min(1180px, calc(100vw - 6rem)) !important;
+    top: 4.25rem !important;
+    bottom: 1.5rem !important;
+    transform: translateX(-50%) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  /* Lift MESA / Browser MESA / Portal MESA (same mounted instance) */
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="mesa"] .pulso-mesa-shell,
+  [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="mesa"] .pulso-browser-shell,
+  body[data-pulso-modular-os="true"][data-pulso-modular-focus="mesa"] > .pulso-mesa-shell,
+  body[data-pulso-modular-os="true"][data-pulso-modular-focus="mesa"] .pulso-mesa-shell[data-eixo-verbo-mesa="true"],
+  body[data-pulso-modular-os="true"][data-pulso-modular-focus="mesa"] .pulso-mesa-shell[data-eixo-project-mesa] {
+    z-index: 135 !important;
+    left: 50% !important;
+    width: min(1100px, calc(100vw - 6rem)) !important;
+    top: 4.25rem !important;
+    bottom: 1.5rem !important;
+    transform: translateX(-50%) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  /* ── Thin Luminous Resizers (role="separator") ── */
+  .pulso-modular-resizer {
+    position: fixed;
+    top: var(--pulso-modular-top, 5.15rem);
+    bottom: var(--pulso-modular-bottom, 1rem);
+    width: 10px;
+    z-index: 94;
+    align-items: center;
+    justify-content: center;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    background: transparent;
+  }
+
+  .pulso-modular-resizer-thread {
+    display: block;
+    width: 1px;
+    height: 100%;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgb(var(--pulso-ink-rgb, 251 249 245) / 0.14) 14%,
+      rgb(var(--pulso-ink-rgb, 251 249 245) / 0.14) 86%,
+      transparent 100%
+    );
+    transition:
+      opacity 180ms ease,
+      background 180ms ease,
+      box-shadow 220ms ease,
+      width 160ms ease;
+  }
+
+  .pulso-modular-resizer:hover .pulso-modular-resizer-thread,
+  .pulso-modular-resizer:focus-visible .pulso-modular-resizer-thread,
+  .pulso-modular-resizer[data-dragging="true"] .pulso-modular-resizer-thread {
+    width: 1.5px;
+    background: linear-gradient(
+      to bottom,
+      transparent 0%,
+      rgb(var(--pulso-ink-rgb, 251 249 245) / 0.56) 10%,
+      rgb(var(--pulso-ink-rgb, 251 249 245) / 0.56) 90%,
+      transparent 100%
+    );
+    box-shadow: 0 0 10px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.25);
+  }
+
+  .pulso-modular-resizer:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.4);
+    outline-offset: -2px;
+  }
+
+  /* ── Subtle Pane Whisper Controls (Focus / Collapse / Companion / Presets) ── */
+  .pulso-modular-pane-whisper {
+    position: fixed;
+    top: 5.25rem;
+    z-index: 95;
+    align-items: center;
+    gap: 0.3rem;
+    pointer-events: auto;
+    user-select: none;
+  }
+
+  .pulso-modular-whisper-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.3);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    cursor: pointer;
+    outline: none;
+    transition: color 180ms ease, filter 220ms ease;
+  }
+
+  .pulso-modular-whisper-pill {
+    padding: 0 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+  }
+
+  .pulso-modular-whisper-btn:hover,
+  .pulso-modular-whisper-btn:focus-visible {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.94);
+    filter: drop-shadow(0 0 8px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.26));
+  }
+
+  .pulso-modular-whisper-btn:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.45);
+    outline-offset: 2px;
+  }
+
+  /* ── Floating Collapsed Edge Restore Tabs (Zero-box ethereal text) ── */
+  .pulso-modular-edge-tab {
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 98;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.9rem 0.25rem;
+    border: 0;
+    background: transparent;
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.4);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    font-size: 8.5px;
+    font-weight: 300;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    cursor: pointer;
+    outline: none;
+    transition: color 200ms ease, filter 240ms ease;
+  }
+
+  .pulso-modular-edge-tab span {
+    writing-mode: vertical-rl;
+  }
+
+  .pulso-modular-edge-tab:hover,
+  .pulso-modular-edge-tab:focus-visible {
+    color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.95);
+    filter: drop-shadow(0 0 10px rgb(var(--pulso-ink-rgb, 251 249 245) / 0.3));
+  }
+
+  .pulso-modular-edge-tab:focus-visible {
+    outline: 1px solid rgb(var(--pulso-ink-rgb, 251 249 245) / 0.45);
+    outline-offset: 3px;
+  }
+
+  .pulso-modular-edge-tab-left {
+    left: 2px;
+  }
+
+  .pulso-modular-edge-tab-right {
+    right: calc(var(--pulso-rail-w, 58px) + 2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-pulso-navigation-root][data-modular-os="true"] #pulso-live-layer,
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-composer-shell,
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-studio-surface[data-modular-bench="true"],
+  [data-pulso-navigation-root][data-modular-os="true"] [data-modular-panel="companion"],
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-mesa-shell,
+  [data-pulso-navigation-root][data-modular-os="true"] .pulso-browser-shell,
+  .pulso-modular-focus-backdrop,
+  .pulso-space-tab,
+  .pulso-agent-rail-item,
+  .pulso-agent-rail-add,
+  .pulso-modular-resizer-thread,
+  .pulso-modular-whisper-btn,
+  .pulso-modular-edge-tab {
+    transition: none !important;
+    animation: none !important;
+  }
+}

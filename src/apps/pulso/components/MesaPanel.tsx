@@ -15,15 +15,58 @@ import remarkGfm from 'remark-gfm';
 import { X, Copy, Download, Edit3, Save, ChevronRight, Square, Volume2 } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {studioFileUrl,type StudioSource} from '../services/studioLibrary';
+import {PdfPreview} from './chat/PdfPreview';
+import {AttachmentSave,prepareOriginal,type PreparedOriginal} from './chat/AttachmentSave';
 
 export interface MesaArtifact {
-  kind?: 'response'|'portable-package'|'finance-reference'|'studio-source'|'bench-object';
+  kind?: 'response'|'portable-package'|'finance-reference'|'studio-source'|'bench-object'|'pdf-attachment';
   id: string;
   title: string;
   content: string;
   contextId?: string;
   studioSource?: StudioSource;
   benchObject?:{bench:'trama'|'vinculo'|'vetor';sourceId:string;contextId:string;ambiente:'principal'|'business'|'self'|'studio'|'home'|'out'};
+  pdfAttachment?:{id:string;name:string;url:string;mimeType?:string;sizeBytes?:number};
+}
+
+function PdfAttachmentMesa({attachment}:{attachment:NonNullable<MesaArtifact['pdfAttachment']>}) {
+  const [original,setOriginal]=useState<PreparedOriginal>();
+  const [status,setStatus]=useState('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    let prepared:PreparedOriginal|undefined;
+    setOriginal(undefined);
+    setStatus('');
+    void prepareOriginal(attachment,controller.signal)
+      .then(value=>{
+        prepared=value;
+        if(controller.signal.aborted)URL.revokeObjectURL(value.url);
+        else setOriginal(value);
+      })
+      .catch(error=>{
+        if(!controller.signal.aborted)setStatus(error instanceof Error?error.message:'original indisponível');
+      });
+    return()=>{
+      controller.abort();
+      if(prepared)URL.revokeObjectURL(prepared.url);
+    };
+  },[attachment.id,attachment.url,attachment.name,attachment.mimeType,attachment.sizeBytes]);
+
+  return (
+    <section aria-label={`documento PDF · ${attachment.name}`} className="flex h-full min-h-0 flex-col gap-3 px-4 pb-4">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+        {original ? (
+          <PdfPreview key={attachment.id} file={original.file} name={attachment.name} />
+        ) : (
+          <p role="status" className="text-xs opacity-60">{status || 'carregando pdf…'}</p>
+        )}
+      </div>
+      <footer className="flex shrink-0 items-center justify-between gap-2 pt-2 text-[10px]">
+        <span className="truncate opacity-50">{attachment.name}</span>
+        <AttachmentSave original={original} status={original ? status : ''} onStatus={setStatus} />
+      </footer>
+    </section>
+  );
 }
 
 function StudioSourceMesa({source}:{source:StudioSource}) {
@@ -154,7 +197,7 @@ export function MesaPanel({
           </div>
           
           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-            {onToggleSpeech && !review && !ritmoPreview && !isEditing && (
+            {onToggleSpeech && !artifact.pdfAttachment && !review && !ritmoPreview && !isEditing && (
               <button
                 onClick={() => onToggleSpeech(artifact.id, artifact.content)}
                 className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
@@ -173,7 +216,7 @@ export function MesaPanel({
               </button>
             )}
 
-            {!editorContent && !artifact.studioSource && !review && !ritmoPreview && (!isEditing ? (
+            {!editorContent && !artifact.studioSource && !artifact.pdfAttachment && !review && !ritmoPreview && (!isEditing ? (
               <button 
                 onClick={() => setIsEditing(true)}
                 className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
@@ -190,7 +233,7 @@ export function MesaPanel({
               </button>
             ))}
 
-            {!artifact.studioSource&&<button
+            {!artifact.studioSource && !artifact.pdfAttachment && <button
               onClick={handleCopy}
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
               title="Copiar Markdown"
@@ -198,7 +241,7 @@ export function MesaPanel({
               <Copy size={14} className={isCopied ? 'text-green-400' : ''} />
             </button>}
             
-            {!artifact.studioSource&&(downloadControl ?? <button
+            {!artifact.studioSource && !artifact.pdfAttachment && (downloadControl ?? <button
               disabled={!!ritmoPreview}
               onClick={handleDownload}
               className="p-1.5 text-white/50 hover:text-white transition-colors bg-transparent border-none outline-none cursor-pointer"
@@ -232,8 +275,8 @@ export function MesaPanel({
         </div>}
 
         {/* Content */}
-        <div className={editorContent ? "flex-1 min-h-0 overflow-hidden" : "flex-1 overflow-y-auto no-scrollbar p-8"}>
-          {editorContent ?? (artifact.studioSource?<StudioSourceMesa source={artifact.studioSource}/>:!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : meetingMatch ? <MeetingMesa key={artifact.id} contextId={meetingMatch[1]} meetingId={meetingMatch[2]}/> : exactDelivery?.kind==='autoclip' ? <AutoClipMesa key={artifact.id} contextId={exactDelivery.contextId} projectId={exactDelivery.projectId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : exactDelivery?.kind==='corvo' ? <CorvoMesa key={artifact.id} contextId={exactDelivery.contextId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : exactDelivery?.kind==='chatbotx' ? <ChatbotxMesa key={artifact.id} target={exactDelivery}/> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
+        <div className={editorContent || artifact.pdfAttachment ? "flex-1 min-h-0 overflow-hidden" : "flex-1 overflow-y-auto no-scrollbar p-8"}>
+          {editorContent ?? (artifact.pdfAttachment?<PdfAttachmentMesa key={artifact.id+':'+artifact.pdfAttachment.url} attachment={artifact.pdfAttachment}/>:artifact.studioSource?<StudioSourceMesa source={artifact.studioSource}/>:!remoteContent && artifact.content.startsWith('<pulso-miniapp src=') && !remoteError ? <p role="status">abrindo o resultado…</p> : previewError ? <p role="alert">Não foi possível abrir esta versão. O material original foi preservado.</p> : meetingMatch ? <MeetingMesa key={artifact.id} contextId={meetingMatch[1]} meetingId={meetingMatch[2]}/> : exactDelivery?.kind==='autoclip' ? <AutoClipMesa key={artifact.id} contextId={exactDelivery.contextId} projectId={exactDelivery.projectId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : exactDelivery?.kind==='corvo' ? <CorvoMesa key={artifact.id} contextId={exactDelivery.contextId} objectId={exactDelivery.objectId} revision={exactDelivery.revision}/> : exactDelivery?.kind==='chatbotx' ? <ChatbotxMesa key={artifact.id} target={exactDelivery}/> : ritmoPreview && artifact.contextId ? <RitmoPreview key={artifact.id} {...ritmoPreview} contextId={artifact.contextId}/> : review ? <MiniappReview key={`${artifact.id}:${artifact.contextId ?? ""}`} {...review} /> : isEditing ? (
             <textarea
               value={editedContent}
               onChange={(e) => setEditedContent(e.target.value)}
