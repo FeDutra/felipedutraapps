@@ -727,7 +727,7 @@
   /* ── Subtle Pane Whisper Controls (Focus / Collapse / Companion / Presets) ── */
   .pulso-modular-pane-whisper {
     position: fixed;
-    top: 5.25rem;
+    top: 4rem;
     z-index: 95;
     align-items: center;
     gap: 0.3rem;
