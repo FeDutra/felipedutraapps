@@ -8544,13 +8544,12 @@ ${data.transcription}`, {
           // é um input só, compartilhado, não pertence a um lado específico.
             bottom: windowWidth<768?visualViewportBottom:0,
             maxHeight: windowWidth<768?Math.min(450,Math.max(196,Math.floor(windowHeight*.48))):450,
-            transform: (windowWidth >= 768 && !immersivePresence && !benchComposer && !isAtelieActive && !isEstudioActive && (isMesaOpen && !isMesaCollapsed || contextualMesaIds.length>0 || isBrowserOpen && !isBrowserCollapsed && !isBrowserExpanded) && !hasSplitChats)
-            ? 'translate(calc(-50% - 22vw + 1.5rem), 0)'
-            : 'translate(-50%, 0)',
+            transform: 'translate(-50%, 0)',
 
           transition: `transform 720ms cubic-bezier(0.16, 1, 0.3, 1), left 720ms cubic-bezier(0.16, 1, 0.3, 1), width 720ms cubic-bezier(0.16, 1, 0.3, 1)${ambienteView==='studio' ? ', opacity var(--pulso-surface-duration) var(--pulso-surface-ease), visibility 0s linear '+(isStudioHome?'var(--pulso-surface-duration)':'0s') : ''}`,
         }}
       >
+        <div data-composer-lens="true" aria-hidden="true" style={{backdropFilter:'blur(24px)',WebkitBackdropFilter:'blur(24px)'}} />
         <PresenceActivity workspaceScope={benchComposer&&composerApp?`${ambienteView}:${composerApp}`:undefined} contextId={sendTargetContextNode.contextId} sessionKey={sendTargetContextNode.openclawSessionKey} visible={benchComposer&&!immersivePresence} onArtifact={receivePresenceArtifact} onOpen={openPresenceArtifact}/>
         {livePieceReference?.contextId===sendTargetContextNode.contextId&&<div className="text-[10px] text-white/50 flex items-center gap-3" data-live-piece-reference={livePieceReference.pageId}><span>FORMA · {livePieceReference.pageId} · referência vinculada</span><button aria-label="desvincular referência da conversa" onClick={()=>setLivePieceReference(null)}>×</button></div>}
         {activeContextNode && (

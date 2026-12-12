@@ -472,10 +472,9 @@ export function ModularWorkspaceChrome({
           data-modular-chat-controls="true"
           className="pulso-modular-pane-whisper hidden md:flex"
           style={{
-            left: `${Math.max(
-              16,
-              Math.round(geometry.chatLeft + geometry.chatWidth - (geometry.canCollapseChat ? 128 : 68)),
-            )}px`,
+            left: `${Math.max(120, Math.round(geometry.chatLeft + geometry.chatWidth - 8))}px`,
+            transform: 'translateX(-100%)',
+            top: '4rem',
           }}
         >
           {geometry.canCollapseChat && isTwoPane && (

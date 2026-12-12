@@ -857,3 +857,33 @@
  /* A settled filter:blur(0) is still a Backdrop Root and prevents the menu lens from reading chat. */
  [data-pulso-navigation-root][data-modular-os="true"] [data-modular-area-sidebar].pulso-visible {filter:none;z-index:70;}
 }
+
+/* Fe · 12/12/2026: the shared composer is viewport-centered, not column-owned.
+   Focus enlarges the same mounted reading surfaces; sidebar stays viewport-anchored. */
+@media (min-width:768px) {
+ [data-pulso-navigation-root][data-modular-os="true"] .pulso-composer-shell {
+   left:50%!important;
+   width:min(576px,calc(100vw - 48px))!important;
+   max-width:calc(100vw - 48px)!important;
+   transform:translate(-50%,0)!important;
+ }
+ [data-pulso-navigation-root][data-modular-os="true"][data-modular-mode="solo-chat"] #pulso-live-layer,
+ [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] #pulso-live-layer {
+   left:0!important;width:100vw!important;transform:none!important;
+ }
+ [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] #pulso-live-layer > main {
+   width:min(680px,calc(100vw - 96px))!important;
+   max-width:min(680px,calc(100vw - 96px))!important;
+   margin-inline:auto!important;padding-inline:0!important;
+ }
+ [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] #pulso-live-layer .pulso-live-chat-size {
+   width:100%!important;max-width:100%!important;
+ }
+ [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] [data-testid="pulso-split-grid"] {
+   left:96px!important;right:96px!important;width:auto!important;
+   top:7.5rem!important;bottom:calc(var(--pulso-composer-clearance,194px) + 16px)!important;
+ }
+ [data-pulso-navigation-root][data-modular-os="true"] [data-testid="pulso-split-grid"] {
+   top:7.5rem!important;
+ }
+}

@@ -362,7 +362,7 @@ body {
 }
 /* Vidro separado do conteúdo. Feather smoothstep em duas dimensões:
    derivada suave nas extremidades, incluindo cantos, sem alterar o material MESA. */
-.pulso-composer-shell::before {
+.pulso-composer-shell > [data-composer-lens] {
   content: '';
   position: absolute;
   inset: -48px -64px -48px;
@@ -1554,8 +1554,8 @@ body.pulso-theme-ivory .pulso-presence-clear { color:#292724; }
  .pulso-mobile-conversation-toggle {display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;font-size:12px;border:0;background:none;color:inherit;opacity:.7;}
  .pulso-composer-shell {gap:4px;padding-bottom:calc(24px + env(safe-area-inset-bottom,0px));}
  .pulso-composer-shell[data-mobile-collapsed="true"] {padding-right:80px;}
- .pulso-composer-shell[data-mobile-collapsed="true"]>:not(.pulso-mobile-conversation-toggle):not(.pulso-activity):not([role="status"]) {display:none;}
- .pulso-composer-shell[data-mobile-collapsed="true"]::before {inset:-12px -16px;}
+ .pulso-composer-shell[data-mobile-collapsed="true"]>:not(.pulso-mobile-conversation-toggle):not(.pulso-activity):not([role="status"]):not([data-composer-lens]) {display:none;}
+ .pulso-composer-shell[data-mobile-collapsed="true"] > [data-composer-lens] {inset:-12px -16px;}
  .eixo-summary>button {display:block;font-size:12px;opacity:.65;padding:12px 0;cursor:pointer;}
  .eixo-summary[data-expanded="false"]>div {display:none;}
  .eixo-work-heading {margin-bottom:12px;}
