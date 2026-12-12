@@ -7592,7 +7592,7 @@ ${data.transcription}`, {
     setModularLayout(prev => ({
       ...prev,
       benchCollapsed: false,
-      chatCollapsed: (isDesktopViewport && !hasModularMesaSurface) ? false : prev.chatCollapsed,
+      chatCollapsed: prev.chatCollapsed,
     }));
     return true;
   }
