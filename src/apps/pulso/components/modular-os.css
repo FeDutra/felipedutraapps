@@ -847,3 +847,8 @@
  [data-modular-os="true"] [data-modular-area-sidebar] {padding:16px 18px 16px 0;border-radius:0;max-width:min(300px,30vw);}
  [data-modular-os="true"] [data-modular-area-sidebar]:is(:hover,:focus-within) {isolation:auto;}
 }
+
+@media(min-width:768px){
+ /* Modular chrome owns the single panel close action; classical/mobile keeps its header close. */
+ [data-pulso-navigation-root][data-modular-os="true"] :is([data-modular-panel="bench"],[data-modular-panel="companion"]) [data-miniapp-close="true"] {display:none;}
+}
