@@ -1,3 +1,4 @@
+import {preparePresenceKnowledge} from '../presence/PresenceKnowledgeHydration';
 import {canContinueConversation} from '../presence/LiveWorkspaceContext';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {transcribeAudio} from './transcribeAudio';
@@ -95,6 +96,7 @@ function mapGeminiLiveState(state: GeminiLiveState): VoiceSessionState {
 
 export class VoiceSessionController {
   private conversationKnowledge: unknown;
+  private knowledgeGeneration=0;
   private state: VoiceSessionState = 'idle';
   private config: VoiceSessionConfig;
   private stream: MediaStream | null = null;
@@ -148,6 +150,7 @@ export class VoiceSessionController {
     if (this.config.usePersistentConversation && !canContinueConversation(this.config.conversationContext || this.config.activeContextNode, bindings.conversationContext || bindings.activeContextNode)) {
       this.stop(); this.transition('error'); this.config.onError('A conversa mudou. Reabra a Presença no novo contexto.');
     }
+    if(bindings.activeContextNode.contextId!==this.config.activeContextNode.contextId)this.conversationKnowledge=undefined;
     this.config = { ...this.config, ...bindings };
     if (bindings.conversationContext) this.geminiLiveClient?.updateConversationContext({...bindings.conversationContext, knowledge: this.conversationKnowledge});
   }
@@ -845,22 +848,29 @@ export class VoiceSessionController {
       return false;
     }
 
-    let contextReady: Promise<void> | undefined;
+    let knowledgeHydration: ReturnType<typeof preparePresenceKnowledge> | undefined;
+    const knowledgeGeneration=++this.knowledgeGeneration;
+    let knowledgeClient: GeminiLiveClient | null=null;
     if (this.config.usePersistentConversation) {
       const contextId = this.config.activeContextNode.contextId;
-      contextReady = this.readConversationSource('bootstrap', {}, contextId).then(data => {
-        if (this.config.activeContextNode.contextId !== contextId) return;
-        this.conversationKnowledge = data;
-        this.geminiLiveClient?.updateConversationContext({...this.config.conversationContext || this.config.activeContextNode, knowledge: data});
-      }).catch(() => { throw new Error('presence_context_unavailable'); });
-      void contextReady.catch(() => {}); // observed again by the microphone readiness gate
+      const knowledgeScope=this.config.conversationContext?.securityScope;
+      knowledgeHydration=preparePresenceKnowledge({
+        context:this.config.conversationContext,
+        load:()=>this.readConversationSource('bootstrap',{},contextId),
+        isCurrent:()=>this.knowledgeGeneration===knowledgeGeneration
+          && this.config.activeContextNode.contextId===contextId
+          && this.config.conversationContext?.securityScope===knowledgeScope
+          && !!knowledgeClient && this.geminiLiveClient===knowledgeClient,
+        apply:data=>{this.conversationKnowledge=data;this.geminiLiveClient?.updateConversationContext({...this.config.conversationContext || this.config.activeContextNode,knowledge:data});},
+        unavailable:()=>this.log('PRESENCE_KNOWLEDGE_BACKGROUND_UNAVAILABLE'),
+      });
     }
     let capturedTurnConfig = this.config;
     this.geminiLiveClient = new GeminiLiveClient({
       relayUrl,
       allowLegacyQuickReads: this.config.allowLegacyQuickReads,
       playbackOnly: this.config.playbackOnly,
-      beforeMicrophone: contextReady ? () => contextReady! : undefined,
+      beforeMicrophone: knowledgeHydration?.beforeMicrophone,
       conversation: this.config.usePersistentConversation ? {
         context: this.config.conversationContext || this.config.activeContextNode,
         onExitRequested: () => this.stop(),
@@ -1041,6 +1051,7 @@ export class VoiceSessionController {
       }
     });
 
+    knowledgeClient=this.geminiLiveClient;
     this.geminiLiveClient.start();
     return true;
   }
@@ -1123,6 +1134,7 @@ export class VoiceSessionController {
    * Finaliza e limpa completamente todos os recursos abertos na sessão.
    */
   public stop() {
+    this.knowledgeGeneration++;
     this.log('VOICE_SESSION_STOPPED');
     this.advanceTurn({ type: 'session_stopped' });
     this.transition('idle');

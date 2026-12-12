@@ -410,8 +410,8 @@ export function ModularWorkspaceChrome({
             <span className="pulso-modular-focus-caption">
               foco · {FOCUS_PANEL_LABELS[focusedPanel]}
             </span>
-            <button type="button" data-modular-close-panel={focusedPanel} aria-label={focusedPanel === 'chat' ? 'fechar conversa' : focusedPanel === 'companion' ? 'fechar segunda bancada' : 'fechar bancada'}
-              onClick={() => { if(focusedPanel==='chat')onCloseChat();else if(focusedPanel==='bench')onCloseBench();else if(focusedPanel==='companion')onCloseCompanion(); }} className="pulso-modular-whisper-btn" hidden={focusedPanel==='mesa'||(focusedPanel==='chat'&&hasSplitChats)}><X size={14}/></button>
+            {focusedPanel!=='mesa'&&!(focusedPanel==='chat'&&hasSplitChats)&&<button type="button" data-modular-close-panel={focusedPanel} aria-label={focusedPanel === 'chat' ? 'fechar conversa' : focusedPanel === 'companion' ? 'fechar segunda bancada' : 'fechar bancada'}
+              onClick={() => { if(focusedPanel==='chat')onCloseChat();else if(focusedPanel==='bench')onCloseBench();else if(focusedPanel==='companion')onCloseCompanion(); }} className="pulso-modular-whisper-btn" ><X size={14}/></button>}
             <button
               ref={exitFocusButtonRef}
               type="button"

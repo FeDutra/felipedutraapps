@@ -48,3 +48,11 @@ export function canContinueConversation(previous: {contextId:string;securityScop
   if (previous.securityScope || next.securityScope) return !!previous.securityScope && previous.securityScope===next.securityScope;
   return previous.contextId===next.contextId;
 }
+
+/** Only the authenticated shell's internally consistent native scope can bypass knowledge hydration. */
+export function hasReadyNativeWorkspace(context: {securityScope?:string;surface?:unknown}|undefined) {
+ const surface=context?.surface as Partial<LiveWorkspaceSnapshot>|undefined;
+ return !!surface && surface.schema===1 && typeof surface.scope?.ownerId==='string' && surface.scope.ownerId.length>0
+   && typeof surface.scope.profileId==='string' && surface.scope.profileId.length>0
+   && context?.securityScope===securityScope(surface.scope) && Array.isArray(surface.surfaces);
+}

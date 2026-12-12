@@ -14,8 +14,12 @@ Somente com `workspace_diagnostics=1`, `window.__PULSO_WORKSPACE__()` retorna ID
 
 ## Provas e limites
 
-Seis testes de domínio: isolamento/imutabilidade, alvo/revisão/rascunho/escopo, relações explícitas, continuidade segura, snapshot→lane→mensagem do provider sem executor e alvo tardio original. Gates voz/glifos. Lótus prova build, navegador autenticado e provider real independentemente.
+Onze testes de domínio: isolamento/imutabilidade, alvo/revisão/rascunho/escopo, relações explícitas, continuidade segura, snapshot→lane→mensagem do provider sem executor e alvo tardio original. Também: conhecimento remoto lento/falho não bloqueia microfone com identidade nativa consistente; legado continua exigindo bootstrap; resposta tardia de outra conexão/perfil é descartada; patches de contexto não reenviam histórico/memória inalterados. Gates voz/glifos. Lótus prova build, navegador autenticado e provider real independentemente.
 
 Não é visão: pixels=false e status explícito indisponível. Não há captura do computador externo, helper Tauri, stream de vídeo, edição direta realtime nova, medição de voz subsegundo, homologação física ou paridade de todos os motores. Estado compartilhado usa código compatível com web/Tauri, mas app instalado não foi alterado.
 
 Mesma bancada/contexto duplicada simultaneamente continua não suportada no layout vigente; eventos são admitidos somente se houver instância app/context única. Registro é em memória; objetos continuam nas fontes canônicas. Fechamento chat remove apenas × global duplicado no split; solo conserva um ×; seta recolher permanece; último chat recolhe preservando rascunho.
+
+## Refinamento de latência e transporte
+
+O bootstrap remoto de conhecimento agora roda em paralelo quando o snapshot nativo carrega UID/perfil consistentes com securityScope. Falha não bloqueia a conversa local; ausência de identidade nativa preserva gate legado. Generation/instância do cliente, conversa e escopo validam toda chegada tardia. Contexto enviado ao provider substitui somente campos mudados (null limpa); mudança de conversa faz reset completo. Nenhuma atualização de contexto fecha turno de usuário.

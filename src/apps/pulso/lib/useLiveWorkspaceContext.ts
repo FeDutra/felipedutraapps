@@ -85,7 +85,7 @@ export function useLiveWorkspaceContext(scope:WorkspaceScope, descriptors:Surfac
   const surfaces=descriptors.map(d=>{
    const candidate=observationsRef.current[d.id],observation=candidate?.scopeKey===scopeKey?candidate:undefined,binding=observation?.binding,view=observation?.view;
    const validBinding=binding?.app===d.app&&binding?.contextId===d.contextId?binding:undefined;
-   const validView=view?.app===d.app&&view?.contextId===d.contextId?view:undefined;
+   const validView=view?.app===d.app&&view?.contextId===d.contextId&&(!binding?.projectId||!view?.projectId||binding.projectId===view.projectId)?view:undefined;
    const projectId=String(validBinding?.projectId||validView?.projectId||'')||undefined;
    const selected=referenceData(validBinding?.selection||validView?.selection||d.selection);
    return {id:d.id,kind:d.kind,app:d.app,contextId:d.contextId,ambiente:d.ambiente,visible:d.visible,
@@ -106,7 +106,7 @@ export function useLiveWorkspaceContext(scope:WorkspaceScope, descriptors:Surfac
  useEffect(()=>{
   // Deliberately opt-in diagnostic projection: identifiers/capabilities only, never selected text or drafts.
   if(new URLSearchParams(window.location.search).get('workspace_diagnostics')!=='1')return;
-  const inspect=(options?:{includeText?:boolean})=>options?.includeText?snapshotRef.current:({...snapshotRef.current,surfaces:snapshotRef.current.surfaces.map(({selection,draft,...s})=>({...s,hasSelection:!!selection,draftChars:draft?.length||0}))});
+  const inspect=(options?:{includeText?:boolean})=>options?.includeText?snapshotRef.current:({...snapshotRef.current,surfaces:snapshotRef.current.surfaces.map(({selection,draft,...s})=>({...s,hasObjectSelection:!!selection,hasTextSelection:!!(selection&&typeof selection==='object'&&'selectedText' in selection),draftChars:draft?.length||0}))});
   Object.defineProperty(window,'__PULSO_WORKSPACE__',{configurable:true,value:inspect});
   return()=>{delete (window as unknown as Record<string,unknown>).__PULSO_WORKSPACE__;};
  },[]);

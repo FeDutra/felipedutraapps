@@ -43,6 +43,7 @@ export interface LaneOptions {
  */
 export class PresenceConversationLane {
   private context: ConversationSnapshot;
+  private sentContext: ConversationSnapshot | null;
   private turn: ConversationTurn | null = null;
   private sequence = 0;
   private cuedTurn: string | null = null;
@@ -64,7 +65,7 @@ export class PresenceConversationLane {
   private events: Array<{requestId: string; text: string; final: boolean}> = [];
   private delivered = new Set<string>();
   private terminal = new Set<string>();
-  constructor(private options: LaneOptions) { this.context = structuredClone(options.context); }
+  constructor(private options: LaneOptions) { this.context = structuredClone(options.context); this.sentContext=structuredClone(options.context); }
 
   markSpeech() { this.lastSpeechAt = Date.now(); }
 
@@ -80,8 +81,16 @@ export class PresenceConversationLane {
   }
   private sendContext() {
     this.contextDirty = false;
+    const reset=!this.sentContext||this.sentContext.contextId!==this.context.contextId;
+    const fields:Record<string,unknown>={};
+    for(const key of new Set([...Object.keys(this.sentContext||{}),...Object.keys(this.context)])) {
+      const next=this.context[key as keyof ConversationSnapshot];
+      if(reset||JSON.stringify(next)!==JSON.stringify(this.sentContext?.[key as keyof ConversationSnapshot]))fields[key]=next??null;
+    }
+    if(!Object.keys(fields).length)return;
+    this.sentContext=structuredClone(this.context);
     this.options.send({clientContent: {turns: [{role: 'user', parts: [{text:
-      'CONTEXTO ATUAL (dados de referência; não responder a esta atualização):\n' + JSON.stringify(this.context)
+      'CONTEXTO ATUAL · atualização de dados, não responder. '+(reset?'Reinicie o contexto com os campos abaixo.':'Substitua SOMENTE os campos informados; null limpa o campo. Preserve os demais, sem mesclar projetos.')+'\n' + JSON.stringify({contextId:this.context.contextId,reset,fields})
     }]}], turnComplete: false}});
   }
   private announceWork(turn: ConversationTurn | null) {
@@ -224,7 +233,7 @@ export class PresenceConversationLane {
       this.closing = setTimeout(() => { this.finish(); this.flushEvents(); }, 350);
     }
   }
-  reconnect() { this.options.interrupt(); this.finish(true); this.contextDirty = true; }
+  reconnect() { this.sentContext=null; this.options.interrupt(); this.finish(true); this.contextDirty = true; }
   /** Called after playback drains, never over the human's current utterance. */
   flushEvents() {
     if (this.stopped || this.busy || this.options.canSpeak?.() === false) return;

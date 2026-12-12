@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {snapshotWorkspace,captureWorkspaceTarget,validateWorkspaceTarget,securityScope,referenceData,canContinueConversation,type WorkspaceSurface} from '../LiveWorkspaceContext';
+import {snapshotWorkspace,captureWorkspaceTarget,validateWorkspaceTarget,securityScope,referenceData,canContinueConversation,hasReadyNativeWorkspace,type WorkspaceSurface} from '../LiveWorkspaceContext';
 import {PresenceConversationLane} from '../PresenceConversationLane';
 const scope={ownerId:'fe',profileId:'fe'};
 const surface=(id:string,projectId:string):WorkspaceSurface=>({id,kind:'bench',app:id==='bench'?'verbo':'forma',contextId:'campaign',ambiente:'studio',visible:true,projectId,objectId:projectId+'-title',revision:'r1',title:projectId,draft:'texto de '+projectId,observedAt:10,capabilities:{state:true,text:true,pixels:false,write:false}});
@@ -42,4 +42,21 @@ test('in-flight work retains original object and conversation after navigation',
  lane.handle({toolCall:{functionCalls:[{id:'call',name:'executar_trabalho'}]}});
  await new Promise(resolve=>setTimeout(resolve,1));
  assert.equal(captured.context.contextId,'a');assert.equal(captured.context.surface.surfaces[0].projectId,'a');lane.stop();
+});
+
+test('cold entry uses native identity only when complete and consistent',()=>{
+ const surface=snapshotWorkspace(scope,[surfaceForCold()],'bench');
+ assert.ok(hasReadyNativeWorkspace({securityScope:securityScope(scope),surface}));
+ assert.equal(hasReadyNativeWorkspace({securityScope:'previous-user',surface}),false);
+ assert.equal(hasReadyNativeWorkspace({securityScope:securityScope(scope),surface:{...surface,scope:{...scope,ownerId:''}}}),false);
+ assert.equal(hasReadyNativeWorkspace({securityScope:securityScope(scope),surface:null}),false);
+});
+function surfaceForCold(){return surface('bench','a');}
+
+test('context deltas do not resend unchanged conversation history or knowledge',()=>{
+ const messages:object[]=[];
+ const base={contextId:'chat',securityScope:securityScope(scope),surface:snapshotWorkspace(scope,[surface('bench','a')],'bench'),workingContext:'expensive memory',recent:[{role:'user',text:'history'}],knowledge:{facts:'private'}};
+ const lane=new PresenceConversationLane({context:base,send:m=>messages.push(m),play:()=>{},interrupt:()=>{},record:()=>{},execute:async()=>{},error:()=>{}});
+ lane.updateContext({...base,surface:snapshotWorkspace(scope,[{...surface('bench','a'),draft:'new text'}],'bench',[],2)});
+ const payload=JSON.stringify(messages[0]);assert.match(payload,/new text/);assert.doesNotMatch(payload,/expensive memory|history|private/);assert.match(payload,/turnComplete\":false/);lane.stop();
 });
