@@ -346,7 +346,9 @@ export function ModularWorkspaceChrome({
       if (event.key !== 'Tab' || event.defaultPrevented) return;
       const panelSelector = focusedPanel === 'mesa'
         ? '[data-modular-panel="mesa"], .pulso-mesa-shell'
-        : `[data-modular-panel="${focusedPanel}"]`;
+        : focusedPanel === 'chat'
+          ? '[data-modular-panel="chat"], .pulso-composer-shell'
+          : `[data-modular-panel="${focusedPanel}"]`;
       const roots = [...document.querySelectorAll<HTMLElement>(panelSelector),
         ...document.querySelectorAll<HTMLElement>('[data-modular-focus-bar], [role="dialog"][aria-modal="true"]')];
       const controls = [...new Set(roots.flatMap(root => [...root.querySelectorAll<HTMLElement>(
