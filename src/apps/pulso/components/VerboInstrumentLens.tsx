@@ -13,7 +13,7 @@ export function VerboInstrumentLens({items,value,onSelect,children}:{items:Instr
  const close=(focus=true)=>{const trigger=value?buttons.current.get(value):null;onSelect(null);if(focus)trigger?.focus();};
  useEffect(()=>{
   if(!value)return;
-  const sync=()=>{const trigger=buttons.current.get(value),root=rail.current?.closest('[data-verbo-pilot]');if(!trigger||!root)return;const r=trigger.getBoundingClientRect(),bounds=root.getBoundingClientRect(),viewport=window.visualViewport,w=viewport?.width||innerWidth,h=viewport?.height||innerHeight,top=Math.max(12,bounds.top),bottom=Math.min(h-12,bounds.bottom),width=Math.min(350,w-32);setPosition({left:w<=760?(w-width)/2:Math.max(12,Math.min(r.left-width-12,w-width-12)),top,width,maxHeight:Math.max(100,(w<=760?Math.min(bottom,r.top-12):bottom)-top)});};
+  const sync=()=>{const trigger=buttons.current.get(value),root=rail.current?.closest('[data-verbo-pilot]');if(!trigger||!root)return;const r=trigger.getBoundingClientRect(),bounds=root.getBoundingClientRect(),viewport=window.visualViewport,w=viewport?.width||innerWidth,h=viewport?.height||innerHeight,top=Math.max(12,bounds.top),bottom=Math.min(h-12,bounds.bottom),compact=bounds.width<=760,width=Math.max(120,Math.min(350,bounds.width-32,w-32)),left=compact?bounds.left+(bounds.width-width)/2:Math.max(bounds.left+12,Math.min(r.left-width-12,bounds.right-width-12));setPosition({left:Math.max(12,Math.min(left,w-width-12)),top,width,maxHeight:Math.max(100,(compact?Math.min(bottom,r.top-12):bottom)-top)});};
   sync();panel.current?.focus();
   const root=rail.current?.closest('[data-verbo-pilot]'),resize=new ResizeObserver(sync);
   if(root)resize.observe(root);
