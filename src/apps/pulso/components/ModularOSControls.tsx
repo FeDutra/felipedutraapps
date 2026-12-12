@@ -56,6 +56,7 @@ export function AmbienteSpacesBar({
             data-ambiente-space={id}
             aria-current={active ? 'page' : undefined}
             aria-label={AMBIENTE_LABELS[id]}
+            title={AMBIENTE_LABELS[id]}
             onClick={event => {
               event.stopPropagation();
               onSelect(id);
@@ -476,7 +477,7 @@ export function ModularWorkspaceChrome({
           style={{
             left: `${Math.max(120, Math.round(geometry.chatLeft + geometry.chatWidth - 8))}px`,
             transform: 'translateX(-100%)',
-            top: '4rem',
+            top: 'var(--pulso-chat-controls-top, 4rem)',
           }}
         >
           {geometry.canCollapseChat && isTwoPane && (

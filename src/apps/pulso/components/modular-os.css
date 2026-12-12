@@ -888,3 +888,20 @@
    top:7.5rem!important;
  }
 }
+
+/* Fe · 12/12/2026: center relative to the viewport, not neighboring controls. */
+@media(min-width:768px){
+ .pulso-agent-rail{top:0;bottom:0;justify-content:center}
+ .pulso-agent-rail-list{max-height:calc(100dvh - 48px)}
+ .pulso-modular-spaces{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);flex:none;width:max-content;max-width:calc(100vw - 32px);justify-content:center}
+}
+/* Narrow desktops retain every environment on its own centered row. */
+@media(min-width:768px) and (max-width:1279px){
+ [data-pulso-navigation-root][data-modular-os="true"]{--pulso-modular-top:8.25rem;--pulso-chat-controls-top:6.5rem}
+ .pulso-modular-spaces{top:44px;transform:translateX(-50%);gap:clamp(.45rem,1.4vw,1rem)}
+ .pulso-modular-pane-whisper{top:6.5rem}
+ [data-pulso-navigation-root][data-modular-os="true"] [data-testid="pulso-split-grid"]{top:9.5rem!important}
+ body[data-pulso-modular-os="true"] > .pulso-mesa-shell,
+ body[data-pulso-modular-os="true"] .pulso-mesa-shell[data-eixo-verbo-mesa="true"],
+ body[data-pulso-modular-os="true"] .pulso-mesa-shell[data-eixo-project-mesa]{top:8.25rem!important}
+}

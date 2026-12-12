@@ -1,9 +1,9 @@
 
 .host{position:relative;isolation:isolate}
-.host :global(.production-bench){grid-template-columns:180px minmax(0,1fr) 68px!important;grid-template-rows:minmax(0,1fr)!important;grid-template-areas:"library work tools"!important}
-.host :global(.production-bench[data-left="false"]){grid-template-columns:0 minmax(0,1fr) 68px!important}
+.host :global(.production-bench){grid-template-columns:180px minmax(0,1fr) 68px!important;grid-template-rows:auto minmax(0,1fr)!important;grid-template-areas:"toggle navigation tools" "library work tools"!important}
+.host :global(.production-bench[data-left="false"]){grid-template-columns:52px minmax(0,1fr) 68px!important;grid-template-areas:"toggle navigation tools" "work work tools"!important}
 .host :global(.production-tools){position:absolute;z-index:25;right:76px;top:12px;bottom:12px;width:min(350px,calc(100% - 100px));border:0;border-radius:24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.48);padding:16px 22px;color:inherit;box-shadow:0 12px 50px rgb(0 0 0/.06)}
-.libraryTrigger{position:absolute;z-index:18;left:10px;top:10px;width:44px;height:44px;justify-content:center;border-radius:50%;background:rgb(var(--pulso-surface-rgb,15 15 15)/.16);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.libraryTrigger{grid-area:toggle;position:relative;z-index:18;place-self:start;margin:2px 8px;width:44px;height:44px;justify-content:center;border-radius:50%;background:rgb(var(--pulso-surface-rgb,15 15 15)/.16);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 .instrumentDock{position:absolute;z-index:20;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:8px;max-height:calc(100% - 24px);overflow:auto;padding:3px}
 .instrumentDock :global(.production-tool-rail){display:flex;flex-direction:column;gap:8px;padding:0}
 .instrumentDock :global(.production-tool-button),.fallbackInstrument{flex:0 0 50px;width:50px;min-height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px;border:0;border-radius:50%;background:rgb(var(--pulso-surface-rgb,15 15 15)/.18);color:inherit;box-shadow:inset 0 0 0 1px rgb(var(--pulso-ink-rgb,251 249 245)/.04)}
@@ -12,16 +12,23 @@
 .instrumentDock :global(button:focus-visible),.libraryTrigger:focus-visible{outline:1px solid currentColor;outline-offset:3px}
 .toolsHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px;font-size:11px}
 .toolsHeading button{width:44px;height:44px;justify-content:center}
-.host :global(.production-bench[data-compact="true"]){display:flex;flex-direction:column;overflow:hidden;padding-bottom:64px}
-.host :global(.production-bench[data-compact="true"] .production-library){position:absolute;z-index:24;top:8px;left:12px;right:12px;bottom:68px;width:auto;max-height:none;border:0;border-radius:24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.48);padding:18px 20px}
-.host :global(.production-bench[data-compact="true"] .production-tools){position:absolute;top:8px;left:12px;right:12px;bottom:68px;width:auto;max-width:none;height:auto;padding:16px 20px}
+.host :global(.production-bench[data-compact="true"]){display:grid;grid-template-columns:52px minmax(0,1fr)!important;grid-template-rows:52px minmax(0,1fr) 64px!important;grid-template-areas:"toggle navigation" "work work" "tools tools"!important;overflow:hidden;padding:0}
+.host :global(.production-bench[data-compact="true"] .production-library){position:absolute;z-index:24;top:60px;left:12px;right:12px;bottom:68px;width:auto;max-height:none;border:0;border-radius:24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.48);padding:18px 20px}
+.host :global(.production-bench[data-compact="true"] .production-tools){position:absolute;top:60px;left:12px;right:12px;bottom:68px;width:auto;max-width:none;height:auto;padding:16px 20px}
 .host :global(.production-bench[data-compact="true"] .production-work){flex:1;min-height:0;overflow:auto}
-.host :global(.production-bench[data-compact="true"]) .libraryTrigger{top:8px;left:8px}
+.host :global(.production-bench[data-compact="true"]) .libraryTrigger{margin:4px}
 .host :global(.production-bench[data-compact="true"]) .instrumentDock{left:50%;right:auto;top:auto;bottom:6px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);max-height:58px;overflow-x:auto;overflow-y:hidden;flex-direction:row;padding:3px 6px}
 .host :global(.production-bench[data-compact="true"]) .instrumentDock :global(.production-tool-rail){flex-direction:row}
 @media(prefers-reduced-motion:reduce){.instrumentDock :global(.production-tool-button),.fallbackInstrument{transition:none}}
 
-/* The library trigger and the native view picker share one mobile row. */
-.host :global(.production-bench[data-compact="true"] .production-work > .bench-mobile-select){margin-left:60px;width:calc(100% - 76px);min-height:60px;font-size:13px!important}
+/* The toggle owns a grid slot, never the editor or its first action. */
+.navigation{grid-area:navigation;min-width:0;min-height:48px;overflow:hidden;align-self:center}
+.navigation :global(.bench-top-menu){position:relative;top:auto;flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;min-height:48px;padding:4px 16px;scrollbar-width:thin}
+.navigation :global(.bench-top-menu button){flex:none}
+.host :global(.production-bench[data-compact="true"]) .navigation :global(.bench-top-menu){display:none}
+.host :global(.production-bench[data-compact="true"]) .navigation :global(.bench-mobile-select){display:block;width:100%;min-height:48px;margin:0;padding:8px 12px;font-size:13px!important}
+.host :global(.production-bench[data-compact="false"]) .navigation :global(.bench-mobile-select){display:none}
+.host :global(.production-library){min-height:0}
+
 .libraryHeading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;font-size:11px}
 .libraryHeading button{width:44px;min-height:44px;justify-content:center}
