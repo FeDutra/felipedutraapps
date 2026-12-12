@@ -7910,7 +7910,14 @@ ${data.transcription}`, {
   }
 
 
-  const composerClearanceFor = (left:number,width:number) => modularGeometry.chatVisible && !focusedPanel && !ambientePickerOpen && !immersivePresence && left < windowWidth/2+288 && left+width > windowWidth/2-288 ? composerDockHeight+12 : 0;
+  // Reserve occupied interaction areas, without moving the orb or the composer.
+  const composerClearanceFor = (left:number,width:number) => {
+    if(focusedPanel||ambientePickerOpen||immersivePresence)return 0;
+    let clearance=modularGeometry.chatVisible&&left<windowWidth/2+288&&left+width>windowWidth/2-288?composerDockHeight+12:0;
+    if(orbInWorkspace){const half=workspaceOrb.hitSize/2,top=cornerOrb.y-half,bottom=cornerOrb.y+half;
+      if(left<cornerOrb.x+half&&left+width>cornerOrb.x-half&&top<windowHeight-22-clearance&&bottom>windowHeight-90-clearance)clearance=Math.max(clearance,windowHeight-top+12);}
+    return clearance;
+  };
   const modularRootStyle: React.CSSProperties | undefined = modularDesktopActive
     ? ({
         '--pulso-primary-composer-clearance': `${composerClearanceFor(modularGeometry.benchLeft,modularGeometry.benchWidth)}px`,
