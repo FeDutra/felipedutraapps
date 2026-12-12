@@ -7454,7 +7454,7 @@ ${data.transcription}`, {
             y: windowHeight - (windowWidth < 768 ? 86 : 76),
           }
         : orbHomeCenter;
-  const orbInWorkspace = !immersivePresence&&(modularDesktopActive ? (modularGeometry.mode !== 'solo-chat' || compactPresence) : (!liveExpanded || compactPresence));
+  const orbInWorkspace = !immersivePresence&&(modularDesktopActive ? (modularGeometry.mode !== 'solo-chat' || compactPresence || hasSplitChats) : (!liveExpanded || compactPresence));
   const compactWorkspaceOrb=orbInWorkspace&&windowWidth<768;
   const workspaceOrb = workspaceOrbSize(windowWidth < 768, compactPresence);
   const cornerHome=cornerOrbGeometry(modularDesktopActive ? Math.max(MODULAR_DESKTOP_MIN_WIDTH, windowWidth - MODULAR_RAIL_WIDTH) : windowWidth, windowHeight);
