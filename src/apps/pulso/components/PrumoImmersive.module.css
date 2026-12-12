@@ -66,3 +66,10 @@
  .toolPanel{position:absolute;left:4px;right:4px;top:auto;bottom:76px;width:auto;max-height:max(120px,calc(100cqh - 200px))}
  .hub{width:44px;height:44px}
 }
+
+/* Narrow columns use their own width; viewport media queries miss split benches. */
+@container (max-width:380px){
+ .identity{top:72px;left:20px;right:20px;transform:none;align-items:flex-start;font-size:13px;white-space:normal}
+ .surface{padding-top:140px;padding-inline:20px}
+ .libraryPanel{top:120px}
+}

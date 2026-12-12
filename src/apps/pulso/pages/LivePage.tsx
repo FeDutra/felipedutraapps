@@ -2276,11 +2276,10 @@ function LivePageContent() {
   const activeBenchId: DockBenchId | null = isStudioHome ? null : (activeMiniapp || (isTramaOpen ? 'trama' : isEixoOpen ? 'eixo' : pendingBench));
   primaryBenchEventRef.current = {id:activeBenchId,contextId:workspaceNode?.contextId};
   const isDesktopViewport = windowWidth >= MODULAR_DESKTOP_MIN_WIDTH;
-  const prumoFocusModeActive = isDesktopViewport && pendingBench === 'prumo' && prumoRecordsFocused && !isStudioHome && !ambientePickerOpen;
   const presenceLanding=!isDesktopViewport&&isStudioHome&&!agentDockRequested&&!liveExpanded&&!ambientePickerOpen;
   const immersivePresence=(voiceImmersivePresence||presenceLanding)&&!ambientePickerOpen;
   immersiveVoiceRef.current=immersivePresence;
-  const modularDesktopActive = isDesktopViewport && !immersivePresence && !isAtelieActive && !isEstudioActive && !prumoFocusModeActive;
+  const modularDesktopActive = isDesktopViewport && !immersivePresence && !isAtelieActive && !isEstudioActive;
   const isBenchHidden = modularDesktopActive ? (isStudioHome || modularLayout.benchCollapsed) : (isStudioHome || liveExpanded);
   const hideOrbForDock=ambientePickerOpen||(!modularDesktopActive&&!liveExpanded&&isStudioHome&&agentDockRequested);
   const eligibleCompanion: CompanionPilotBenchId | null = modularDesktopActive
@@ -7818,7 +7817,7 @@ ${data.transcription}`, {
   // The standard composer is ready on entry in every bench, including mobile.
   const mobileHeaderOrb=mobileLiveOrb||compactWorkspaceOrb;
   const mobileBenchCollapsed=false;
-  const prumoFocusVisible=windowWidth>=768&&pendingBench==='prumo'&&prumoRecordsFocused&&!isBenchHidden&&!ambientePickerOpen&&!immersivePresence;
+  const prumoFocusVisible=!modularDesktopActive&&windowWidth>=768&&pendingBench==='prumo'&&prumoRecordsFocused&&!isBenchHidden&&!ambientePickerOpen&&!immersivePresence;
   const prumoChatInLive=false;
   const benchBottom=modularDesktopActive
     ? 16
