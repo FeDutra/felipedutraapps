@@ -852,3 +852,8 @@
  /* Modular chrome owns the single panel close action; classical/mobile keeps its header close. */
  [data-pulso-navigation-root][data-modular-os="true"] :is([data-modular-panel="bench"],[data-modular-panel="companion"]) [data-miniapp-close="true"] {display:none;}
 }
+
+@media(min-width:768px){
+ /* A settled filter:blur(0) is still a Backdrop Root and prevents the menu lens from reading chat. */
+ [data-pulso-navigation-root][data-modular-os="true"] [data-modular-area-sidebar].pulso-visible {filter:none;z-index:70;}
+}
