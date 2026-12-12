@@ -6,10 +6,10 @@
  */
 
 import type { AmbienteView } from './ambientes';
-import type { DockBenchId } from './ambienteDocks';
+import { benchesForAmbiente, DOCK_BENCHES, type DockBenchId } from './ambienteDocks';
 
 export const MODULAR_DESKTOP_MIN_WIDTH = 768;
-export const MODULAR_RAIL_WIDTH = 58;
+export const MODULAR_RAIL_WIDTH = 88;
 export const MODULAR_EDGE_GUTTER = 12;
 export const MODULAR_COLLAPSED_TAB_WIDTH = 28;
 export const MODULAR_MIN_CHAT_WIDTH = 280;
@@ -19,7 +19,12 @@ export const MODULAR_KEYBOARD_STEP_PX = 24;
 export const MODULAR_KEYBOARD_LARGE_STEP_PX = 64;
 
 export type ModularFocusPanel = 'chat' | 'bench' | 'companion' | 'mesa';
-export type CompanionPilotBenchId = 'eixo' | 'verbo';
+export type CompanionPilotBenchId = DockBenchId;
+
+export function canOpenCompanion(ambiente: AmbienteView, primary: DockBenchId | null, target: DockBenchId): boolean {
+  const members = benchesForAmbiente(ambiente);
+  return Boolean(primary && primary !== target && members.includes(primary) && members.includes(target) && DOCK_BENCHES[target]?.status === 'ready' && (target !== 'lastro' || ambiente === 'self' || ambiente === 'business'));
+}
 
 /**
  * Bounded two-bench coexistence pilot: EIXO + VERBO in Studio only
@@ -164,8 +169,8 @@ export function computeModularColumns(
   const hasMesa = flags.hasMesa;
   const mesaVisible = hasMesa && !layout.mesaCollapsed;
   const hasThirdCol = mesaVisible || companionVisible;
-  const canCollapseChat = benchVisible || mesaVisible;
-  const chatVisible = canCollapseChat ? !layout.chatCollapsed : true;
+  const canCollapseChat = true;
+  const chatVisible = !layout.chatCollapsed;
 
   if (flags.browserExpanded && hasMesa && !layout.mesaCollapsed) {
     const usableLeft = MODULAR_EDGE_GUTTER;
@@ -212,7 +217,7 @@ export function computeModularColumns(
       usableWidth: Math.max(320, safeViewport - rightInset),
       chatLeft: 0,
       chatWidth: Math.max(320, safeViewport - rightInset),
-      chatVisible: true,
+      chatVisible,
       benchLeft: 0,
       benchWidth: 0,
       benchVisible: false,
@@ -228,7 +233,7 @@ export function computeModularColumns(
       chatPercent: 100,
       benchPercent: 0,
       mesaPercent: 0,
-      canCollapseChat: false,
+      canCollapseChat: true,
       canCollapseMesa: hasMesa,
     };
   }
@@ -340,7 +345,7 @@ export function computeModularColumns(
       usableWidth,
       chatLeft: usableLeft,
       chatWidth,
-      chatVisible: true,
+      chatVisible,
       benchLeft: 0,
       benchWidth: 0,
       benchVisible: false,

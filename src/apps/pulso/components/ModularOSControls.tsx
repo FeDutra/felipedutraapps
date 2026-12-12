@@ -9,6 +9,7 @@ import { AgentGlyph } from './AgentGlyph';
 import { AmbienteGlyph } from './AmbientePicker';
 import {
   companionPairForBench,
+  canOpenCompanion,
   MODULAR_KEYBOARD_LARGE_STEP_PX,
   MODULAR_KEYBOARD_STEP_PX,
   type CompanionPilotBenchId,
@@ -119,7 +120,7 @@ export function AgentVerticalRail({
           const isPrimaryVisible = isPrimary && !benchCollapsed;
           const isPrimaryHidden = isPrimary && benchCollapsed;
           const isCompanion = companionBenchId === id;
-          const canAddAsCompanion = eligibleCompanion === id && !isCompanion;
+          const canAddAsCompanion = canOpenCompanion(ambiente, activeBench, id) && !isCompanion;
           const statusNote = spec.status === 'planned' ? ' · em preparação' : '';
           const actionLabel = isPrimaryVisible
             ? `ocultar ${identity.name} mantendo edição`
@@ -152,7 +153,9 @@ export function AgentVerticalRail({
                   onSelectBench(id);
                 }}
                 onContextMenu={event => {
-                  if (!canAddAsCompanion || !ready) return;
+                  if (!ready) return;
+                  if (!activeBench) {event.preventDefault();event.stopPropagation();onSelectBench(id);return;}
+                  if (!canAddAsCompanion) return;
                   event.preventDefault();
                   event.stopPropagation();
                   onAddCompanion(id as CompanionPilotBenchId);
@@ -294,6 +297,9 @@ interface ModularWorkspaceChromeProps {
   eligibleCompanion: CompanionPilotBenchId | null;
   onFocusPanel: (panel: ModularFocusPanel | null) => void;
   onAddCompanion: (id: CompanionPilotBenchId) => void;
+  onCloseChat: () => void;
+  onCloseBench: () => void;
+  onCloseCompanion: () => void;
   onToggleChatCollapse: () => void;
   onApplyPreset: (preset: ModularPreset) => void;
   onResize: (boundary: 'chat' | 'mesa', clientX: number) => void;
@@ -319,6 +325,9 @@ export function ModularWorkspaceChrome({
   eligibleCompanion,
   onFocusPanel,
   onAddCompanion,
+  onCloseChat,
+  onCloseBench,
+  onCloseCompanion,
   onToggleChatCollapse,
   onApplyPreset,
   onResize,
@@ -399,6 +408,8 @@ export function ModularWorkspaceChrome({
             <span className="pulso-modular-focus-caption">
               foco · {FOCUS_PANEL_LABELS[focusedPanel]}
             </span>
+            <button type="button" data-modular-close-panel={focusedPanel} aria-label={focusedPanel === 'chat' ? 'fechar conversa' : focusedPanel === 'companion' ? 'fechar segunda bancada' : 'fechar bancada'}
+              onClick={() => { if(focusedPanel==='chat')onCloseChat();else if(focusedPanel==='bench')onCloseBench();else if(focusedPanel==='companion')onCloseCompanion(); }} className="pulso-modular-whisper-btn" hidden={focusedPanel==='mesa'}><X size={14}/></button>
             <button
               ref={exitFocusButtonRef}
               type="button"
@@ -461,7 +472,7 @@ export function ModularWorkspaceChrome({
           style={{
             left: `${Math.max(
               16,
-              Math.round(geometry.chatLeft + geometry.chatWidth - (geometry.canCollapseChat ? 96 : 36)),
+              Math.round(geometry.chatLeft + geometry.chatWidth - (geometry.canCollapseChat ? 128 : 68)),
             )}px`,
           }}
         >
@@ -507,6 +518,7 @@ export function ModularWorkspaceChrome({
           >
             <Maximize2 size={11} strokeWidth={1.5} />
           </button>
+          <button type="button" data-modular-close-panel="chat" aria-label="fechar conversa" title="Fechar este painel de conversa" onClick={event=>{event.stopPropagation();onCloseChat();}} className="pulso-modular-whisper-btn"><X size={13} strokeWidth={1.5}/></button>
           {geometry.canCollapseChat && (
             <button
               type="button"
@@ -535,7 +547,7 @@ export function ModularWorkspaceChrome({
               Math.round(
                 geometry.benchLeft
                   + geometry.benchWidth
-                  - (eligibleCompanion && !geometry.companionVisible ? 116 : 36),
+                  - (eligibleCompanion && !geometry.companionVisible ? 148 : 68),
               ),
             )}px`,
           }}
@@ -570,6 +582,7 @@ export function ModularWorkspaceChrome({
           >
             <Maximize2 size={11} strokeWidth={1.5} />
           </button>
+          <button type="button" data-modular-close-panel="bench" aria-label="fechar bancada" onClick={event=>{event.stopPropagation();onCloseBench();}} className="pulso-modular-whisper-btn"><X size={13} strokeWidth={1.5}/></button>
         </div>
       )}
 
@@ -581,7 +594,7 @@ export function ModularWorkspaceChrome({
           style={{
             left: `${Math.max(
               geometry.companionLeft + 8,
-              Math.round(geometry.companionLeft + geometry.companionWidth - 36),
+              Math.round(geometry.companionLeft + geometry.companionWidth - 68),
             )}px`,
           }}
         >
@@ -599,6 +612,7 @@ export function ModularWorkspaceChrome({
           >
             <Maximize2 size={11} strokeWidth={1.5} />
           </button>
+          <button type="button" data-modular-close-panel="companion" aria-label="fechar segunda bancada" onClick={event=>{event.stopPropagation();onCloseCompanion();}} className="pulso-modular-whisper-btn"><X size={13} strokeWidth={1.5}/></button>
         </div>
       )}
 

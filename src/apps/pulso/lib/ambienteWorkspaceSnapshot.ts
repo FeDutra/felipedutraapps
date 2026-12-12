@@ -2,7 +2,7 @@ import { isAmbiente, type AmbienteId } from './ambientes';
 import { benchesForAmbiente, type DockBenchId } from './ambienteDocks';
 import { contextInClientProfile, type ClientProfile } from './clientProfiles';
 import {
-  companionPairForBench,
+  canOpenCompanion,
   DEFAULT_MODULAR_LAYOUT,
   sanitizeModularLayout,
   type CompanionPilotBenchId,
@@ -295,19 +295,19 @@ export function validateWorkspaceSnapshot(
 
   // Validate bounded companion bench (Studio EIXO+VERBO pilot only, strict profile/context check)
   let companionBench: CompanionBenchSnapshot | null = null;
-  const expectedCompanion = companionPairForBench(ambiente, benchId);
-  if (expectedCompanion && input.companionBench && typeof input.companionBench === 'object') {
+  if (benchId && input.companionBench && typeof input.companionBench === 'object') {
     const rawComp = input.companionBench as Record<string, unknown>;
     const compCtx = safeString(rawComp.contextId, 160);
     if (
-      rawComp.id === expectedCompanion
-      && allowedBenches.includes(expectedCompanion)
+      typeof rawComp.id === "string"
+      && canOpenCompanion(ambiente, benchId, rawComp.id as DockBenchId)
+      && allowedBenches.includes(rawComp.id as DockBenchId)
       && compCtx
       && allowedContextIds.has(compCtx)
       && contextInClientProfile(compCtx, profile)
     ) {
       companionBench = {
-        id: expectedCompanion,
+        id: rawComp.id as DockBenchId,
         contextId: compCtx,
         selection: sanitizeBenchSelection(rawComp.selection),
       };
@@ -330,9 +330,9 @@ export function validateWorkspaceSnapshot(
     (benchId !== null && !layout.benchCollapsed)
     || (mesaOpen && !mesaCollapsed)
     || (browserOpen && !browserCollapsed);
-  if (!hasVisibleRightOrMid && layout.chatCollapsed) {
-    layout.chatCollapsed = false;
-  }
+  // Invalid restored surfaces cannot strand the user in an inherited hidden state.
+  if (!hasVisibleRightOrMid && (input.benchId && !benchId || input.mesaOpen && !mesaArtifact)) layout.chatCollapsed = false;
+  // An intentionally closed last chat remains reachable through its restore tab.
 
   return {
     v: WORKSPACE_SNAPSHOT_VERSION,

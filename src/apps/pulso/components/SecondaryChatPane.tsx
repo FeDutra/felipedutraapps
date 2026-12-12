@@ -176,8 +176,11 @@ export const SecondaryChatPane: React.FC<SecondaryChatPaneProps> = ({
           </span>
         </span>
         <button
+          type="button"
+          data-split-close={contextNode.contextId}
+          aria-label={`fechar conversa ${contextNode.label}`}
           onClick={(e) => { e.stopPropagation(); onClose(); }}
-          className="text-[#fbf9f5]/30 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none flex items-center justify-center shrink-0 pointer-events-auto"
+          className="text-[#fbf9f5]/30 hover:text-white transition-colors bg-transparent border-none cursor-pointer outline-none min-w-8 min-h-8 flex items-center justify-center shrink-0 pointer-events-auto"
           title="Fechar painel"
         >
           <X size={12} strokeWidth={1.5} />

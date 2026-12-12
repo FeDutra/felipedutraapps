@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyModularPreset,
   companionPairForBench,
+  canOpenCompanion,
   computeModularColumns,
   DEFAULT_MODULAR_LAYOUT,
   MODULAR_COLLAPSED_TAB_WIDTH,
@@ -55,15 +56,15 @@ const CLIENT_BRUNO: ClientProfile = {
 };
 
 describe('modularWorkspaceLayout', () => {
-  it('keeps solo chat centered and never collapses to a blank screen', () => {
+  it('closes the last chat without deleting its restorable geometry', () => {
     const geom = computeModularColumns(
       1440,
       { hasBench: false, hasMesa: false },
       { ...DEFAULT_MODULAR_LAYOUT, chatCollapsed: true },
     );
     assert.equal(geom.mode, 'solo-chat');
-    assert.equal(geom.chatVisible, true);
-    assert.equal(geom.canCollapseChat, false);
+    assert.equal(geom.chatVisible, false);
+    assert.equal(geom.canCollapseChat, true);
     assert.equal(geom.benchVisible, false);
     assert.equal(geom.mesaVisible, false);
     assert.equal(geom.chatWidth, 1440 - MODULAR_RAIL_WIDTH);
@@ -180,7 +181,7 @@ describe('modularWorkspaceLayout', () => {
     assert.equal(clean.benchCollapsed, false);
   });
 
-  it('supports non-destructive benchCollapsed without blank screen and restores exact geometry', () => {
+  it('keeps explicit chat collapse while a bench is hidden and restores exact geometry', () => {
     const baseLayout = { ...DEFAULT_MODULAR_LAYOUT, chatBenchRatio: 0.41 };
     const openGeom = computeModularColumns(1440, { hasBench: true, hasMesa: false }, baseLayout);
     assert.equal(openGeom.mode, 'chat-bench');
@@ -190,11 +191,11 @@ describe('modularWorkspaceLayout', () => {
       { hasBench: true, hasMesa: false },
       { ...baseLayout, benchCollapsed: true, chatCollapsed: true },
     );
-    // Chat must stay visible when bench is hidden and no MESA is open.
+    // Both closed surfaces stay hidden; the persistent restore tab remains available.
     assert.equal(collapsedGeom.mode, 'solo-chat');
     assert.equal(collapsedGeom.benchVisible, false);
-    assert.equal(collapsedGeom.chatVisible, true);
-    assert.equal(collapsedGeom.canCollapseChat, false);
+    assert.equal(collapsedGeom.chatVisible, false);
+    assert.equal(collapsedGeom.canCollapseChat, true);
 
     // When MESA is open and bench is collapsed, Chat + MESA share the space cleanly.
     const chatMesaGeom = computeModularColumns(
@@ -566,7 +567,7 @@ describe('ambienteWorkspaceSnapshot', () => {
     });
   });
 
-  it('strips unauthorized companionBench in Business or with mismatched pair/cross-profile context', () => {
+  it('strips companions outside Ambiente membership or cross-profile context', () => {
     const businessAttempt = validateWorkspaceSnapshot(
       {
         v: WORKSPACE_SNAPSHOT_VERSION,
@@ -636,4 +637,21 @@ describe('ambienteWorkspaceSnapshot', () => {
     assert.ok(crossProfileCompanion);
     assert.equal(crossProfileCompanion.companionBench, null);
   });
+});
+
+
+describe('explicit right-click companion permission', () => {
+ it('reuses only distinct ready benches belonging to the current Ambiente', () => {
+   assert.equal(canOpenCompanion('studio','eixo','forma'),true);
+   assert.equal(canOpenCompanion('studio','ritmo','eco'),true);
+   assert.equal(canOpenCompanion('business','eixo','trama'),true);
+   assert.equal(canOpenCompanion('self','eixo','verbo'),true);
+   assert.equal(canOpenCompanion('home','eixo','vinculo'),true);
+   assert.equal(canOpenCompanion('out','eixo','verbo'),true);
+   assert.equal(canOpenCompanion('business','eixo','verbo'),false);
+   assert.equal(canOpenCompanion('studio','eixo','forja'),false);
+   assert.equal(canOpenCompanion('home','eixo','lastro'),false);
+   assert.equal(canOpenCompanion('studio','forma','forma'),false);
+   assert.equal(canOpenCompanion('studio',null,'forma'),false);
+ });
 });

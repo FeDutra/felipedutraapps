@@ -128,10 +128,10 @@
      so real machine indicators remain untouched and clearly visible. */
   .pulso-agent-rail {
     position: fixed;
-    right: 0;
+    right: 8px;
     top: 11.75rem;
     bottom: 1.5rem;
-    width: var(--pulso-rail-w, 58px);
+    width: calc(var(--pulso-rail-w, 88px) - 8px);
     z-index: 106;
     display: flex;
     flex-direction: column;
@@ -172,8 +172,8 @@
     align-items: center;
     justify-content: center;
     gap: 0.32rem;
-    width: 48px;
-    padding: 0.3rem 0.15rem;
+    width: 60px;
+    padding: 0.35rem 0.25rem;
     border: 0;
     background: transparent;
     color: rgb(var(--pulso-ink-rgb, 251 249 245) / 0.32);
@@ -268,7 +268,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    font-size: 30px;
     line-height: 1;
     font-weight: 300;
   }
@@ -605,11 +605,11 @@
   /* Lift Chat (same mounted instance + composer) */
   [data-pulso-navigation-root][data-modular-os="true"][data-modular-focus="chat"] #pulso-live-layer {
     z-index: 135 !important;
-    left: 50% !important;
-    width: min(960px, calc(100vw - 6rem)) !important;
+    left: 0 !important;
+    width: calc(100vw - 6rem) !important;
     top: 3.75rem !important;
     bottom: 1rem !important;
-    transform: translateX(-50%) !important;
+    transform: none !important;
     opacity: 1 !important;
     visibility: visible !important;
     filter: none !important;
@@ -836,4 +836,14 @@
     transition: none !important;
     animation: none !important;
   }
+}
+
+@media(min-width:768px){
+ /* Closing the last chat is a reversible presentation state, not deletion. */
+ [data-modular-os="true"][data-modular-chat-collapsed="true"] #pulso-live-layer,
+ [data-modular-os="true"][data-modular-chat-collapsed="true"] .pulso-composer-shell {opacity:0!important;visibility:hidden!important;pointer-events:none!important;}
+ /* Fixed sidebar must stay viewport anchored even when the reading pane focuses. */
+ [data-modular-os="true"][data-modular-focus="chat"] #pulso-live-layer {transform:none!important;left:0!important;width:calc(100vw - 6rem)!important;}
+ [data-modular-os="true"] [data-modular-area-sidebar] {padding:16px 18px 16px 0;border-radius:0;max-width:min(300px,30vw);}
+ [data-modular-os="true"] [data-modular-area-sidebar]:is(:hover,:focus-within) {isolation:auto;}
 }

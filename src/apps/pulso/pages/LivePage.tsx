@@ -55,10 +55,12 @@ import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
 import { AMBIENTE_LABELS, initialAmbienteMembership, isAmbiente, normalizeAmbientes, type AmbienteId, type AmbienteView } from '../lib/ambientes';
 import '../components/modular-os.css';
+import { CompanionWorkspace } from '../components/CompanionWorkspace';
 import { AmbienteSpacesBar, AgentVerticalRail, ModularWorkspaceChrome } from '../components/ModularOSControls';
 import {
   applyModularPreset,
   companionPairForBench,
+  canOpenCompanion,
   computeModularColumns,
   DEFAULT_MODULAR_LAYOUT,
   MODULAR_DESKTOP_MIN_WIDTH,
@@ -1794,6 +1796,7 @@ function LivePageContent() {
   const [focusedPanel, setFocusedPanel] = React.useState<ModularFocusPanel | null>(null);
   const focusedPanelRef = React.useRef<ModularFocusPanel | null>(null);
   focusedPanelRef.current = focusedPanel;
+  const primaryBenchEventRef = React.useRef<{id: DockBenchId | null; contextId?: string}>({id:null});
   const [companionBench, setCompanionBench] = React.useState<{
     id: CompanionPilotBenchId;
     contextId: string;
@@ -2250,9 +2253,9 @@ function LivePageContent() {
   const [mobileOptionsOpen,setMobileOptionsOpen]=React.useState(false);
   React.useEffect(()=>{const element=composerShellRef.current;if(!element)return;const observer=new ResizeObserver(entries=>setComposerDockHeight(Math.ceil(entries[0].contentRect.height)+32));observer.observe(element);return()=>observer.disconnect();},[activeMiniapp,pendingBench,isEixoOpen,isTramaOpen,liveExpanded]);
   const [benchView,setBenchView]=React.useState<{app:string;contextId:string;tab:string;projectId?:string;selection?:unknown}|null>(null);
-  React.useEffect(()=>{const receive=(event:Event)=>{const detail=(event as CustomEvent).detail;setBenchView(previous=>JSON.stringify(previous)===JSON.stringify(detail)?previous:detail);};window.addEventListener('pulso:bench-view',receive);return()=>window.removeEventListener('pulso:bench-view',receive);},[]);
+  React.useEffect(()=>{const receive=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail?.app!==primaryBenchEventRef.current.id||detail?.contextId!==primaryBenchEventRef.current.contextId)return;setBenchView(previous=>JSON.stringify(previous)===JSON.stringify(detail)?previous:detail);};window.addEventListener('pulso:bench-view',receive);return()=>window.removeEventListener('pulso:bench-view',receive);},[]);
   const [miniappBinding,setMiniappBinding]=React.useState<MiniappBinding|null>(null);
-  React.useEffect(()=>{const receive=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail&&['forma','ritmo','verbo','eco'].includes(detail.app)&&typeof detail.contextId==='string')setMiniappBinding(previous=>JSON.stringify(previous)===JSON.stringify(detail)?previous:detail);};window.addEventListener('pulso:miniapp-binding',receive);return()=>window.removeEventListener('pulso:miniapp-binding',receive);},[]);
+  React.useEffect(()=>{const receive=(event:Event)=>{const detail=(event as CustomEvent).detail;if(detail&&detail.app===primaryBenchEventRef.current.id&&detail.contextId===primaryBenchEventRef.current.contextId&&['forma','ritmo','verbo','eco'].includes(detail.app)&&typeof detail.contextId==='string')setMiniappBinding(previous=>JSON.stringify(previous)===JSON.stringify(detail)?previous:detail);};window.addEventListener('pulso:miniapp-binding',receive);return()=>window.removeEventListener('pulso:miniapp-binding',receive);},[]);
   const [ecoExpanded,setEcoExpanded]=React.useState(true);
   const [formaExpanded,setFormaExpanded]=React.useState(true);
   const [ecoContextId,setEcoContextId]=React.useState('');
@@ -2269,6 +2272,7 @@ function LivePageContent() {
   const [ritmoExpanded,setRitmoExpanded] = React.useState(true);
   const isStudioHome=studioHomeRequested||(!activeMiniapp&&!isEixoOpen&&!isTramaOpen&&!pendingBench);
   const activeBenchId: DockBenchId | null = isStudioHome ? null : (activeMiniapp || (isTramaOpen ? 'trama' : isEixoOpen ? 'eixo' : pendingBench));
+  primaryBenchEventRef.current = {id:activeBenchId,contextId:workspaceNode?.contextId};
   const isDesktopViewport = windowWidth >= MODULAR_DESKTOP_MIN_WIDTH;
   const prumoFocusModeActive = isDesktopViewport && pendingBench === 'prumo' && prumoRecordsFocused && !isStudioHome && !ambientePickerOpen;
   const presenceLanding=!isDesktopViewport&&isStudioHome&&!agentDockRequested&&!liveExpanded&&!ambientePickerOpen;
@@ -2286,9 +2290,8 @@ function LivePageContent() {
   );
   const hasActiveCompanion = Boolean(
     modularDesktopActive &&
-    eligibleCompanion &&
     companionBench &&
-    companionBench.id === eligibleCompanion &&
+    canOpenCompanion(ambienteView, activeBenchId, companionBench.id) &&
     companionContextNode,
   );
   const hasModularMesaSurface = Boolean((isMesaOpen && activeMesaArtifact) || isBrowserOpen || contextualMesaIds.length > 0);
@@ -2336,7 +2339,7 @@ function LivePageContent() {
   const setIsFormaOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='forma'):next;return open?'forma':current==='forma'?null:current;}),[]);
   const setIsRitmoOpen=React.useCallback((next:boolean|((v:boolean)=>boolean))=>setActiveMiniapp(current=>{const open=typeof next==='function'?next(current==='ritmo'):next;return open?'ritmo':current==='ritmo'?null:current;}),[]);
   const registerRitmoLeave=React.useCallback((guard:null|(()=>Promise<boolean>))=>{ritmoLeaveGuard.current=guard;},[]);
-  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=liveTargetContextNode){if(activeMiniapp===target&&workspaceNode?.contextId===contextNode.contextId){setStudioHomeRequested(false);setModularLayout(prev=>prev.benchCollapsed?{...prev,benchCollapsed:false}:prev);if(!isDesktopViewport)setLiveExpanded(false);return true;}if(!await preserveWorkspace())return false;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return false;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return false;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return false;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return false;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return false;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);if(!isDesktopViewport)setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setModularLayout(prev=>prev.benchCollapsed?{...prev,benchCollapsed:false}:prev);if(companionBench&&companionPairForBench(ambienteView,target)!==companionBench.id){setCompanionBench(null);setFocusedPanel(curr=>curr==='companion'?null:curr);}if(!isDesktopViewport)setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));return true;}
+  async function chooseMiniapp(target:PulsoMiniapp,forceOpen=false,contextNode=liveTargetContextNode){if(activeMiniapp===target&&workspaceNode?.contextId===contextNode.contextId){setStudioHomeRequested(false);setModularLayout(prev=>prev.benchCollapsed?{...prev,benchCollapsed:false}:prev);if(!isDesktopViewport)setLiveExpanded(false);return true;}if(!await preserveWorkspace())return false;if(activeMiniapp==='forma'&&formaLeaveGuard.current&&!await formaLeaveGuard.current())return false;if(!contextNode.contextId||contextNode.contextId===LOADING_PLACEHOLDER_NODE.contextId||contextNode.contextId==='loading')return false;if(activeMiniapp==='eco'&&ecoLeaveGuard.current&&!await ecoLeaveGuard.current())return false;setEcoExpanded(true);setFormaExpanded(true);if(target==='eco')setEcoContextId(contextNode.contextId);if(isVerboOpen&&verboLeaveGuard.current&&!await verboLeaveGuard.current())return false;if(isRitmoOpen&&ritmoLeaveGuard.current&&!await ritmoLeaveGuard.current())return false;setVerboRequestedProject(undefined);setRitmoExpanded(true);setVerboExpanded(true);if(!isDesktopViewport)setIsMesaCollapsed(true);if(target==='ritmo')setRitmoContextId(contextNode.contextId);setStudioHomeRequested(false);setWorkspaceNode({...contextNode});setIsEixoOpen(false);setIsTramaOpen(false);setPendingBench(null);setModularLayout(prev=>prev.benchCollapsed?{...prev,benchCollapsed:false}:prev);if(companionBench&&!canOpenCompanion(ambienteView,target,companionBench.id)){setCompanionBench(null);setFocusedPanel(curr=>curr==='companion'?null:curr);}if(!isDesktopViewport)setLiveExpanded(false);setActiveMiniapp(current=>forceOpen?target:nextMiniapp(current,target));return true;}
 
   const [ritmoContextId,setRitmoContextId] = React.useState('');
 
@@ -2704,8 +2707,7 @@ function LivePageContent() {
       rawCompanion &&
       compNode &&
       snapshot &&
-      snapshot.ambiente === 'studio' &&
-      companionPairForBench(snapshot.ambiente, benchId) === rawCompanion.id
+      canOpenCompanion(snapshot.ambiente, benchId, rawCompanion.id)
     ) {
       const compNonce = crypto.randomUUID();
       setCompanionBench({
@@ -2775,7 +2777,7 @@ function LivePageContent() {
     benchContextId: activeBenchId ? (workspaceNode?.contextId || activeContextNode.contextId) : null,
     benchSelection: activeBenchId ? currentBenchSelection : null,
     companionBench:
-      targetAmbiente === 'studio' && hasActiveCompanion && companionBench
+      hasActiveCompanion && companionBench
         ? {
             id: companionBench.id,
             contextId: companionBench.contextId,
@@ -3545,7 +3547,12 @@ function LivePageContent() {
   const closeSplitPane = React.useCallback((contextId: string) => {
     if (contextId === activeContextNode.contextId) {
       const [promoted, ...remaining] = secondaryContextNodes;
-      if (!promoted) return;
+      if (!promoted) {
+        setFocusedPanel(current => current === 'chat' ? null : current);
+        if (isDesktopViewport) setModularLayout(previous => ({...previous,chatCollapsed:true}));
+        else setLiveExpanded(false);
+        return;
+      }
       setActiveContextNode(promoted);
       setSecondaryContextIds(remaining.map(node => node.contextId));
       setFocusedPaneContextId(current => current === contextId ? promoted.contextId : current);
@@ -3554,7 +3561,7 @@ function LivePageContent() {
       setFocusedPaneContextId(current => current === contextId ? activeContextNode.contextId : current);
     }
     focusComposer();
-  }, [activeContextNode.contextId, focusComposer, secondaryContextNodes]);
+  }, [activeContextNode.contextId, focusComposer, secondaryContextNodes, isDesktopViewport]);
 
   React.useEffect(() => {
     if (!hasSplitChats && focusedPaneContextId !== activeContextNode.contextId) {
@@ -7559,6 +7566,16 @@ ${data.transcription}`, {
   },[liveExpanded]);
   async function closeActiveBench(runGuard = true):Promise<boolean>{
     if(runGuard && !await preserveWorkspace()) return false;
+    if (companionBench && companionContextNode) {
+      const remaining = companionBench;
+      const node = companionContextNode;
+      if (!await chooseBench(remaining.id, node)) return false;
+      setCompanionBench(null);
+      if (remaining.id === 'verbo') setVerboRequestedProject(remaining.requestedVerboProject);
+      if (remaining.id === 'eixo') setEixoRequestedTarget(remaining.requestedEixoTarget);
+      setFocusedPanel(current => current === 'bench' || current === 'companion' ? null : current);
+      return true;
+    }
     setActiveMiniapp(null);
     setMiniappBinding(null);
     setBenchView(null);
@@ -7591,7 +7608,7 @@ ${data.transcription}`, {
     if(id!=='prumo')setPrumoRequestedMeeting(undefined);
     setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'||id==='lastro'?id:null);setStudioHomeRequested(false);
     setModularLayout(prev=>prev.benchCollapsed?{...prev,benchCollapsed:false}:prev);
-    if(companionBench&&companionPairForBench(ambienteView,id)!==companionBench.id){
+    if(companionBench&&!canOpenCompanion(ambienteView,id,companionBench.id)){
       setCompanionBench(null);
       setFocusedPanel(current=>current==='companion'?null:current);
     }
@@ -7609,7 +7626,8 @@ ${data.transcription}`, {
   };
   const handleAddCompanion = async (id: CompanionPilotBenchId): Promise<boolean> => {
     if (!modularDesktopActive) return false;
-    if (companionPairForBench(ambienteView, activeBenchId) !== id) return false;
+    if (!activeBenchId) return await chooseBench(id);
+    if (!canOpenCompanion(ambienteView, activeBenchId, id)) return false;
     const targetNode = liveTargetContextNode;
     if (!targetNode.contextId || targetNode.contextId === LOADING_PLACEHOLDER_NODE.contextId || targetNode.contextId === 'loading') return false;
     if (companionBench?.id === id) {
@@ -7910,6 +7928,7 @@ ${data.transcription}`, {
         navigatePulso(() => { exitPresenceMode(); setAgentDockRequested(true); });
       }}
       style={modularRootStyle}
+      data-modular-chat-collapsed={modularDesktopActive && !modularGeometry.chatVisible ? "true" : "false"}
       data-modular-os={modularDesktopActive ? 'true' : 'false'}
       data-modular-mode={modularDesktopActive ? modularGeometry.mode : 'classic'}
       data-modular-focus={modularDesktopActive && focusedPanel ? focusedPanel : 'none'}
@@ -8181,10 +8200,13 @@ ${data.transcription}`, {
             setHoveredAreaId(null);
           }
         }}
-        className={`hidden md:flex fixed left-6 top-1/2 -translate-y-1/2 max-h-[85vh] overflow-y-auto no-scrollbar z-40 flex flex-col gap-4 group/sidebar select-none pulso-transition ${
+        data-modular-area-sidebar="true"
+        className={`hidden md:flex fixed left-6 top-1/2 -translate-y-1/2 overflow-visible z-40 flex flex-col gap-4 group/sidebar select-none pulso-transition ${
           immersivePresence ? 'pulso-hidden-left' : 'pulso-visible'
         }`}
       >
+        {(hoveredAreaId || addingChatAreaId || isAddingArea) && <div data-modular-area-lens="true" aria-hidden="true" style={{position:'absolute',inset:'-48px -64px',zIndex:0,pointerEvents:'none',backdropFilter:'blur(24px)',WebkitBackdropFilter:'blur(24px)',background:'transparent',maskImage:'var(--pulso-glass-feather)',WebkitMaskImage:'var(--pulso-glass-feather)',maskComposite:'intersect',WebkitMaskComposite:'source-in'}}/>}
+        <div className="relative z-[1] max-h-[85vh] overflow-y-auto no-scrollbar flex flex-col gap-4">
         <DndContext
           id="pulso-area-desktop"
           sensors={sensors}
@@ -8324,6 +8346,7 @@ ${data.transcription}`, {
             </button>
           )}
         </div>}
+        </div>
       </div>
 
         <main
@@ -8956,7 +8979,7 @@ ${data.transcription}`, {
             style={mobileHeaderOrb&&orbHasEntered||mobileBenchCollapsed?{scale:.095}:orbInWorkspace?{scale:workspaceOrb.scale}:undefined}
             className={`lotus-orb-lens-scale absolute flex items-center justify-center origin-center pointer-events-none ${orbInWorkspace?'':orbVisualScaleClass}`}
           >
-            <div className="lotus-orb-lens" />
+            <div className="lotus-orb-lens" style={{backdropFilter:"blur(12px)",WebkitBackdropFilter:"blur(12px)"}} />
           </div>
           <div
             className="lotus-orb-visual pointer-events-none absolute inset-0 flex items-center justify-center origin-center"
@@ -9105,6 +9128,7 @@ ${data.transcription}`, {
               data-studio-hidden={!modularGeometry.companionVisible}
               className="pulso-studio-surface pulso-surface-glass pointer-events-auto overflow-hidden"
             >
+              <BenchConnectionsProvider contextId={companionContextNode.contextId} ambiente={ambienteView} bench={companionBench.id} onPrepareRequest={text=>prepareContextConversation(companionContextNode,text)}>
               {companionBench.id === 'verbo' ? (
                 <VerboWorkspace
                   companionMode
@@ -9135,6 +9159,17 @@ ${data.transcription}`, {
                   onPrepareRequest={text => prepareContextConversation(companionContextNode, text)}
                   onOpenResult={artifact => { setActiveMesaArtifact(artifact); setIsMesaOpen(true); setIsMesaCollapsed(false); }}
                 />
+              ) : companionBench.id !== 'eixo' ? (
+                <CompanionWorkspace
+                  id={companionBench.id} node={companionContextNode} ambiente={ambienteView}
+                  onRegisterLeave={registerCompanionLeave}
+                  onClose={() => void handleCloseCompanion(true)}
+                  onExpand={() => setFocusedPanel(current => current === 'companion' ? null : 'companion')}
+                  onPrepareRequest={text => prepareContextConversation(companionContextNode, text)}
+                  onOpenResult={artifact => {setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}
+                  onReadRequest={readFormaRequest}
+                  onRequestRevision={request => queueFormaRevision(request,companionContextNode)}
+                />
               ) : (
                 <EixoWorkspace
                   companionMode
@@ -9156,6 +9191,7 @@ ${data.transcription}`, {
                   onPrepareRequest={text => prepareContextConversation(companionContextNode, text)}
                 />
               )}
+              </BenchConnectionsProvider>
             </div>
           )}
 
@@ -9306,6 +9342,9 @@ ${data.transcription}`, {
           eligibleCompanion={eligibleCompanion}
           onFocusPanel={setFocusedPanel}
           onAddCompanion={id => { void handleAddCompanion(id); }}
+          onCloseChat={() => closeSplitPane(activeContextNode.contextId)}
+          onCloseBench={() => void closeActiveBench(true)}
+          onCloseCompanion={() => void handleCloseCompanion(true)}
           onToggleChatCollapse={handleToggleChatCollapse}
           onApplyPreset={handleModularPreset}
           onResize={handleModularResize}
