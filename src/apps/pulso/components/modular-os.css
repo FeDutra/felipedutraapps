@@ -905,3 +905,8 @@
  body[data-pulso-modular-os="true"] .pulso-mesa-shell[data-eixo-verbo-mesa="true"],
  body[data-pulso-modular-os="true"] .pulso-mesa-shell[data-eixo-project-mesa]{top:8.25rem!important}
 }
+
+@media(min-width:768px){
+ [data-modular-os="true"] [data-modular-panel="bench"]{--pulso-bench-clearance:var(--pulso-primary-composer-clearance,0px)}
+ [data-modular-os="true"] [data-modular-panel="companion"]{--pulso-bench-clearance:var(--pulso-companion-composer-clearance,0px)}
+}

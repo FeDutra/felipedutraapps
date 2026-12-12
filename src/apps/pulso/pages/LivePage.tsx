@@ -7910,8 +7910,11 @@ ${data.transcription}`, {
   }
 
 
+  const composerClearanceFor = (left:number,width:number) => modularGeometry.chatVisible && !focusedPanel && !ambientePickerOpen && !immersivePresence && left < windowWidth/2+288 && left+width > windowWidth/2-288 ? composerDockHeight+12 : 0;
   const modularRootStyle: React.CSSProperties | undefined = modularDesktopActive
     ? ({
+        '--pulso-primary-composer-clearance': `${composerClearanceFor(modularGeometry.benchLeft,modularGeometry.benchWidth)}px`,
+        '--pulso-companion-composer-clearance': `${composerClearanceFor(modularGeometry.companionLeft,modularGeometry.companionWidth)}px`,
         '--pulso-rail-w': `${modularGeometry.railWidth}px`,
         '--pulso-chat-left': `${modularGeometry.chatLeft}px`,
         '--pulso-chat-w': `${modularGeometry.chatWidth}px`,

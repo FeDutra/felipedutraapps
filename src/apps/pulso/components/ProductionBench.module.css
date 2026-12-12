@@ -12,12 +12,12 @@
 .instrumentDock :global(button:focus-visible),.libraryTrigger:focus-visible{outline:1px solid currentColor;outline-offset:3px}
 .toolsHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:20px;font-size:11px}
 .toolsHeading button{width:44px;height:44px;justify-content:center}
-.host :global(.production-bench[data-compact="true"]){display:grid;grid-template-columns:52px minmax(0,1fr)!important;grid-template-rows:52px minmax(0,1fr) 64px!important;grid-template-areas:"toggle navigation" "work work" "tools tools"!important;overflow:hidden;padding:0}
-.host :global(.production-bench[data-compact="true"] .production-library){position:absolute;z-index:24;top:60px;left:12px;right:12px;bottom:68px;width:auto;max-height:none;border:0;border-radius:24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.48);padding:18px 20px}
-.host :global(.production-bench[data-compact="true"] .production-tools){position:absolute;top:60px;left:12px;right:12px;bottom:68px;width:auto;max-width:none;height:auto;padding:16px 20px}
+.host :global(.production-bench[data-compact="true"]){display:grid;grid-template-columns:52px minmax(0,1fr)!important;grid-template-rows:52px minmax(0,1fr) calc(64px + var(--pulso-bench-clearance,0px))!important;grid-template-areas:"toggle navigation" "work work" "tools tools"!important;overflow:hidden;padding:0}
+.host :global(.production-bench[data-compact="true"] .production-library){position:absolute;z-index:24;top:60px;left:12px;right:12px;bottom:calc(68px + var(--pulso-bench-clearance,0px));width:auto;max-height:none;border:0;border-radius:24px;background:rgb(var(--pulso-surface-rgb,15 15 15)/.48);padding:18px 20px}
+.host :global(.production-bench[data-compact="true"] .production-tools){position:absolute;top:60px;left:12px;right:12px;bottom:calc(68px + var(--pulso-bench-clearance,0px));width:auto;max-width:none;height:auto;padding:16px 20px}
 .host :global(.production-bench[data-compact="true"] .production-work){flex:1;min-height:0;overflow:auto}
 .host :global(.production-bench[data-compact="true"]) .libraryTrigger{margin:4px}
-.host :global(.production-bench[data-compact="true"]) .instrumentDock{left:50%;right:auto;top:auto;bottom:6px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);max-height:58px;overflow-x:auto;overflow-y:hidden;flex-direction:row;padding:3px 6px}
+.host :global(.production-bench[data-compact="true"]) .instrumentDock{left:50%;right:auto;top:auto;bottom:calc(6px + var(--pulso-bench-clearance,0px));transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);max-height:58px;overflow-x:auto;overflow-y:hidden;flex-direction:row;padding:3px 6px}
 .host :global(.production-bench[data-compact="true"]) .instrumentDock :global(.production-tool-rail){flex-direction:row}
 @media(prefers-reduced-motion:reduce){.instrumentDock :global(.production-tool-button),.fallbackInstrument{transition:none}}
 
