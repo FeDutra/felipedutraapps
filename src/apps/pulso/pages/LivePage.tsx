@@ -44,6 +44,8 @@ import { ContextOrganization } from '../components/ContextOrganization';
 import { relationMessage,observeWork,applyAgentRelation } from '../lib/contextRelations';
 import { freshChatContextId } from '../lib/chatCreation';
 import {nextPulsoTheme,THEME_BACKGROUND,cornerOrbGeometry,type PulsoTheme} from '../lib/pulsoAppearance';
+import {useLiveWorkspaceContext,type SurfaceDescriptor} from '../lib/useLiveWorkspaceContext';
+import {securityScope} from '@/lib/pulso/presence/LiveWorkspaceContext';
 import {benchViewLabel} from '../lib/benchView';
 import {WorkspaceChatOnlyError,workspaceAssistantFor,workspacePrompt,type WorkspaceEditRequest} from '../lib/workspaceEdits';
 import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/miniappAgentContext';
@@ -2389,12 +2391,20 @@ function LivePageContent() {
   // Pin the conversation for the lifetime of voice; editor/view data can refresh.
   const pendingAttachments = allPendingAttachments.filter(attachment => attachment.contextId === sendTargetContextNode.contextId);
   const presenceTargetNode = presenceSessionNode || sendTargetContextNode;
-  const presenceWorkspaceSurface = React.useMemo(() => {
-    if (!(compactPresence || (!presenceMode && benchComposer)) || !composerApp || benchContextNode.contextId !== presenceTargetNode.contextId) return null;
-    return {app: composerApp, ambiente: ambienteView, contextId: benchContextNode.contextId,
-      project: miniappBinding?.app === composerApp && miniappBinding.contextId === benchContextNode.contextId ? miniappBinding : null,
-      view: benchView?.app === composerApp && benchView.contextId === benchContextNode.contextId ? benchView : null};
-  }, [compactPresence, presenceMode, benchComposer, composerApp, ambienteView, benchContextNode.contextId, presenceTargetNode.contextId, miniappBinding, benchView]);
+  const workspaceDescriptors: SurfaceDescriptor[] = [
+    ...splitContextNodes.map(node=>({id:'chat:'+node.contextId,kind:'chat' as const,app:'chat',contextId:node.contextId,ambiente:ambienteView,
+      visible:modularDesktopActive?modularGeometry.chatVisible:liveExpanded,
+      draft:node.contextId===sendTargetContextNode.contextId?inputMessage:undefined})),
+    ...(activeBenchId&&workspaceNode?[{id:'bench',kind:'bench' as const,app:activeBenchId,contextId:workspaceNode.contextId,ambiente:ambienteView,visible:!isBenchHidden}]:[]),
+    ...(hasActiveCompanion&&companionBench?[{id:'companion',kind:'bench' as const,app:companionBench.id,contextId:companionBench.contextId,ambiente:ambienteView,visible:modularGeometry.companionVisible,selection:companionBench.selection}]:[]),
+    ...(isMesaOpen&&activeMesaArtifact?[{id:'mesa',kind:'mesa' as const,app:'mesa',contextId:activeMesaArtifact.contextId||presenceTargetNode.contextId,ambiente:ambienteView,visible:!isMesaCollapsed}]:[]),
+  ];
+  const {snapshot:presenceWorkspaceSurface,readSnapshot:readLiveWorkspaceSnapshot} = useLiveWorkspaceContext(
+    {ownerId:verifiedActor?.uid||authService.getCurrentUser()?.uid||'',profileId:clientProfile.id},
+    workspaceDescriptors,
+    contextGraph.works.filter(work=>!contextGraph.projects.find(project=>project.id===work.projectId)?.demo).map(work=>({workId:work.id,sources:work.sources||[]})),
+    presenceMode&&immersivePresence,
+  );
   const sendTargetAssistant = resolveAssistantIdentity(
     sendTargetContextNode as unknown as Record<string, unknown>,
     sendTargetContextNode.openclawSessionKey,
@@ -5470,13 +5480,14 @@ function LivePageContent() {
 
   const recordLocalPresenceFastPath = React.useCallback(async (
     input: string,
-    result: LocalPresenceFastPathResult
+    result: LocalPresenceFastPathResult,
+    targetContextNode = presenceTargetNode,
   ) => {
     const now = new Date();
     const requestId = result.routeKind === 'conversation' ? `voice_${result.target}` : `local_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const currentUser = authService.getCurrentUser();
     const userRef = currentUser?.email || currentUser?.displayName || 'felipe_dutra';
-    const runtimeKey = presenceTargetNode.openclawSessionKey || `agent:main:pulso:${presenceTargetNode.contextId}`;
+    const runtimeKey = targetContextNode.openclawSessionKey || `agent:main:pulso:${targetContextNode.contextId}`;
 
     await requestsService.createRequest({
       id: requestId,
@@ -5495,11 +5506,11 @@ function LivePageContent() {
       processedAt: now,
       processedBy: result.routeKind === 'conversation' ? 'pulso_persistent_conversation' : result.routeKind === 'local_answer' ? 'pulso_deterministic_answer' : 'pulso_desktop_fast_path',
       clientCreatedAtMs: now.getTime(),
-      conversationId: `conv_${presenceTargetNode.contextId}`,
+      conversationId: `conv_${targetContextNode.contextId}`,
       messageId: `msg_${now.getTime()}`,
-      contextId: presenceTargetNode.contextId,
-      areaId: presenceTargetNode.areaId,
-      chatId: presenceTargetNode.chatId,
+      contextId: targetContextNode.contextId,
+      areaId: targetContextNode.areaId,
+      chatId: targetContextNode.chatId,
       openclawSessionKey: runtimeKey,
       runtimeSessionKey: runtimeKey,
       archived: false,
@@ -5671,6 +5682,8 @@ function LivePageContent() {
 
   const presenceConversationContext = React.useMemo(() => ({
     contextId: presenceTargetNode.contextId,
+    securityScope: securityScope(presenceWorkspaceSurface.scope),
+    targetNode: presenceTargetNode,
     label: presenceTargetNode.label,
     surface: presenceWorkspaceSurface,
     mesa: isMesaOpen && !isMesaCollapsed && activeMesaArtifact?.contextId === presenceTargetNode.contextId
@@ -6604,7 +6617,7 @@ ${data.transcription}`, {
         allowLegacyQuickReads: clientProfile.kind === 'owner',
         playbackOnly: purpose==='chat',
         usePersistentConversation: process.env.NEXT_PUBLIC_PULSO_PRESENCE_CONVERSATION === '1' || new URLSearchParams(window.location.search).get('presence_conversation') === '1',
-        conversationContext: presenceConversationContext,
+        conversationContext: {...presenceConversationContext,surface:readLiveWorkspaceSnapshot()},
         activeContextNode: presenceTargetNode,
         useGeminiLive,
         getGeminiAccessToken: async () => {
@@ -9342,6 +9355,7 @@ ${data.transcription}`, {
           eligibleCompanion={eligibleCompanion}
           onFocusPanel={setFocusedPanel}
           onAddCompanion={id => { void handleAddCompanion(id); }}
+          hasSplitChats={hasSplitChats}
           onCloseChat={() => closeSplitPane(activeContextNode.contextId)}
           onCloseBench={() => void closeActiveBench(true)}
           onCloseCompanion={() => void handleCloseCompanion(true)}

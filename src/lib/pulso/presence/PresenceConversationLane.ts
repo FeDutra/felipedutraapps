@@ -1,7 +1,10 @@
+import {canContinueConversation} from './LiveWorkspaceContext';
 import { isPresenceExit } from './PresenceAudioPolicy';
 import { hasUnfulfilledWorkCommitment } from './PresenceWorkCommitment';
 export interface ConversationSnapshot {
   contextId: string;
+  securityScope?: string;
+  targetNode?: {contextId:string;areaId:string;chatId:string;openclawSessionKey?:string;label?:string};
   label?: string;
   workingContext?: string;
   surface?: unknown;
@@ -67,8 +70,8 @@ export class PresenceConversationLane {
 
   updateContext(context: ConversationSnapshot) {
     if (this.stopped) return;
-    if (context.contextId !== this.context.contextId) { this.stop(); this.options.error('A conversa mudou. Reabra a Presença no novo contexto.'); return; }
-    const next = {...context, lastDelivery: this.context.lastDelivery || context.lastDelivery};
+    if (!canContinueConversation(this.context, context)) { this.stop(); this.options.error('A conversa mudou. Reabra a Presença no novo contexto.'); return; }
+    const next = {...context, lastDelivery: context.contextId===this.context.contextId ? this.context.lastDelivery || context.lastDelivery : context.lastDelivery};
     if (JSON.stringify(next) === JSON.stringify(this.context)) return;
     this.context = structuredClone(next);
     this.contextDirty = true;
@@ -100,11 +103,11 @@ export class PresenceConversationLane {
       this.admissions.set(turn.id, admission);
     }
     return admission.then(receipt => {
-      if (receipt?.requestId) {
+      if (receipt && receipt.requestId) {
         this.work.set(receipt.requestId, turn.context.contextId);
         return {status: 'accepted', requestId: receipt.requestId, result: 'Ainda não concluído.'};
       }
-      if (receipt?.responseText) return {status: 'completed', result: receipt.responseText};
+      if (receipt && receipt.responseText) return {status: 'completed', result: receipt.responseText};
       throw new Error('canonical_admission_failed');
     }).catch(() => {
       this.options.error('Não foi possível encaminhar o pedido. A fala foi preservada.');
@@ -179,7 +182,7 @@ export class PresenceConversationLane {
         const turn = this.turn;
         if (call.name === 'consultar_fonte' && this.options.read) {
           this.announceWork(turn);
-          const contextId = this.context.contextId;
+          const contextId = this.turn?.context.contextId || this.context.contextId;
           const sourceTurn = this.turn;
           if (sourceTurn) { this.pendingReads.set(sourceTurn.id, (this.pendingReads.get(sourceTurn.id) || 0) + 1); this.awaitingReadReply.set(sourceTurn.id, Date.now() + 30000); }
           response = this.options.read(String(call.args?.fonte || ''), call.args || {}, contextId)
@@ -249,7 +252,7 @@ export class PresenceConversationLane {
     if (this.terminal.has(requestId)) return true;
     this.delivered.add(key);
     if (final) {
-      this.context = {...this.context, lastDelivery: {requestId, text: text.slice(0, 6000)}};
+      if (this.work.get(requestId)===this.context.contextId) this.context = {...this.context, lastDelivery: {requestId, text: text.slice(0, 6000)}};
       this.contextDirty = true;
       this.terminal.add(requestId); this.events = this.events.filter(e => e.requestId !== requestId); }
     if (this.events.length >= 24) this.events.shift();

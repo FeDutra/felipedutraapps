@@ -298,6 +298,7 @@ interface ModularWorkspaceChromeProps {
   onFocusPanel: (panel: ModularFocusPanel | null) => void;
   onAddCompanion: (id: CompanionPilotBenchId) => void;
   onCloseChat: () => void;
+  hasSplitChats?: boolean;
   onCloseBench: () => void;
   onCloseCompanion: () => void;
   onToggleChatCollapse: () => void;
@@ -326,6 +327,7 @@ export function ModularWorkspaceChrome({
   onFocusPanel,
   onAddCompanion,
   onCloseChat,
+  hasSplitChats = false,
   onCloseBench,
   onCloseCompanion,
   onToggleChatCollapse,
@@ -409,7 +411,7 @@ export function ModularWorkspaceChrome({
               foco · {FOCUS_PANEL_LABELS[focusedPanel]}
             </span>
             <button type="button" data-modular-close-panel={focusedPanel} aria-label={focusedPanel === 'chat' ? 'fechar conversa' : focusedPanel === 'companion' ? 'fechar segunda bancada' : 'fechar bancada'}
-              onClick={() => { if(focusedPanel==='chat')onCloseChat();else if(focusedPanel==='bench')onCloseBench();else if(focusedPanel==='companion')onCloseCompanion(); }} className="pulso-modular-whisper-btn" hidden={focusedPanel==='mesa'}><X size={14}/></button>
+              onClick={() => { if(focusedPanel==='chat')onCloseChat();else if(focusedPanel==='bench')onCloseBench();else if(focusedPanel==='companion')onCloseCompanion(); }} className="pulso-modular-whisper-btn" hidden={focusedPanel==='mesa'||(focusedPanel==='chat'&&hasSplitChats)}><X size={14}/></button>
             <button
               ref={exitFocusButtonRef}
               type="button"
@@ -518,7 +520,7 @@ export function ModularWorkspaceChrome({
           >
             <Maximize2 size={11} strokeWidth={1.5} />
           </button>
-          <button type="button" data-modular-close-panel="chat" aria-label="fechar conversa" title="Fechar este painel de conversa" onClick={event=>{event.stopPropagation();onCloseChat();}} className="pulso-modular-whisper-btn"><X size={13} strokeWidth={1.5}/></button>
+          {!hasSplitChats && <button type="button" data-modular-close-panel="chat" aria-label="fechar conversa" title="Fechar esta conversa" onClick={event=>{event.stopPropagation();onCloseChat();}} className="pulso-modular-whisper-btn"><X size={13} strokeWidth={1.5}/></button>}
           {geometry.canCollapseChat && (
             <button
               type="button"

@@ -1,3 +1,4 @@
+import {canContinueConversation} from '../presence/LiveWorkspaceContext';
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 import {transcribeAudio} from './transcribeAudio';
 import type { ConversationSnapshot } from '../presence/PresenceConversationLane';
@@ -46,7 +47,7 @@ export interface VoiceSessionConfig {
     targetContextNode?: PresenceRoutingDecision['target'];
     presenceRouting?: PresenceRoutingDecision;
   }) => Promise<{ responseText?: string; requestId?: string } | null | void>;
-  recordLocalFastPath?: (text: string, result: LocalPresenceFastPathResult) => Promise<void>;
+  recordLocalFastPath?: (text: string, result: LocalPresenceFastPathResult, targetContextNode?: PresenceRoutingDecision['target']) => Promise<void>;
   handlePresenceUiIntent?: (text: string) => Promise<LocalPresenceFastPathResult> | LocalPresenceFastPathResult;
   routePresenceIntent?: (text: string) => Promise<PresenceRoutingDecision> | PresenceRoutingDecision;
   /**
@@ -144,7 +145,7 @@ export class VoiceSessionController {
 
   // Refresh React callbacks without restarting microphone, socket or turn ownership.
   public updateConversationBindings(bindings: PresenceConversationBindings) {
-    if (this.config.usePersistentConversation && bindings.activeContextNode.contextId !== this.config.activeContextNode.contextId) {
+    if (this.config.usePersistentConversation && !canContinueConversation(this.config.conversationContext || this.config.activeContextNode, bindings.conversationContext || bindings.activeContextNode)) {
       this.stop(); this.transition('error'); this.config.onError('A conversa mudou. Reabra a Presença no novo contexto.');
     }
     this.config = { ...this.config, ...bindings };
@@ -823,6 +824,7 @@ export class VoiceSessionController {
   // ---- Modo experimental Gemini Live ----
 
   private async readConversationSource(source: string, args: Record<string, unknown>, contextId: string) {
+    if(source==='workspace') return {ok:true,source:'pulso-native',requestedConversationId:contextId,liveConversationId:this.config.conversationContext?.contextId,securityScope:this.config.conversationContext?.securityScope,context:this.config.conversationContext?.surface||null};
     const token = await this.config.getGeminiAccessToken?.();
     if (!token) throw new Error('presence_auth_required');
     const response = await fetch('/api/pulso/presence/knowledge', {method: 'POST',
@@ -865,18 +867,19 @@ export class VoiceSessionController {
         read: (source, args, contextId) => this.readConversationSource(source, args, contextId),
         execute: async turn => {
           const bindings = this.config;
-          if (bindings.activeContextNode.contextId !== turn.context.contextId) return null;
-          const result = await bindings.handleSendMessage(turn.userText, {originMode: 'presence', surfaceSnapshot: {workspace: turn.context.surface, mesa: turn.context.mesa, lastDelivery: turn.context.lastDelivery}});
+          if (!canContinueConversation(turn.context,bindings.conversationContext||bindings.activeContextNode) || !turn.context.targetNode || turn.context.targetNode.contextId!==turn.context.contextId) return null;
+          const result = await bindings.handleSendMessage(turn.userText, {originMode: 'presence', targetContextNode: turn.context.targetNode as PresenceRoutingDecision['target'] | undefined, surfaceSnapshot: {workspace: turn.context.surface, mesa: turn.context.mesa, lastDelivery: turn.context.lastDelivery}});
           if (result?.requestId) bindings.onPresenceWorkChange?.(true);
           return result;
         },
         record: turn => {
-          if (turn.delegated || (!turn.userText && !turn.assistantText) || this.config.activeContextNode.contextId !== turn.context.contextId) return;
-          this.recordLocalInteractionInBackground(turn.userText, {
+          if (turn.delegated || (!turn.userText && !turn.assistantText) || !canContinueConversation(turn.context,this.config.conversationContext||this.config.activeContextNode)) return;
+          if (!turn.context.targetNode || turn.context.targetNode.contextId!==turn.context.contextId) return;
+          void this.config.recordLocalFastPath?.(turn.userText, {
             handled: true, action: 'local_read', target: turn.id,
             responseText: turn.assistantText, routeKind: 'conversation',
             capability: turn.interrupted ? 'conversation_interrupted' : 'contextual_conversation',
-          });
+          },turn.context.targetNode as PresenceRoutingDecision['target']).catch(()=>this.log('PRESENCE_LOCAL_RECORD_FAILED'));
         },
       } : undefined,
       getAccessToken: this.config.getGeminiAccessToken,
