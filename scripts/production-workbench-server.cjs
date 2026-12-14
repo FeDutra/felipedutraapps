@@ -29,15 +29,18 @@ const app=getApps().find(a=>a.name==='official-runtime')||initializeApp({project
 const server=http.createServer(async(req,res)=>{
  const send=(status,data)=>{res.writeHead(status,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify(data));};
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Vary','Origin');
- const origin=req.headers.origin;
- if(origin&&!ALLOWED.has(origin))return send(403,{error:'origin_not_allowed'});
- if(origin){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Range,X-Pulso-Client-Profile,X-Pulso-Context-Id,X-Pulso-Project-Id,X-Pulso-Object-Id,X-Pulso-File-Name,X-Pulso-Response-Format');res.setHeader('Access-Control-Allow-Methods','GET,HEAD,POST,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Content-Length,X-Pulso-Version');}
- if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  let path;try{path=decodeURIComponent(new URL(req.url,'http://runtime').pathname).replace(/\/+/g,'/');}catch{return send(400,{error:'invalid_path'});}
+ const studioFile=path.startsWith('/api/miniapps/studio-library/files/');
+ const origin=req.headers.origin;
+ // Opaque sandbox origins may request only an existing narrow file grant.
+ // Its validator, not this global gate, emits ACAO after every scope/hash check.
+ const opaqueStudioRead=origin==='null'&&studioFile&&['GET','HEAD'].includes(req.method);
+ if(origin&&!ALLOWED.has(origin)&&!opaqueStudioRead)return send(403,{error:'origin_not_allowed'});
+ if(origin&&ALLOWED.has(origin)){res.setHeader('Access-Control-Allow-Origin',origin);res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type,Range,X-Pulso-Client-Profile,X-Pulso-Context-Id,X-Pulso-Project-Id,X-Pulso-Object-Id,X-Pulso-File-Name,X-Pulso-Response-Format');res.setHeader('Access-Control-Allow-Methods','GET,HEAD,POST,OPTIONS');res.setHeader('Access-Control-Expose-Headers','Content-Range,Content-Length,X-Pulso-Version');}
+ if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
  if(path==='/health')return send(200,{ok:true,revision,mode:'production',authenticatedData:true});
  if(!path.startsWith('/api/'))return send(404,{error:'not_found'});
  // Studio file grants are narrow, short-lived, and checked by that handler itself.
- const studioFile=path.startsWith('/api/miniapps/studio-library/files/');
  const grantedFile=(path.startsWith('/api/miniapps/autoclip/files/')||path.startsWith('/api/miniapps/corvo/files/'))&&new URL(req.url,'http://runtime').searchParams.has('access');
  if(!studioFile&&!grantedFile){
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)return send(401,{error:'session_required'});

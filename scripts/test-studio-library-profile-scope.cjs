@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-scope-'));
-const contents={'a.txt':'MENA source','b.txt':'personal source','index.html':'<img src="a.txt">'};
+const contents={'a.txt':'MENA source','b.txt':'personal source','index.html':'<img src="a.txt"><style>@font-face{src:url(/a.txt)}</style>'};
 for(const[name,content]of Object.entries(contents))fs.writeFileSync(path.join(dir,name),content);
 const meta=name=>({name,bytes:Buffer.byteLength(contents[name]),sha256:crypto.createHash('sha256').update(contents[name]).digest('hex'),mime:name.endsWith('.html')?'text/html':'text/plain'});
 const item=(id,names)=>({id,engineProjectId:id,root:dir,files:names.map(meta),preview:names[0]});
@@ -16,6 +16,8 @@ test('object read grants bind identity, profile, context, expiry, catalog and by
   let r=await fetch(base+ROOT+'?contextId=client_mena_studio',{headers});assert.equal(r.status,200);const d=await r.json();assert.equal(d.items.length,2);assert.equal(d.items[0].root,undefined);assert.notEqual(d.items[0].accessKey,d.items[1].accessKey);
   const access=d.items[0].accessKey,file=ROOT+'/files/mena/a.txt',url=base+file+'?access='+access;
   r=await fetch(url);assert.equal(r.status,200);assert.equal(await r.text(),'MENA source');assert.match(r.headers.get('cache-control'),/private, no-store/);
+  r=await fetch(url,{headers:{Origin:'null'}});assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),'null');assert.match(r.headers.get('vary'),/Origin/);
+  r=await fetch(base+file+'?access=forged',{headers:{Origin:'null'}});assert.equal(r.status,401);assert.equal(r.headers.get('access-control-allow-origin'),null);
   assert.equal((await fetch(url,{method:'HEAD',headers})).status,200,'explicit bearer must not shadow the file grant');
   assert.equal((await fetch(url,{headers:{Cookie:'pulso_studio_read='+access}})).status,200);
   assert.equal((await fetch(base+file,{headers:{Cookie:'pulso_studio_read='+access}})).status,200,'path-scoped cookie supports nested same-object assets');
@@ -30,7 +32,7 @@ test('object read grants bind identity, profile, context, expiry, catalog and by
   assert.equal((await fetch(base+ROOT+'/files/personal/b.txt?access='+access)).status,404);
   assert.equal((await fetch(base+ROOT+'/files/mena/not-listed.txt?access='+access)).status,404);
   assert.equal((await fetch(base+ROOT+'/files/mena/%2e%2e%2fb.txt?access='+access)).status,404);
-  r=await fetch(base+ROOT+'/files/mena/index.html?access='+access);assert.equal(r.status,200);assert.match(r.headers.get('content-security-policy'),/sandbox allow-scripts/);assert.ok((await r.text()).includes('/files/mena/a.txt?access='+access));
+  r=await fetch(base+ROOT+'/files/mena/index.html?access='+access);assert.equal(r.status,200);assert.match(r.headers.get('content-security-policy'),/sandbox allow-scripts/);const html=await r.text();assert.ok(html.includes('/files/mena/a.txt?access='+access));assert.ok(html.includes('url("'+ROOT+'/files/mena/a.txt?access='+access+'")'),'root-relative catalogued asset stays inside same object');
   r=await fetch(url+'&download=1');assert.equal(r.status,200);assert.match(r.headers.get('content-disposition'),/attachment/);assert.equal(await r.text(),'MENA source');
   r=await fetch(url,{headers:{Range:'bytes=0-3'}});assert.equal(r.status,206);assert.equal(await r.text(),'MENA');
   fs.writeFileSync(path.join(dir,'a.txt'),'MENA sourcX');assert.equal((await fetch(url)).status,409,'same-size changed content is not served');fs.writeFileSync(path.join(dir,'a.txt'),contents['a.txt']);
