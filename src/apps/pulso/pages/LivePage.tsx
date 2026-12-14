@@ -26,7 +26,7 @@ import {ReminderBanner,type ReminderNotice} from '../components/ReminderBanner';
 import { restoreAmbienteSession } from '../lib/ambienteSession';
 import {areaInAmbiente} from '../lib/areaAmbientes';
 import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,runtimeBoilerplate} from '../lib/chatRequestPresentation';
-import { isPresenceMessageOrigin, presencePresentation, workspaceOrbSize, type PresenceSurface } from '../lib/presencePresentation';
+import { isPresenceMessageOrigin, presenceEntrySurface, presencePresentation, workspaceOrbSize, type PresenceSurface } from '../lib/presencePresentation';
 import { useNavigationState, navigatePulso, navigationIsCommitting } from '../lib/navigationMotion';
 import { useLatestCallback } from '../hooks/useLatestCallback';
 import { useLiveDismissGesture } from '../hooks/useLiveDismissGesture';
@@ -6582,7 +6582,14 @@ ${data.transcription}`, {
       navigatePulso(() => { exitPresenceMode(); if (immersivePresence) setAgentDockRequested(true); });
     } else {
       if(voiceSessionControllerRef.current)exitPresenceMode();
-      setPresenceSurface(purpose==='chat'?'chat':benchComposer?'workspace':'live');
+      setPresenceSurface(presenceEntrySurface({
+        purpose,
+        legacyWorkspace: benchComposer,
+        modularDesktop: modularDesktopActive,
+        benchVisible: Boolean(activeBenchId) && modularGeometry.benchVisible,
+        companionVisible: hasActiveCompanion && modularGeometry.companionVisible,
+        mesaVisible: hasModularMesaSurface && modularGeometry.mesaVisible,
+      }));
       const useGeminiLive = shouldUseGeminiLive(
         presenceTransport,
         typeof window !== 'undefined' ? window.location.search : ''
@@ -6681,7 +6688,7 @@ ${data.transcription}`, {
         voiceReplyRequestsRef.current.add(work.requestId);
       }
     }
-  }, [presenceMode, presenceSurface, immersivePresence, exitPresenceMode, isSpeechRecognitionSupported, presenceTargetNode, messages, benchComposer, stopVoiceRecognition, handlePresenceCanonicalMessage, presenceTransport, recordLocalPresenceFastPath, handlePresenceUiIntent, routePresenceInput, presenceConversationContext]);
+  }, [presenceMode, presenceSurface, immersivePresence, exitPresenceMode, isSpeechRecognitionSupported, presenceTargetNode, messages, benchComposer, modularDesktopActive, activeBenchId, hasActiveCompanion, hasModularMesaSurface, modularGeometry.benchVisible, modularGeometry.companionVisible, modularGeometry.mesaVisible, stopVoiceRecognition, handlePresenceCanonicalMessage, presenceTransport, recordLocalPresenceFastPath, handlePresenceUiIntent, routePresenceInput, presenceConversationContext]);
 
   React.useEffect(()=>{if(!immersivePresence&&!chatAudioEnabled&&voiceSessionControllerRef.current)exitPresenceMode();},[immersivePresence,chatAudioEnabled,exitPresenceMode]);
   async function toggleChatAudio(){const enabled=!chatAudioEnabled;chatAudioEnabledRef.current=enabled;setChatAudioEnabled(enabled);safeStorageSet('pulso:chat-audio',enabled?'on':'off');if(!enabled){if(!immersiveVoiceRef.current)exitPresenceMode();}else if(!immersiveVoiceRef.current){await togglePresenceMode(undefined,'chat');}}

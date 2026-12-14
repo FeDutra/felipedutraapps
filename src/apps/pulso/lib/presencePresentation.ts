@@ -1,5 +1,19 @@
 export type PresenceSurface = 'live' | 'workspace' | 'chat';
 
+/** Enter voice beside the work already visible, without changing its send target. */
+export function presenceEntrySurface(options: {
+  purpose?: 'chat';
+  legacyWorkspace: boolean;
+  modularDesktop: boolean;
+  benchVisible: boolean;
+  companionVisible: boolean;
+  mesaVisible: boolean;
+}): PresenceSurface {
+  if (options.purpose === 'chat') return 'chat';
+  const visibleWork = options.benchVisible || options.companionVisible || options.mesaVisible;
+  return options.legacyWorkspace || (options.modularDesktop && visibleWork) ? 'workspace' : 'live';
+}
+
 /** One voice engine; surface changes presentation only. */
 export function presencePresentation(active: boolean, surface: PresenceSurface) {
   return { immersive: active && surface === 'live', compact: active && surface === 'workspace' };
