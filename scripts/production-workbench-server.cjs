@@ -9,9 +9,10 @@ const clientProfiles=require('./client-profiles-api.cjs').createClientProfilesAp
 const profileBoundary=require('./client-profile-boundary.cjs').createClientProfileBoundary({profiles:clientProfiles,session:clientProfiles.session});
 const runtimeRequests=require('./runtime-request-authority.cjs').createRuntimeRequestAuthority();
 const clientSessions=require('./client-sessions-api.cjs').createClientSessionsApi();
+const studioLibrary=require('./studio-library-api.cjs').createStudioLibraryApi();
 const handlers=[
  require('./verbo-documents-api.cjs').createVerboDocumentsApi().handle,
- require('./studio-library-api.cjs').createStudioLibraryApi(),require('./lastro-api.cjs').handle,
+ studioLibrary,require('./lastro-api.cjs').handle,
  require('./autoclip-api.cjs').createAutoClipApi(),require('./corvo-api.cjs').createCorvoApi(),require('./meetily-api.cjs').createMeetilyApi(),
  require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),
  require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi({linkProfileProject:clientProfiles.linkProject,listProfileProjects:clientProfiles.projectBindings}),require('./crm-api.cjs').createCrmApi(),
@@ -42,7 +43,11 @@ const server=http.createServer(async(req,res)=>{
   const token=req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)return send(401,{error:'session_required'});
   try{const user=await getAuth(app).verifyIdToken(token,true);if(!user.uid||!user.email||!user.email_verified)return send(403,{error:'verified_google_account_required'});req.pulsoVerifiedUser=user;}catch{return send(401,{error:'invalid_session'});}
  }
- try{if(await clientProfiles.handle(req,res,path))return;
+ try{
+  // A file capability already binds owner, profile, context and object. The
+  // catalogue still crosses profileBoundary; iframe/media reads cannot send it.
+  if(studioFile){await studioLibrary(req,res,path);return;}
+  if(await clientProfiles.handle(req,res,path))return;
   if(await runtimeRequests.handle(req,res,path))return;
   if(await clientSessions.handle(req,res,path))return;
   req=await profileBoundary(req,res,path);if(!req)return;
