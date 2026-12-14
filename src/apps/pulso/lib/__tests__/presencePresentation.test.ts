@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error Node's strip-types runner executes the TypeScript source directly.
-import { presenceEntrySurface, presencePresentation } from '../presencePresentation.ts';
+import { isMicrophonePresence, presenceEntrySurface, presencePresentation } from '../presencePresentation.ts';
 
 const empty = { legacyWorkspace: false, modularDesktop: true, benchVisible: false, companionVisible: false, mesaVisible: false };
 
@@ -31,4 +31,12 @@ test('mobile and legacy workspace behavior stays unchanged', () => {
 
 test('stopping voice clears both presentations without changing its stored surface', () => {
   for (const surface of ['live','workspace','chat'] as const) assert.deepEqual(presencePresentation(false,surface),{immersive:false,compact:false});
+});
+
+test('only chat-only playback depends on optional chat reading', () => {
+  for (const enabled of [true,false]) {
+    assert.equal(isMicrophonePresence('workspace')||enabled,true);
+    assert.equal(isMicrophonePresence('live')||enabled,true);
+    assert.equal(isMicrophonePresence('chat')||enabled,enabled);
+  }
 });

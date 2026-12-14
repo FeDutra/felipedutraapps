@@ -1,5 +1,10 @@
 export type PresenceSurface = 'live' | 'workspace' | 'chat';
 
+/** Chat reading is optional; an active microphone conversation owns its own voice. */
+export function isMicrophonePresence(surface: PresenceSurface) {
+  return surface !== 'chat';
+}
+
 /** Enter voice beside the work already visible, without changing its send target. */
 export function presenceEntrySurface(options: {
   purpose?: 'chat';

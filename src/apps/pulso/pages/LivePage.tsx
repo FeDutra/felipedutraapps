@@ -26,7 +26,7 @@ import {ReminderBanner,type ReminderNotice} from '../components/ReminderBanner';
 import { restoreAmbienteSession } from '../lib/ambienteSession';
 import {areaInAmbiente} from '../lib/areaAmbientes';
 import {VISIBLE_RESPONSE_STATUSES,closedQuestionRequest,runtimeBoilerplate} from '../lib/chatRequestPresentation';
-import { isPresenceMessageOrigin, presenceEntrySurface, presencePresentation, workspaceOrbSize, type PresenceSurface } from '../lib/presencePresentation';
+import { isMicrophonePresence, isPresenceMessageOrigin, presenceEntrySurface, presencePresentation, workspaceOrbSize, type PresenceSurface } from '../lib/presencePresentation';
 import { useNavigationState, navigatePulso, navigationIsCommitting } from '../lib/navigationMotion';
 import { useLatestCallback } from '../hooks/useLatestCallback';
 import { useLiveDismissGesture } from '../hooks/useLiveDismissGesture';
@@ -1905,6 +1905,8 @@ function LivePageContent() {
   const chatAudioEnabledRef=React.useRef(chatAudioEnabled);chatAudioEnabledRef.current=chatAudioEnabled;
   const immersiveVoiceRef=React.useRef(false);
   const [presenceSurface, setPresenceSurface] = React.useState<PresenceSurface>('live');
+  const presenceSurfaceRef = React.useRef<PresenceSurface>(presenceSurface);
+  presenceSurfaceRef.current = presenceSurface;
   const [presenceSessionNode, setPresenceSessionNode] = React.useState<PulsoContextNode | null>(null);
   const [presenceRecentMessages, setPresenceRecentMessages] = React.useState<Message[]>([]);
   const {immersive: voiceImmersivePresence, compact: compactPresence} = presencePresentation(presenceMode, presenceSurface);
@@ -4377,7 +4379,7 @@ function LivePageContent() {
             const originRequestId = req.meta?.originRequestId || req.openclawResult?.meta?.originRequestId || req.originRequestId || req.id;
             const progressTimeMs = req.clientCreatedAtMs || safeGetTime(req.requestedAt) || safeGetTime(req.createdAt) || safeGetTime(req.updatedAt) || 0;
             const spokenProgress = presenceProgressNarration(req);
-            const canNarrateProgress = (immersiveVoiceRef.current||chatAudioEnabledRef.current) && req.contextId === voiceContextId && Boolean(spokenProgress) && voiceModeRef.current === 'presence'
+            const canNarrateProgress = (isMicrophonePresence(presenceSurfaceRef.current)||chatAudioEnabledRef.current) && req.contextId === voiceContextId && Boolean(spokenProgress) && voiceModeRef.current === 'presence'
               && voiceReplyRequestsRef.current.has(originRequestId)
               && (progressTimeMs === 0 || progressTimeMs > presenceSessionStartTimeRef.current)
               && presenceController?.isGeminiLiveActive()
@@ -4413,7 +4415,7 @@ function LivePageContent() {
             const hasSpeakableResponse = status === 'success' && hasRealResponse;
 
             if (req.contextId === voiceContextId && hasSpeakableResponse && requestOriginMode === 'presence') {
-              const isPresenceActive = voiceModeRef.current === 'presence' && (immersiveVoiceRef.current||chatAudioEnabledRef.current);
+              const isPresenceActive = voiceModeRef.current === 'presence' && (isMicrophonePresence(presenceSurfaceRef.current)||chatAudioEnabledRef.current);
               const isRecent = voiceReplyRequestsRef.current.has(originRequestId) || reqTimeMs > presenceSessionStartTimeRef.current;
               const presenceController = voiceSessionControllerRef.current;
               const useGeminiNarration = presenceController?.isGeminiLiveActive() ?? false;
@@ -6690,8 +6692,15 @@ ${data.transcription}`, {
     }
   }, [presenceMode, presenceSurface, immersivePresence, exitPresenceMode, isSpeechRecognitionSupported, presenceTargetNode, messages, benchComposer, modularDesktopActive, activeBenchId, hasActiveCompanion, hasModularMesaSurface, modularGeometry.benchVisible, modularGeometry.companionVisible, modularGeometry.mesaVisible, stopVoiceRecognition, handlePresenceCanonicalMessage, presenceTransport, recordLocalPresenceFastPath, handlePresenceUiIntent, routePresenceInput, presenceConversationContext]);
 
-  React.useEffect(()=>{if(!immersivePresence&&!chatAudioEnabled&&voiceSessionControllerRef.current)exitPresenceMode();},[immersivePresence,chatAudioEnabled,exitPresenceMode]);
-  async function toggleChatAudio(){const enabled=!chatAudioEnabled;chatAudioEnabledRef.current=enabled;setChatAudioEnabled(enabled);safeStorageSet('pulso:chat-audio',enabled?'on':'off');if(!enabled){if(!immersiveVoiceRef.current)exitPresenceMode();}else if(!immersiveVoiceRef.current){await togglePresenceMode(undefined,'chat');}}
+  React.useEffect(()=>{if(presenceSurface==='chat'&&!chatAudioEnabled&&voiceSessionControllerRef.current)exitPresenceMode();},[presenceSurface,chatAudioEnabled,exitPresenceMode]);
+  async function toggleChatAudio(){
+    const enabled=!chatAudioEnabled;
+    chatAudioEnabledRef.current=enabled;setChatAudioEnabled(enabled);
+    safeStorageSet('pulso:chat-audio',enabled?'on':'off');
+    const microphoneActive=voiceModeRef.current==='presence'&&isMicrophonePresence(presenceSurfaceRef.current);
+    if(!enabled){if(!microphoneActive)exitPresenceMode();}
+    else if(!microphoneActive){await togglePresenceMode(undefined,'chat');}
+  }
 
   React.useEffect(() => {
     if (compactPresence && isStudioHome) exitPresenceMode();
@@ -8573,7 +8582,7 @@ ${data.transcription}`, {
             <span className="text-[9px] text-[#fbf9f5]/25 tracking-widest uppercase font-mono font-light">
               [ {sendTargetAssistant.name} · {benchComposer?composerApp?.toUpperCase():sendTargetContextNode.label}{benchComposer&&benchView?.app===composerApp?' · '+benchViewLabel(benchView.tab).toUpperCase():''} ]
             </span>
-            {!immersivePresence&&<button type="button" data-chat-audio={chatAudioEnabled?'on':'off'} aria-label={chatAudioEnabled?'silenciar leitura do chat':'ativar leitura do chat'} aria-pressed={chatAudioEnabled} title={chatAudioEnabled?'silenciar chat · desconecta a voz':'ativar leitura do chat · não abre o microfone'} onClick={()=>void toggleChatAudio()} className="bg-transparent border-0 p-1 opacity-40 hover:opacity-90 focus-visible:opacity-100">{chatAudioEnabled?<Volume2 size={13} strokeWidth={1.5}/>:<VolumeX size={13} strokeWidth={1.5}/>}</button>}
+            {!immersivePresence&&<button type="button" data-chat-audio={chatAudioEnabled?'on':'off'} aria-label={chatAudioEnabled?'silenciar leitura do chat':'ativar leitura do chat'} aria-pressed={chatAudioEnabled} title={chatAudioEnabled?'silenciar leitura do chat':'ativar leitura do chat · não abre o microfone'} onClick={()=>void toggleChatAudio()} className="bg-transparent border-0 p-1 opacity-40 hover:opacity-90 focus-visible:opacity-100">{chatAudioEnabled?<Volume2 size={13} strokeWidth={1.5}/>:<VolumeX size={13} strokeWidth={1.5}/>}</button>}
             {isAtelieActive && (
               <button
                 onClick={() => setShowAtelieChatHistory(!showAtelieChatHistory)}
