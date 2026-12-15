@@ -2,7 +2,7 @@
 import {workbenchFetch as fetch} from '@/apps/pulso/services/workbenchTransport';
 
 import {StudioSourceLibrary} from './StudioSourceLibrary';
-import {type StudioSource} from '../services/studioLibrary';
+import {listStudioSources,type StudioSource} from '../services/studioLibrary';
 import React,{useEffect,useRef,useState} from 'react';
 import {parseFormaCatalog,formaQueueStatus,type FormaCatalog} from '../lib/formaWorkspace';
 import {requestRevision,type RevisionRequest,parseMiniappDocument} from '../lib/miniappReview';
@@ -49,6 +49,21 @@ export function FormaWorkspace({ambiente="business",contextId,startCreation=true
  const [mode,setMode]=useState<FormaMode>('static');
  const [realSource,setRealSource]=useState<StudioSource|undefined>();
  async function openRealSource(p:StudioSource){if(deskGuard.current&&!await deskGuard.current())throw Error('salve o trabalho atual');setRealSource(p);setView('create');}
+ const consumedSource=useRef('');
+ useEffect(()=>{
+  if(!requestedSource||consumedSource.current===requestedSource.nonce)return;
+  let live=true;
+  void(async()=>{
+   const source=(await listStudioSources(contextId)).find(item=>item.id===requestedSource.id&&item.app==='forma');
+   if(!source)throw Error('entrega não localizada neste contexto');
+   if(!live)return;
+   if(deskGuard.current&&!await deskGuard.current())throw Error('salve o trabalho atual antes de abrir a entrega');
+   if(!live)return;
+   consumedSource.current=requestedSource.nonce;setMode(source.mode==='web'?'web':'static');setRealSource(source);setView('create');
+  })().catch(error=>{if(live)setStatus(error instanceof Error?error.message:String(error));});
+  return()=>{live=false;};
+ },[contextId,requestedSource]);
+
 
  useEffect(()=>{window.dispatchEvent(new CustomEvent('pulso:bench-view',{detail:{app:'forma',contextId,tab:view,selection:{mode}}}));},[contextId,view,mode]);
  const [folder,setFolder]=useState<FormaFolder>(FORMA_FOLDERS[0]);
@@ -138,7 +153,7 @@ export function FormaWorkspace({ambiente="business",contextId,startCreation=true
  if(mode==='web'||realSource?.edit==='opendesign')return <section aria-label="Área FORMA" className="relative h-full w-full flex flex-col text-[#fbf9f5] pulso-surface-glass overflow-hidden lowercase"><MiniappHeader glyph={AGENT_IDENTITIES.designer.glyph} name={AGENT_IDENTITIES.designer.name} description="sites, páginas, apresentações e interfaces" contextLabel={'PULSO · '+ambiente.toUpperCase()+' · '+(mode==='static'?'ESTÁTICO':'WEB')} headingRef={heading} onClose={()=>void (async()=>{if(deskGuard.current&&!await deskGuard.current())return;onClose();})()}>{onExpand&&<MiniappExpand name="FORMA" expanded={expanded} onExpand={onExpand}/>}</MiniappHeader><FormaWebDesk key={realSource?.id||mode} source={realSource} mode={mode} onBack={mode==='static'?()=>{void(async()=>{if(deskGuard.current&&!await deskGuard.current())return;setRealSource(undefined);})();}:undefined} contextId={contextId} tabs={<FormaTabs mode={mode} onChange={changeMode}/>} onQueueEdit={onQueueEdit} onReadEdit={onReadEdit} onRegisterLeave={registerDesk}/></section>;
  return <section aria-label="Área FORMA" className="relative h-full w-full flex flex-col text-[#fbf9f5] pulso-surface-glass overflow-hidden lowercase">
   <MiniappHeader glyph={AGENT_IDENTITIES.designer.glyph} name={AGENT_IDENTITIES.designer.name} description="projetos, peças e experiências" contextLabel={'PULSO · '+ambiente.toUpperCase()} headingRef={heading} onClose={()=>void (async()=>{if(deskGuard.current&&!await deskGuard.current())return;onClose();})()} disabled={pending}>{onExpand&&<MiniappExpand name="FORMA" expanded={expanded} onExpand={onExpand}/>}</MiniappHeader>
-  <ProductionBench name="FORMA" navigation={<FormaTabs mode={mode} onChange={changeMode}/>} library={<><StudioSourceLibrary contextId={contextId} app="forma" mode="static" onWork={openRealSource} requestedSource={requestedSource}/>
+  <ProductionBench name="FORMA" navigation={<FormaTabs mode={mode} onChange={changeMode}/>} library={<><StudioSourceLibrary contextId={contextId} app="forma" mode="static" onWork={openRealSource}/>
    <input aria-label="buscar pasta FORMA" value={query} onChange={e=>setQuery(e.target.value)} placeholder="buscar pasta" className="w-full bg-transparent border-b border-white/10 text-xs py-3 outline-none"/>
    <button className="production-control" onClick={()=>{void navigate('create');onBrowseHome();}}><Plus size={13}/>nova peça</button>
    <button className="production-control" onClick={()=>setNewFolder(v=>!v)}><FolderOpen size={13}/>nova pasta</button>
