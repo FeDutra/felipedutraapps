@@ -39,6 +39,16 @@ Rules permitem à identidade primária ler seu perfil, sessões, áreas, request
 
 ## Promoção
 
-Promover em conjunto: fonte Web/API, Rules, módulos runtime e fragmento de agente. Publicar só a interface deixaria a conversa bloqueada; aplicar apenas o agente não criaria admissão.
+A ativação é uma janela coordenada e indivisível:
 
-Reversão: voltar ao commit publicado anterior e remover o agente `nati`/workspace isolado somente depois de suspender novas admissões. Os documentos `profileId:nati` devem ser preservados; não apagar dados como forma de rollback.
+1. congelar a revisão e conferir novamente os hashes do consumidor runtime;
+2. executar `node scripts/backfill-fe-profile-scope.cjs` em dry-run e revisar contagens;
+3. com mandato de ativação, executar o mesmo script com `--apply --expected-project=felipedutraapps --manifest=<arquivo-novo>`; isso normaliza somente registros sem `profileId`, preserva público/pessoal e produz manifesto reversível;
+4. promover as Rules e repetir o teste comportamental no emulator;
+5. aplicar `runtime-candidate/nati-personal/current-runtime-overlay.patch` somente sobre os três hashes correntes registrados no manifesto; não copiar o snapshot antigo do adapter;
+6. promover o agente `nati`, API/Web e Hosting no mesmo corte;
+7. validar Fe e Nati autenticados antes de declarar a experiência disponível.
+
+O browser consulta `profileId == fe` para Fe, `profileId + sharedWithMembers` para membros e `profileId + personalScope` para Nati. A normalização de legado é pré-condição da troca porque a produção ainda contém registros sem `profileId`.
+
+Rollback: suspender novas admissões; restaurar os três módulos runtime pelos hashes anteriores; voltar Rules/Web/Hosting ao SHA anterior; usar `node scripts/backfill-fe-profile-scope.cjs --rollback=<manifesto> --expected-project=felipedutraapps` somente se os valores ainda coincidirem com o manifesto. Preservar os documentos `profileId:nati` e o workspace isolado durante a investigação; não apagar dados como forma de rollback.

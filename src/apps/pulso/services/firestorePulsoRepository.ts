@@ -1,7 +1,7 @@
 import {memberReadConstraints} from './memberQuery';
 import {clientAccessRequest} from './clientAccessApi';
 import {sanitizeForFirestore} from '../lib/firestorePayload';
-import {getClientProfile,recordInClientProfile,clientProfileContext,isolatedProfile} from '../lib/clientProfiles';
+import {getClientProfile,recordInClientProfile,clientProfileContext,isolatedProfile,personalProfile} from '../lib/clientProfiles';
 import { 
   runTransaction,
   collection, 
@@ -99,6 +99,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const data = { 
       ...area, 
       profileId: getClientProfile().id,
+      ...(personalProfile()?{personalScope:true}:{}),
       id, 
       updatedAt: serverTimestamp(),
       createdAt: area.createdAt || serverTimestamp() 

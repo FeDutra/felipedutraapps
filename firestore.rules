@@ -25,6 +25,12 @@ service cloud.firestore {
     function ownerMayReadProfileData(data) {
       return isPulsoOwner() && data.get("profileId", "fe") != "nati";
     }
+    function sameProfileScope() {
+      return request.resource.data.get("profileId", "fe") == resource.data.get("profileId", "fe");
+    }
+    function ownerMayCreateProfileData(data) {
+      return isPulsoOwner() && data.get("profileId", "fe") != "nati";
+    }
     function activeMembership(profileId) {
       return hasVerifiedEmail() && profileId is string
         && exists(membershipPath(profileId))
@@ -115,16 +121,18 @@ service cloud.firestore {
       allow read: if ownerMayReadProfileData(resource.data)
         || (resource.data.sharedWithMembers == true && activeMembership(resource.data.profileId))
         || (resource.data.personalScope == true && ownsPersonalProfile(resource.data.profileId));
-      allow write: if isPulsoOwner() && resource.data.get("profileId", "fe") != "nati";
+      allow create: if ownerMayCreateProfileData(request.resource.data);
+      allow update: if ownerMayReadProfileData(resource.data) && sameProfileScope();
+      allow delete: if ownerMayReadProfileData(resource.data);
     }
     match /workspaces/felipe_dutra/pulso_areas/{areaId} {
       allow read: if ownerMayReadProfileData(resource.data)
         || (resource.data.sharedWithMembers == true && activeMembership(resource.data.profileId))
         || ownsPersonalProfile(resource.data.profileId);
-      allow create: if (isPulsoOwner() && request.resource.data.get("profileId", "fe") != "nati")
+      allow create: if ownerMayCreateProfileData(request.resource.data)
         || ownsPersonalProfile(request.resource.data.profileId);
-      allow update: if (isPulsoOwner() && resource.data.get("profileId", "fe") != "nati")
-        || (ownsPersonalProfile(resource.data.profileId) && request.resource.data.profileId == resource.data.profileId);
+      allow update: if (ownerMayReadProfileData(resource.data) && sameProfileScope())
+        || (ownsPersonalProfile(resource.data.profileId) && sameProfileScope());
       allow delete: if (isPulsoOwner() && resource.data.get("profileId", "fe") != "nati") || ownsPersonalProfile(resource.data.profileId);
     }
     match /workspaces/felipe_dutra/pulso_verbo_arca/{bookId} {
@@ -141,6 +149,7 @@ service cloud.firestore {
         || (resource.data.personalScope == true && ownsPersonalProfile(resource.data.profileId));
       allow delete: if ownerMayReadProfileData(resource.data);
       allow update: if ownerMayReadProfileData(resource.data)
+        && sameProfileScope()
         && request.resource.data.get("requestType", "") == resource.data.get("requestType", "")
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
       allow create: if isPulsoOwner()
@@ -150,7 +159,9 @@ service cloud.firestore {
     match /workspaces/felipe_dutra/pulso_context_states/{contextId} {
       allow read: if ownerMayReadProfileData(resource.data) || canReadSharedConversation(resource.data)
         || (resource.data.personalScope == true && ownsPersonalProfile(resource.data.profileId));
-      allow write: if ownerMayReadProfileData(resource.data);
+      allow create: if ownerMayCreateProfileData(request.resource.data);
+      allow update: if ownerMayReadProfileData(resource.data) && sameProfileScope();
+      allow delete: if ownerMayReadProfileData(resource.data);
     }
     match /workspaces/{workspaceId}/{collectionId}/{document=**} {
       allow read, write: if isPulsoOwner()
