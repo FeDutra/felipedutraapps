@@ -37,6 +37,11 @@ export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdent
  const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
  const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
  if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
+ if(authority?.source==='firebase_verified_personal_ingress_v1'){
+  const c=authority.command,a=authority.actor,profile=await readDocument(`${ROOT}/pulso_client_profiles/${profileId}`);
+  if(authority.schema!==1||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!=='nati'||profileId!=='nati'||session.personalScope!==true||session.personalOwnerUid!==a?.uid||session.sharedWithMembers===true||session.bootstrapVersion!=='personal-isolated-v1'||session.fallbackAllowed!==false||agentId!=='nati'||!profile||profile.kind!=='personal'||profile.primaryUid!==a?.uid||profile.primaryEmail!=='natalia.bressan@gmail.com'||a?.email!==profile.primaryEmail||a?.subjectId!=='nati'||a?.role!=='primary'||(profile.revision||0)!==authority.profileRevision||!c||digest(c)!==authority.commandHash||c.personalScope!==true||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!==profileId||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.actor?.subjectId!==a.subjectId||stable(c.actor)!==stable(a)||c.userId!==a.uid||c.requestedBy!==a.uid)fail('personal_authority_invalid','Não consegui confirmar o acesso pessoal a esta conversa. O texto foi preservado.');
+  return {...input,...c,personalScope:true,deliveryMode:input.deliveryMode,idempotencyKey:input.idempotencyKey,sessionKey:key,openclawSessionKey:key,runtimeActor:a,runtimeAuthority:{source:authority.source,commandHash:authority.commandHash,personalIsolation:true,productControlAllowed:false}};
+ }
  if(authority?.source==='firebase_verified_trusted_member_ingress_v1'){
   const c=authority.command,a=authority.actor,allowed={'saraperondi9@gmail.com':'sara-perondi','almeidagabriela98@gmail.com':'gabriela-frinhani'};
   const membership=a?.uid?await readDocument(`${ROOT}/pulso_client_memberships/${a.uid}__${profileId}`):null;
@@ -56,7 +61,7 @@ export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdent
   // body.actor nor a claimed name can recover this legacy route for members.
   if(!queued||queued.contextId!==contextId||(queued.profileId&&queued.profileId!==profileId))fail('verified_owner_authority_required','Não consegui confirmar a identidade autenticada deste pedido. O texto foi preservado.');
   const owner=await readOwnerIdentity();
-  if(!owner?.uid||owner.email!=='felipemachadodutra@gmail.com'||queued.requestedBy!==owner.uid)fail('owner_identity_required','A identidade deste pedido não tem acesso ao executor pessoal.');
+  if(!owner?.uid||owner.email!=='felipemachadodutra@gmail.com'||![owner.uid,owner.email].includes(queued.requestedBy))fail('owner_identity_required','A identidade deste pedido não tem acesso ao executor pessoal.');
   return {...input,profileId,sessionKey:key,openclawSessionKey:key,runtimeActor:{...owner,subjectId:'fe'},runtimeAuthority:{source:'legacy_verified_owner_queue',productControlAllowed:true}};
  }
  // Explicit temporary compatibility for existing Fe owner-only queue. Does NOT

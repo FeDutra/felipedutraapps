@@ -52,7 +52,7 @@ import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/min
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {benchesForAmbiente,DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
 import {ClientProfilesProvider,ClientProfileControl,ClientProfileBusinessMenu,useClientProfiles} from '../components/ClientProfiles';
-import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile} from '../lib/clientProfiles';
+import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile,isolatedProfile} from '../lib/clientProfiles';
 import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
 import { AMBIENTE_LABELS, initialAmbienteMembership, isAmbiente, normalizeAmbientes, type AmbienteId, type AmbienteView } from '../lib/ambientes';
@@ -2082,12 +2082,12 @@ function LivePageContent() {
 
     let unsubscribe: (() => void) | null = null;
     const sessionsCollection=collection(db!, firestorePaths.sessions());
-    const sessionsSource=clientProfile.access==='member-pilot'?query(sessionsCollection,where('profileId','==',clientProfile.id),where('sharedWithMembers','==',true)):sessionsCollection;
+    const sessionsSource=isolatedProfile(clientProfile)?query(sessionsCollection,...memberReadConstraints(clientProfile)):sessionsCollection;
 
     const seedAndSubscribe = async () => {
       try {
         // The authenticated API prepares only the team's canonical shared binding.
-        if(clientProfile.access==='member-pilot')await sessionsService.getAll();
+        if(isolatedProfile(clientProfile))await sessionsService.getAll();
         // Check if pulso_sessions already has documents
         const snap = await settleWithin(
           getDocs(sessionsSource),
@@ -2098,7 +2098,7 @@ function LivePageContent() {
         if (!snap) {
           setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
           setSessionsLoaded(true);
-        } else if (snap.empty && clientProfile.access!=='member-pilot') {
+        } else if (snap.empty && !isolatedProfile(clientProfile)) {
           console.log('[PULSO_SESSIONS] Seeding default sessions...');
           // Seed all default sessions in parallel
           await Promise.all(
@@ -4703,7 +4703,7 @@ function LivePageContent() {
       // recomputação pesada no cliente toda hora, causando o "instável" que
       // Fe reportou nas notificações. Bound pelos mais recentes é suficiente
       // pra saber o que está não-lido.
-      const incomingQuery = clientProfile.access==='member-pilot'?query(
+      const incomingQuery = isolatedProfile(clientProfile)?query(
         collection(db,firestorePaths.requests()),...memberReadConstraints(clientProfile),
         where('requestType','in',['conversation_command','active_message','local_interaction'])
       ):query(

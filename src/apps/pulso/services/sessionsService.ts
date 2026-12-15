@@ -1,4 +1,4 @@
-import {getClientProfile} from '../lib/clientProfiles';
+import {getClientProfile,isolatedProfile} from '../lib/clientProfiles';
 import {clientAccessRequest} from './clientAccessApi';
 import { pulsoRepository } from "./pulsoRepositoryInstance";
 import { Session } from "../types/pulso.types";
@@ -16,7 +16,7 @@ export const sessionsService = {
    * Returns all non-archived sessions, ordered by createdAt ascending.
    */
   getAll: async (): Promise<Session[]> => {
-    if(getClientProfile().access==='member-pilot'){const result=await clientAccessRequest<{sessions:Session[]}>('/api/pulso/client-sessions',{action:'list',profileId:getClientProfile().id});return result.sessions;}
+    if(isolatedProfile(getClientProfile())){const result=await clientAccessRequest<{sessions:Session[]}>('/api/pulso/client-sessions',{action:'list',profileId:getClientProfile().id});return result.sessions;}
     return pulsoRepository.getSessions();
   },
 

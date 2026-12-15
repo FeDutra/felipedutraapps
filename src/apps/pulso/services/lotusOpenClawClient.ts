@@ -7,7 +7,7 @@
  * with status 'queued_for_openclaw' for the local bridge to process.
  */
 
-import { getClientProfile, clientProfileContext,trustedMemberProfile } from '../lib/clientProfiles';
+import { getClientProfile, clientProfileContext,trustedMemberProfile,personalProfile } from '../lib/clientProfiles';
 import { workbenchFetch } from "./workbenchTransport";
 import { requestsService } from "./requestsService";
 import { authService } from '@/shared/services/authService';
@@ -207,10 +207,10 @@ export const lotusOpenClawClient = {
 
     // Attachment extraction retains its existing owner-only producer until its
     // server provenance is integrated. HTTP failures must never bypass admission.
-    if (hasAttachments) {if(profile.access==='member-pilot')throw new Error('anexos de equipe aguardam integração de extração; texto preservado');return requestsService.createRequest(cleanPayload);}
+    if (hasAttachments) {if(profile.access==='member-pilot'||profile.access==='personal-primary')throw new Error('anexos deste perfil aguardam integração de extração; texto preservado');return requestsService.createRequest(cleanPayload);}
     const response = await workbenchFetch('/api/pulso/runtime-requests', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(trustedMemberProfile(profile)?cleanUndefined({requestId:payload.requestId,contextId:payload.contextId||payload.conversationId,profileId:profile.id,input:payload.input,displayInput:payload.displayInput,messageId:payload.messageId,mode:payload.mode,originMode:payload.originMode,currentRoute:payload.context.currentRoute,areaId:payload.areaId,chatId:payload.chatId,workspaceScope:payload.workspaceScope}):{...cleanPayload, requestId: payload.requestId}),
+      body: JSON.stringify((trustedMemberProfile(profile)||personalProfile(profile))?cleanUndefined({requestId:payload.requestId,contextId:payload.contextId||payload.conversationId,profileId:profile.id,input:payload.input,displayInput:payload.displayInput,messageId:payload.messageId,mode:payload.mode,originMode:payload.originMode,currentRoute:payload.context.currentRoute,areaId:payload.areaId,chatId:payload.chatId,workspaceScope:payload.workspaceScope}):{...cleanPayload, requestId: payload.requestId}),
       cache: 'no-store',
     });
     const admitted = await response.json();

@@ -48,6 +48,12 @@ function deriveActorIdentity(principal,access,effectiveProfileId){
  if(!access||access.status!=='active'||access.uid!==verified.uid||normalizeEmail(access.email)!==verified.email||access.profileId!==profileId)throw Object.assign(Error('identidade e acesso não correspondem'),{status:403});
  return {uid:verified.uid,email:verified.email,subjectId:accessSubjectId(access.subjectId),businessProfileId:profileId,role:access.role};
 }
+function personalProfileIdentity(principal,profile){
+ const verified=verifiedPrincipal(principal);
+ if(!profile||profile.kind!=='personal'||profile.id!=='nati'||normalizeEmail(profile.primaryEmail)!==verified.email||
+   (profile.primaryUid&&profile.primaryUid!==verified.uid))throw Object.assign(Error('perfil pessoal não autorizado para esta conta'),{status:403});
+ return {uid:verified.uid,email:verified.email,subjectId:'nati',name:typeof principal.name==='string'&&principal.name.trim()?principal.name.trim().slice(0,120):'Nati',businessProfileId:profile.id,role:'primary'};
+}
 function isProductController(principal,effectiveProfileId,ownerEmail){
  try{
   const verified=verifiedPrincipal(principal);
@@ -71,4 +77,4 @@ function projectMemberProfile(profile,membership,principal){
  return {...profile,ambienteIds:['business','studio'],modelBindings:[],sources:[],linkedContextIds:[],contextIds:[`client_${profile.id}_team`],areaIds:[],access:'member-pilot',accessRole:membership.role,runtimeAccess:trusted?'trusted-pilot':'blocked',...(trusted?{trustedPilot:true}:{}),capabilities:membership.role==='viewer'?'read':'edit'};
 }
 
-module.exports={OWNER_ROLE,ROLES,normalizeEmail,accessSubjectId,accessProfileId,accessRole,invitationId,membershipId,capabilitiesForRole,hasCapability,verifiedPrincipal,deriveActorIdentity,isProductController,normalizeInvitation,validateMembership,projectMemberProfile};
+module.exports={OWNER_ROLE,ROLES,normalizeEmail,accessSubjectId,accessProfileId,accessRole,invitationId,membershipId,capabilitiesForRole,hasCapability,verifiedPrincipal,deriveActorIdentity,personalProfileIdentity,isProductController,normalizeInvitation,validateMembership,projectMemberProfile};

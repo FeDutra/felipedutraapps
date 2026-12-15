@@ -1,7 +1,7 @@
 import {memberReadConstraints} from './memberQuery';
 import {clientAccessRequest} from './clientAccessApi';
 import {sanitizeForFirestore} from '../lib/firestorePayload';
-import {getClientProfile,recordInClientProfile,clientProfileContext} from '../lib/clientProfiles';
+import {getClientProfile,recordInClientProfile,clientProfileContext,isolatedProfile} from '../lib/clientProfiles';
 import { 
   runTransaction,
   collection, 
@@ -85,7 +85,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   async getAreas() {
     const profile=getClientProfile(),col=collection(db!, firestorePaths.areas());
-    const snap = await getDocs(profile.access==='member-pilot'?query(col,where('profileId','==',profile.id),where('sharedWithMembers','==',true)):col);
+    const snap = await getDocs(isolatedProfile(profile)?query(col,...memberReadConstraints(profile)):col);
     return snap.docs.map(d => this.toData<Area>(d)).filter(a=>recordInClientProfile(a));
   }
 
@@ -615,7 +615,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
    */
   async getSessions(): Promise<Session[]> {
     const profile=getClientProfile(),col=collection(db!, firestorePaths.sessions());
-    const snap = await getDocs(profile.access==='member-pilot'?query(col,where('profileId','==',profile.id),where('sharedWithMembers','==',true)):col);
+    const snap = await getDocs(isolatedProfile(profile)?query(col,...memberReadConstraints(profile)):col);
     const all = snap.docs.map(d => this.toData<Session>(d));
     return all
       .filter(s => !s.archived && recordInClientProfile(s))
@@ -628,7 +628,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   /** Creates or upserts a session document. */
   async saveSession(session: Partial<Session>): Promise<Session> {
-    if(getClientProfile().access==='member-pilot'){
+    if(isolatedProfile(getClientProfile())){
       const result=await clientAccessRequest<{session:Session}>('/api/pulso/client-sessions',{action:'create',profileId:getClientProfile().id,requestId:crypto.randomUUID(),label:session.label,originAmbiente:session.originAmbiente||'business',ambienteIds:session.ambienteIds||['business'],areaId:session.areaId??null});
       return result.session;
     }
@@ -647,7 +647,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
   /** Partially updates a session document. */
   async updateSession(id: string, data: Partial<Session>): Promise<Session> {
-    if(getClientProfile().access==='member-pilot'){
+    if(isolatedProfile(getClientProfile())){
       // Activity/read status is local to the viewer; it does not mutate shared authority.
       if(!['label','archived','ambienteIds'].some(key=>key in data))return (await this.getSessions()).find(session=>session.id===id) as Session;
       const existing=(await this.getSessions()).find(session=>session.id===id) as (Session&{revision?:number})|undefined;

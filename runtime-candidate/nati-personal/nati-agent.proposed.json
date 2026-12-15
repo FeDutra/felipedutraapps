@@ -1,0 +1,12 @@
+{
+  "agents": {
+    "entries": {
+      "nati": {
+        "workspace": "/root/.openclaw/workspace/agents/nati",
+        "tools": {
+          "deny": ["*"]
+        }
+      }
+    }
+  }
+}

@@ -11,7 +11,7 @@ import ClientAccessPanel from './ClientAccessPanel';
 import ClientMemberWorkspace from './ClientMemberWorkspace';
 import {authService} from '@/shared/services/authService';
 import {resolveBusinessSection} from '../lib/businessDna';
-import {ClientProfile,OWNER_PROFILE,setClientProfile,trustedMemberProfile} from '../lib/clientProfiles';
+import {ClientProfile,OWNER_PROFILE,setClientProfile,trustedMemberProfile,isolatedProfile} from '../lib/clientProfiles';
 const BusinessWorkspace=dynamic(()=>import('./BusinessWorkspace'),{ssr:false,loading:()=> <div role="status" className="fixed bottom-8 right-8 text-xs">abrindo negócio…</div>});
 type State={actor?:VerifiedActor;profile:ClientProfile;profiles:ClientProfile[];enabled:boolean;canManageAccess:boolean;openBusiness:()=>void;openAccount:()=>void;select:(id:string)=>Promise<void>;save:(data:ClientProfile)=>Promise<ClientProfile>};
 type ProfilePayload={profiles:ClientProfile[];selected:string;canManageAccess?:boolean;identity?:VerifiedActor};
@@ -49,9 +49,9 @@ export function ClientProfilesProvider({children}:{children:React.ReactNode}){
  },[enabled,clearAccess,load]);
  useEffect(()=>{
   if(!enabled)return;
-  const refresh=()=>{void load();},denied=()=>{if(profile.access==='member-pilot'){clearAccess();setError('acesso não confirmado · seus dados não foram alterados');}};
+  const refresh=()=>{void load();},denied=()=>{if(isolatedProfile(profile)){clearAccess();setError('acesso não confirmado · seus dados não foram alterados');}};
   window.addEventListener('pulso:client-profile-updated',refresh);window.addEventListener('pulso:client-access-denied',denied);window.addEventListener('focus',refresh);
-  const timer=profile.access==='member-pilot'?window.setInterval(()=>{if(!document.hidden)void load();},30000):undefined;
+  const timer=isolatedProfile(profile)?window.setInterval(()=>{if(!document.hidden)void load();},30000):undefined;
   return()=>{window.removeEventListener('pulso:client-profile-updated',refresh);window.removeEventListener('pulso:client-access-denied',denied);window.removeEventListener('focus',refresh);if(timer)window.clearInterval(timer);};
  },[enabled,load,clearAccess,profile.access]);
  async function acceptAccess(){setError('');try{const profileId=new URLSearchParams(location.search).get('client');if(!profileId||profileId==='fe')throw Error('abra o link do negócio para aceitar o acesso');await api({action:'acceptAccess',profileId});await load();}catch(cause){setError((cause as Error).message);}}
