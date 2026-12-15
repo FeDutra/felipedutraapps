@@ -49,21 +49,6 @@ export function FormaWorkspace({ambiente="business",contextId,startCreation=true
  const [mode,setMode]=useState<FormaMode>('static');
  const [realSource,setRealSource]=useState<StudioSource|undefined>();
  async function openRealSource(p:StudioSource){if(deskGuard.current&&!await deskGuard.current())throw Error('salve o trabalho atual');setRealSource(p);setView('create');}
- const consumedSource=useRef('');
- useEffect(()=>{
-  if(!requestedSource||consumedSource.current===requestedSource.nonce)return;
-  let live=true;
-  void(async()=>{
-   const source=(await listStudioSources(contextId)).find(item=>item.id===requestedSource.id&&item.app==='forma');
-   if(!source)throw Error('entrega não localizada neste contexto');
-   if(!live)return;
-   if(deskGuard.current&&!await deskGuard.current())throw Error('salve o trabalho atual antes de abrir a entrega');
-   if(!live)return;
-   consumedSource.current=requestedSource.nonce;setMode(source.mode==='web'?'web':'static');setRealSource(source);setView('create');
-  })().catch(error=>{if(live)setStatus(error instanceof Error?error.message:String(error));});
-  return()=>{live=false;};
- },[contextId,requestedSource]);
-
 
  useEffect(()=>{window.dispatchEvent(new CustomEvent('pulso:bench-view',{detail:{app:'forma',contextId,tab:view,selection:{mode}}}));},[contextId,view,mode]);
  const [folder,setFolder]=useState<FormaFolder>(FORMA_FOLDERS[0]);
@@ -81,6 +66,22 @@ export function FormaWorkspace({ambiente="business",contextId,startCreation=true
  const [drafts,setDrafts]=useState<Record<string,Draft>>(()=>Object.fromEntries(Object.entries(journal.drafts||{}).filter(([,v])=>v&&typeof (v as Draft).text==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test((v as Draft).id))) as Record<string,Draft>);
  const [receipts,setReceipts]=useState<Receipt[]>(()=>Array.isArray(journal.receipts)?journal.receipts.filter((r:Receipt)=>typeof r.requestId==='string'):[]),[pending,setPending]=useState(false),[status,setStatus]=useState('');
  const [versions,setVersions]=useState<Version[]>([]),[historyError,setHistoryError]=useState(''),[opening,setOpening]=useState(false);
+ const consumedSource=useRef('');
+ useEffect(()=>{
+  if(!requestedSource||consumedSource.current===requestedSource.nonce)return;
+  let live=true;
+  void(async()=>{
+   const source=(await listStudioSources(contextId)).find(item=>item.id===requestedSource.id&&item.app==='forma');
+   if(!source)throw Error('entrega não localizada neste contexto');
+   if(!live)return;
+   if(deskGuard.current&&!await deskGuard.current())throw Error('salve o trabalho atual antes de abrir a entrega');
+   if(!live)return;
+   consumedSource.current=requestedSource.nonce;setMode(source.mode==='web'?'web':'static');setRealSource(source);setView('create');
+  })().catch(error=>{if(live)setStatus(error instanceof Error?error.message:String(error));});
+  return()=>{live=false;};
+ },[contextId,requestedSource]);
+
+
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{heading.current?.focus();},[]);
  useEffect(()=>{
