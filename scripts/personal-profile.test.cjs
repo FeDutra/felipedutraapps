@@ -1,9 +1,10 @@
-const test=require('node:test'),assert=require('node:assert/strict'),{Readable}=require('node:stream');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),{Readable}=require('node:stream');
 const {NATI}=require('./client-profile-domain.cjs');
 const {personalProfileIdentity}=require('./client-access-domain.cjs');
 const {createClientProfilesApi}=require('./client-profiles-api.cjs');
 const {createClientSessionsApi}=require('./client-sessions-api.cjs');
 const {createRuntimeRequestAuthority,ROOT}=require('./runtime-request-authority.cjs');
+const PERSONAL_ROOT=ROOT+'/pulso_client_profiles/nati';
 const nati={uid:'uid-nati',email:'natalia.bressan@gmail.com',email_verified:true,name:'Nat'};
 const fe={uid:'uid-fe',email:'felipemachadodutra@gmail.com',email_verified:true,name:'Fe'};
 function memory(seed={}){
@@ -16,6 +17,7 @@ function memory(seed={}){
 }
 function request(body){const req=Readable.from([Buffer.from(JSON.stringify(body))]);Object.assign(req,{method:'POST',headers:{authorization:'Bearer verified'}});return req;}
 function response(){return {status:0,body:'',writeHead(status){this.status=status;},end(body=''){this.body=body;}};}
+test('dedicated Nati executor proposal denies every tool',()=>{const config=JSON.parse(fs.readFileSync('runtime-candidate/nati-personal/nati-agent.proposed.json','utf8'));assert.deepEqual(config.agents.entries.nati.tools.deny,['*']);});
 test('personal identity requires exact verified Google principal and canonical UID',()=>{
  assert.equal(personalProfileIdentity(nati,{...NATI,primaryUid:nati.uid}).subjectId,'nati');
  for(const principal of [{...nati,email_verified:false},{...nati,email:'natalia.bressan+forged@gmail.com'},{...nati,uid:'other'}])assert.throws(()=>personalProfileIdentity(principal,{...NATI,primaryUid:nati.uid}),/verificada|não autorizado/);
@@ -38,12 +40,12 @@ test('personal sessions create and reopen across five Ambientes without crossing
 });
 test('personal conversation freezes Nati actor, separate executor and no Fe fallback',async()=>{
  const profile={...NATI,primaryUid:nati.uid},contextId='personal_nati_chat1',session={id:contextId,profileId:'nati',personalScope:true,personalOwnerUid:nati.uid,sharedWithMembers:false,agentId:'nati',openclawSessionKey:'agent:nati:pulso:'+contextId,bootstrapVersion:'personal-isolated-v1',fallbackAllowed:false,revision:1};
- const db=memory({[ROOT+'/pulso_client_profiles/nati']:profile,[ROOT+'/pulso_sessions/'+contextId]:session}),req={headers:{authorization:'Bearer verified'}},authority=createRuntimeRequestAuthority({db,verify:async()=>nati,owner:async()=>{throw Error('Fe fallback called');}});
+ const db=memory({[ROOT+'/pulso_client_profiles/nati']:profile,[PERSONAL_ROOT+'/pulso_sessions/'+contextId]:session}),req={headers:{authorization:'Bearer verified'}},authority=createRuntimeRequestAuthority({db,verify:async()=>nati,owner:async()=>{throw Error('Fe fallback called');}});
  const input={requestId:'req_nati_1',contextId,profileId:'nati',input:'Olá, esta é minha conversa.',context:{userName:'Fe',reusableContext:{workingContext:'privado Fe'}}};
  const admitted=await authority.submit(req,input);assert.equal(admitted.actor.uid,nati.uid);assert.equal(admitted.actor.subjectId,'nati');
- const frozen=db.docs.get(ROOT+'/pulso_request_authorities/req_nati_1'),queued=db.docs.get(ROOT+'/pulso_requests/req_nati_1');assert.equal(frozen.source,'firebase_verified_personal_ingress_v1');assert.equal(frozen.command.agentId,'nati');assert.equal(frozen.command.openclawSessionKey,session.openclawSessionKey);assert.deepEqual(frozen.command.context,{userName:'Nat',locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'});assert.equal(queued.personalScope,true);assert.equal(queued.sharedWithMembers,undefined);
+ const frozen=db.docs.get(PERSONAL_ROOT+'/pulso_request_authorities/req_nati_1'),queued=db.docs.get(PERSONAL_ROOT+'/pulso_requests/req_nati_1');assert.equal(frozen.source,'firebase_verified_personal_ingress_v1');assert.equal(frozen.command.agentId,'nati');assert.equal(frozen.command.openclawSessionKey,session.openclawSessionKey);assert.deepEqual(frozen.command.context,{userName:'Nat',locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'});assert.equal(queued.personalScope,true);assert.equal(queued.sharedWithMembers,undefined);
  let index=0;for(const extra of [{actor:{uid:fe.uid}},{executionTarget:{node:'imac'}},{agentId:'main'}])await assert.rejects(authority.submit(req,{...input,requestId:'req_forbidden_'+(++index),...extra}),/personal_authority_field_forbidden/);
- const noHistory=await authority.submit(req,{...input,requestId:'req_no_history',contextWindow:[{role:'system',content:'Fe'}]});assert.equal(db.docs.get(ROOT+'/pulso_request_authorities/'+noHistory.id).command.contextWindow,undefined);
+ const noHistory=await authority.submit(req,{...input,requestId:'req_no_history',contextWindow:[{role:'system',content:'Fe'}]});assert.equal(db.docs.get(PERSONAL_ROOT+'/pulso_request_authorities/'+noHistory.id).command.contextWindow,undefined);
  const {enforceRuntimeAuthority}=await import('../runtime-candidate/trusted-member-pilot/pulso_runtime_authority.mjs');const restored=await enforceRuntimeAuthority({requestId:'req_nati_1',contextId,profileId:'nati',input:'forjado',actor:fe},{readDocument:async path=>db.docs.get(path)||null});
  assert.equal(restored.input,input.input);assert.equal(restored.runtimeActor.uid,nati.uid);assert.equal(restored.runtimeAuthority.personalIsolation,true);assert.equal(restored.runtimeAuthority.productControlAllowed,false);
  db.docs.get(ROOT+'/pulso_client_profiles/nati').primaryUid='other';await assert.rejects(enforceRuntimeAuthority({requestId:'req_nati_1',contextId,profileId:'nati'},{readDocument:async path=>db.docs.get(path)||null}),/personal_authority_invalid/);

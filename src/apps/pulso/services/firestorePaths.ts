@@ -7,10 +7,11 @@ import {getClientProfile} from '../lib/clientProfiles';
 const WORKSPACE_ID = process.env.NEXT_PUBLIC_PULSO_WORKSPACE_ID || 'felipe_dutra';
 const BASE_PATH = `workspaces/${WORKSPACE_ID}`;
 const scopedBase=()=>getClientProfile().kind==='owner'?BASE_PATH:`${BASE_PATH}/pulso_client_profiles/${getClientProfile().id}`;
+const conversationBase=()=>getClientProfile().kind==='personal'?scopedBase():BASE_PATH;
 
 export const firestorePaths = {
-  areas: () => `${BASE_PATH}/pulso_areas`,
-  area: (id: string) => `${BASE_PATH}/pulso_areas/${id}`,
+  areas: () => `${conversationBase()}/pulso_areas`,
+  area: (id: string) => `${conversationBase()}/pulso_areas/${id}`,
   
   projects: () => `${scopedBase()}/pulso_projects`,
   project: (id: string) => `${scopedBase()}/pulso_projects/${id}`,
@@ -69,15 +70,17 @@ export const firestorePaths = {
   events: () => `${scopedBase()}/pulso_events`,
   event: (id: string) => `${scopedBase()}/pulso_events/${id}`,
 
-  requests: () => `${BASE_PATH}/pulso_requests`,
-  request: (id: string) => `${BASE_PATH}/pulso_requests/${id}`,
+  requests: () => `${conversationBase()}/pulso_requests`,
+  request: (id: string) => `${conversationBase()}/pulso_requests/${id}`,
 
   customContexts: () => `${scopedBase()}/pulso_custom_contexts`,
   customContext: (id: string) => `${scopedBase()}/pulso_custom_contexts/${id}`,
 
   /** v2: Session entities — replace pulso_custom_contexts as the source of truth */
-  sessions: () => `${BASE_PATH}/pulso_sessions`,
-  session: (id: string) => `${BASE_PATH}/pulso_sessions/${id}`,
+  sessions: () => `${conversationBase()}/pulso_sessions`,
+  session: (id: string) => `${conversationBase()}/pulso_sessions/${id}`,
+  contextStates: () => `${conversationBase()}/pulso_context_states`,
+  contextState: (id: string) => `${conversationBase()}/pulso_context_states/${id}`,
 
   /** PULSO Correspondência */
   correspondenceSubscribers: () => `${scopedBase()}/correspondence_subscribers`,

@@ -24,7 +24,9 @@ O runtime relê perfil, sessão e autoridade. O executor dedicado `nati` usa wor
 
 ## Persistência e acesso
 
-Rules permitem à identidade primária ler seu perfil, sessões, áreas, requests e estados escopados. Fe, clientes e membros não leem registros `profileId:nati` nessas coleções. Nati não lê `fe`, Sara ou outros perfis. Escritas de sessão/request/estado passam pelo servidor; áreas pessoais permanecem editáveis no cliente sob o próprio `profileId`.
+As coleções conversacionais de Fe e dos clientes existentes permanecem em `workspaces/felipe_dutra/pulso_{areas,sessions,requests,context_states}`. O perfil Nati usa exclusivamente `workspaces/felipe_dutra/pulso_client_profiles/nati/pulso_{areas,sessions,requests,context_states}` e mantém a autoridade imutável em `.../nati/pulso_request_authorities`.
+
+Essa fronteira física preserva as consultas sem filtro dos clientes Fe já instalados: não existe documento Nati nas coleções globais. Rules autorizam a listagem pessoal pelo dono canônico do path, não por uma lista global filtrada. Fe, clientes e membros não leem o path Nati; Nati não lê coleções globais nem outro perfil. Sessões, requests, estados e autoridades são server-only; áreas pessoais permitem CRUD do UID primário, sem trocar `profileId`, `personalScope` ou `personalOwnerUid`.
 
 ## Limites
 
@@ -39,16 +41,16 @@ Rules permitem à identidade primária ler seu perfil, sessões, áreas, request
 
 ## Promoção
 
-A ativação é uma janela coordenada e indivisível:
+O backfill aditivo já foi aplicado uma vez e está preservado em `artifacts/pulso-nati-onboarding-20261215/backfill-applied.json`. Não repetir nem reverter essa escrita: os campos `profileId:fe` continuam compatíveis com as consultas globais sem filtro.
 
-1. congelar a revisão e conferir novamente os hashes do consumidor runtime;
-2. executar `node scripts/backfill-fe-profile-scope.cjs` em dry-run e revisar contagens;
-3. com mandato de ativação, executar o mesmo script com `--apply --expected-project=felipedutraapps --manifest=<arquivo-novo>`; isso normaliza somente registros sem `profileId`, preserva público/pessoal e produz manifesto reversível;
-4. promover as Rules e repetir o teste comportamental no emulator;
-5. aplicar `runtime-candidate/nati-personal/current-runtime-overlay.patch` somente sobre os três hashes correntes registrados no manifesto; não copiar o snapshot antigo do adapter;
-6. promover o agente `nati`, API/Web e Hosting no mesmo corte;
+A ativação seguinte é uma janela coordenada e indivisível:
+
+1. congelar a revisão e conferir novamente os quatro hashes dos consumidores vivos;
+2. promover as Rules e repetir o teste comportamental no Emulator com as quatro consultas exatas do cliente `4e86f8ce`;
+3. aplicar `runtime-candidate/nati-personal/current-runtime-overlay.patch` somente sobre os hashes registrados; não copiar snapshots antigos;
+4. iniciar uma segunda instância do mesmo worker com `PULSO_WORKER_PROFILE_ID=nati`, lock `/tmp/pulso_firestore_worker_nati.lock` e banco `/root/.openclaw/agents/nati/agent/openclaw-agent.sqlite`; a instância global permanece sem esse ambiente;
+5. confirmar no estado efetivo o agente `nati` com `tools.deny:["*"]`;
+6. promover API/Web e Hosting no mesmo corte, sem alegar atualização dos apps instalados;
 7. validar Fe e Nati autenticados antes de declarar a experiência disponível.
 
-O browser consulta `profileId == fe` para Fe, `profileId + sharedWithMembers` para membros e `profileId + personalScope` para Nati. A normalização de legado é pré-condição da troca porque a produção ainda contém registros sem `profileId`.
-
-Rollback: suspender novas admissões; restaurar os três módulos runtime pelos hashes anteriores; voltar Rules/Web/Hosting ao SHA anterior; usar `node scripts/backfill-fe-profile-scope.cjs --rollback=<manifesto> --expected-project=felipedutraapps` somente se os valores ainda coincidirem com o manifesto. Preservar os documentos `profileId:nati` e o workspace isolado durante a investigação; não apagar dados como forma de rollback.
+Rollback: suspender novas admissões Nati; parar somente o worker pessoal; restaurar os quatro consumidores pelos hashes anteriores; voltar Rules/API/Web/Hosting ao baseline confirmado. Preservar o backfill já aplicado, o documento do perfil e o workspace isolado; não apagar dados nem reexecutar migração como forma de rollback.

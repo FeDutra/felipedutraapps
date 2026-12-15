@@ -20,7 +20,10 @@ async function lookupOwnerIdentity(){
 export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdentity=lookupOwnerIdentity}){
  const contextId=input.contextId||input.conversationId;
  if(typeof contextId!=='string'||! /^[a-zA-Z0-9_-]{2,160}$/.test(contextId))fail('canonical_context_required','Não consegui confirmar o contexto desta conversa. O pedido foi preservado, sem execução.');
- const session=await readDocument(`${ROOT}/pulso_sessions/${contextId}`);
+ const validRequestId=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId);
+ const personalAuthority=input.profileId==='nati'&&validRequestId?await readDocument(`${ROOT}/pulso_client_profiles/nati/pulso_request_authorities/${input.requestId}`):null;
+ const personal=personalAuthority?.source==='firebase_verified_personal_ingress_v1';
+ const session=await readDocument(personal?`${ROOT}/pulso_client_profiles/nati/pulso_sessions/${contextId}`:`${ROOT}/pulso_sessions/${contextId}`);
  if(!session||session.archived===true)fail('canonical_session_required','Esta conversa não está disponível para execução. O pedido foi preservado.');
  const publicScope=session.publicSurface===true||contextId.startsWith('public_site_')||input.publicSurface===true||input.context?.publicSurface===true||input.context?.interface==='website_public'||input.source==='fe_site_public';
  if(publicScope){
@@ -34,7 +37,7 @@ export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdent
  const profileId=session.profileId||(!contextId.startsWith('client_')?'fe':null);
  const claims=[input.profileId,input.clientProfile?.id,input.context?.clientProfile?.id].filter(x=>x!=null);
  if(!profileId||claims.some(x=>x!==profileId))fail('runtime_profile_mismatch','O perfil desta conversa não foi confirmado. Nada foi executado.');
- const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
+ const authority=personalAuthority||(validRequestId?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null);
  const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
  if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
  if(authority?.source==='firebase_verified_personal_ingress_v1'){

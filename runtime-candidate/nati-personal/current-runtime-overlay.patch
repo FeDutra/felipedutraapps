@@ -45,8 +45,24 @@
      const cfg = loadConfig();
 --- a/scripts/pulso_runtime_authority.mjs
 +++ b/scripts/pulso_runtime_authority.mjs
-@@ -37,6 +37,11 @@
-  const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
+@@ -20,7 +20,10 @@
+ export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdentity=lookupOwnerIdentity}){
+  const contextId=input.contextId||input.conversationId;
+  if(typeof contextId!=='string'||! /^[a-zA-Z0-9_-]{2,160}$/.test(contextId))fail('canonical_context_required','Não consegui confirmar o contexto desta conversa. O pedido foi preservado, sem execução.');
+- const session=await readDocument(`${ROOT}/pulso_sessions/${contextId}`);
++ const validRequestId=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId);
++ const personalAuthority=input.profileId==='nati'&&validRequestId?await readDocument(`${ROOT}/pulso_client_profiles/nati/pulso_request_authorities/${input.requestId}`):null;
++ const personal=personalAuthority?.source==='firebase_verified_personal_ingress_v1';
++ const session=await readDocument(personal?`${ROOT}/pulso_client_profiles/nati/pulso_sessions/${contextId}`:`${ROOT}/pulso_sessions/${contextId}`);
+  if(!session||session.archived===true)fail('canonical_session_required','Esta conversa não está disponível para execução. O pedido foi preservado.');
+  const publicScope=session.publicSurface===true||contextId.startsWith('public_site_')||input.publicSurface===true||input.context?.publicSurface===true||input.context?.interface==='website_public'||input.source==='fe_site_public';
+  if(publicScope){
+@@ -34,9 +37,14 @@
+  const profileId=session.profileId||(!contextId.startsWith('client_')?'fe':null);
+  const claims=[input.profileId,input.clientProfile?.id,input.context?.clientProfile?.id].filter(x=>x!=null);
+  if(!profileId||claims.some(x=>x!==profileId))fail('runtime_profile_mismatch','O perfil desta conversa não foi confirmado. Nada foi executado.');
+- const authority=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId)?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
++ const authority=personalAuthority||(validRequestId?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null);
   const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
   if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
 + if(authority?.source==='firebase_verified_personal_ingress_v1'){
@@ -83,3 +99,82 @@
 +  scope+
    '[/IDENTIDADE HUMANA CONFIRMADA]\n';
  }
+--- a/scripts/pulso_firestore_worker.py
++++ b/scripts/pulso_firestore_worker.py
+@@ -28,6 +28,9 @@
+ 
+ BRIDGE_COMMAND    = ["node", "/root/.openclaw/workspace/scripts/pulso_openclaw_runtime_adapter.mjs"]
+ WORKSPACE_ID      = "felipe_dutra"
++PERSONAL_PROFILE_ID = os.environ.get("PULSO_WORKER_PROFILE_ID", "").strip()
++if PERSONAL_PROFILE_ID not in {"", "nati"}:
++    raise RuntimeError("unsupported_worker_profile")
+ BRIDGE_TIMEOUT = int(os.environ.get("PULSO_OPENCLAW_BRIDGE_TIMEOUT_SECONDS", "900"))
+ # O lock precisa sobreviver ao bridge. Antes, expirava em 180s enquanto uma
+ # resposta podia levar 900s; o watchdog então convertia trabalho ainda ativo
+@@ -90,7 +93,7 @@
+ ))
+ OPENCLAW_AGENT_DB = os.environ.get(
+     "PULSO_OPENCLAW_AGENT_DB",
+-    "/root/.openclaw/agents/main/agent/openclaw-agent.sqlite",
++    f"/root/.openclaw/agents/{PERSONAL_PROFILE_ID or 'main'}/agent/openclaw-agent.sqlite",
+ )
+ 
+ # Sessões gerenciadas pelo worker LOCAL do Mac (não processar aqui)
+@@ -246,11 +249,17 @@
+         firebase_admin.initialize_app(cred)
+     return firestore.Client.from_service_account_json(cred_path, project=project_id)
+ 
++def conversation_root(db):
++    root = db.collection("workspaces").document(WORKSPACE_ID)
++    if PERSONAL_PROFILE_ID:
++        return root.collection("pulso_client_profiles").document(PERSONAL_PROFILE_ID)
++    return root
++
+ def requests_col(db):
+-    return db.collection("workspaces").document(WORKSPACE_ID).collection("pulso_requests")
++    return conversation_root(db).collection("pulso_requests")
+ 
+ def sessions_col(db):
+-    return db.collection("workspaces").document(WORKSPACE_ID).collection("pulso_sessions")
++    return conversation_root(db).collection("pulso_sessions")
+ 
+ def is_locked(data):
+     exp = data.get("lockExpiresAt")
+@@ -582,6 +591,10 @@
+     seen_contexts = set(active_contexts)
+     for doc in docs:
+         data   = doc.to_dict() or {}
++        personal_record = data.get("profileId") == "nati" and data.get("personalScope") is True
++        if bool(PERSONAL_PROFILE_ID) != personal_record:
++            doc.reference.set({"status": "error", "workerError": "worker_scope_mismatch", "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
++            continue
+         rtype  = data.get("requestType")
+         input_ = (data.get("input") or data.get("message") or data.get("text") or "").strip()
+ 
+@@ -1079,6 +1092,8 @@
+         execution_target = {"mode": "auto"}
+     return {
+         "requestId": req_id, "userId": data.get("userId", "fe"),
++        "profileId": data.get("profileId"), "personalScope": data.get("personalScope"),
++        "personalOwnerUid": data.get("personalOwnerUid"), "actor": data.get("actor"),
+         # O Gateway memoriza o resultado por idempotencyKey. Cada tentativa
+         # precisa de uma chave própria; reutilizar apenas req_id fazia um retry
+         # receber para sempre o erro cacheado da tentativa anterior.
+@@ -1105,7 +1120,7 @@
+ 
+ 
+ def context_states_col(db):
+-    return db.collection("workspaces").document(WORKSPACE_ID).collection("pulso_context_states")
++    return conversation_root(db).collection("pulso_context_states")
+ 
+ 
+ def load_context_state(db, context_id):
+@@ -1458,6 +1473,8 @@
+     if result.get("status") != "error":
+         # The successful source request is canonical; avoid a second rendered reply.
+         active_payload.pop("openclawResult", None)
++    if PERSONAL_PROFILE_ID:
++        active_payload.update({"profileId": PERSONAL_PROFILE_ID, "personalScope": True, "personalOwnerUid": payload.get("actor", {}).get("uid")})
+     if attachments:
+         active_payload["attachments"] = attachments
+     # Same origin always has the same ID, including concurrent failure paths.

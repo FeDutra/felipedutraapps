@@ -4,6 +4,8 @@ const {verifiedPrincipal,normalizeEmail,membershipId,personalProfileIdentity}=re
 const {trustedPilotIdentity,PILOT}=require('./trusted-member-pilot.cjs');
 const OWNER=require('./client-profile-domain.cjs').OWNER_EMAIL;
 const ROOT='workspaces/felipe_dutra';
+const conversationRoot=profileId=>profileId==='nati'?`${ROOT}/pulso_client_profiles/${profileId}`:ROOT;
+const conversationPath=(profileId,collection,id)=>`${conversationRoot(profileId)}/${collection}/${id}`;
 const fail=(code,status=403)=>{throw Object.assign(Error(code),{status});};
 const validId=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(x);
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -17,11 +19,15 @@ function createRuntimeRequestAuthority(deps={}){
   const verified=await (deps.verify||service().verify)(token),principal=verifiedPrincipal(verified);
   if(!validId(input.requestId)||!validId(input.contextId)||typeof input.input!=='string'||input.input.length>500000)fail('invalid_runtime_request',400);
   if(Array.isArray(input.attachments)&&input.attachments.length)fail('attachment_authority_not_integrated',409);
-  const snapshot=await db().doc(`${ROOT}/pulso_sessions/${input.contextId}`).get(),session=snapshot.exists?snapshot.data():null;
+  const personalHint=input.profileId==='nati';
+  const hintedProfileSnap=personalHint?await db().doc(`${ROOT}/pulso_client_profiles/nati`).get():null;
+  const hintedProfile=hintedProfileSnap?.exists?hintedProfileSnap.data():null;
+  if(personalHint)personalProfileIdentity({...verified,...principal},hintedProfile);
+  const snapshot=await db().doc(conversationPath(personalHint?'nati':'fe','pulso_sessions',input.contextId)).get(),session=snapshot.exists?snapshot.data():null;
   if(!session||session.archived)fail('canonical_session_required');
   const profileId=session.profileId||(!input.contextId.startsWith('client_')&&!input.contextId.startsWith('personal_')?'fe':null);
-  if(!profileId)fail('canonical_profile_required');
-  const profileSnap=profileId==='fe'?null:await db().doc(`${ROOT}/pulso_client_profiles/${profileId}`).get(),profile=profileSnap?.exists?profileSnap.data():null;
+  if(!profileId||personalHint!==(profileId==='nati'))fail('canonical_profile_required');
+  const profileSnap=personalHint?hintedProfileSnap:profileId==='fe'?null:await db().doc(`${ROOT}/pulso_client_profiles/${profileId}`).get(),profile=profileSnap?.exists?profileSnap.data():null;
   const personal=profile?.kind==='personal';
   let owner=null,isOwner=false,memberRecord=null,actor;
   if(personal){
@@ -53,13 +59,13 @@ function createRuntimeRequestAuthority(deps={}){
   const context={};
   for(const field of isOwner?['userName','currentRoute','reusableContext']:['currentRoute'])if(input.context?.[field]!==undefined)context[field]=input.context[field];
   if(restricted)context.userName=actor.name;
-  const scope=personal?{personalScope:true}:session.sharedWithMembers===true?{sharedWithMembers:true}:{};
+  const scope=personal?{personalScope:true,personalOwnerUid:actor.uid}:session.sharedWithMembers===true?{sharedWithMembers:true}:{};
   const command={...metadata,...scope,requestId:input.requestId,contextId:input.contextId,conversationId:input.contextId,profileId,openclawSessionKey:sessionKey,sessionKey,agentId,input:input.input,rawInput:input.input,mode:input.mode==='presence'||input.originMode==='presence'?'presence':input.mode==='voice'?'voice':'text',requestType:'conversation_command',source:'pulso_live',attachments:[],context:{...context,locale:'pt-BR',timezone:'America/Sao_Paulo',interface:'pulso'},requestedBy:actor.uid,userId:actor.uid,actor};
   const source=personal?'firebase_verified_personal_ingress_v1':isOwner?'firebase_verified_ingress_v1':'firebase_verified_trusted_member_ingress_v1';
   const authority={schema:1,source,...(!isOwner&&!personal?{pilot:PILOT,membershipRevision:memberRecord.revision||0}:{}),...(personal?{profileRevision:profile.revision||0}:{}),requestId:input.requestId,contextId:input.contextId,profileId,actor,command,commandHash:digest(command)};
-  const ref=db().doc(`${ROOT}/pulso_request_authorities/${input.requestId}`),queue=db().doc(`${ROOT}/pulso_requests/${input.requestId}`);
+  const ref=db().doc(conversationPath(profileId,'pulso_request_authorities',input.requestId)),queue=db().doc(conversationPath(profileId,'pulso_requests',input.requestId));
   await db().runTransaction(async tx=>{
-   const [a,q,s,m,p]=await Promise.all([tx.get(ref),tx.get(queue),tx.get(db().doc(`${ROOT}/pulso_sessions/${input.contextId}`)),!isOwner&&!personal?tx.get(db().doc(`${ROOT}/pulso_client_memberships/${membershipId(actor.uid,profileId)}`)):null,personal?tx.get(db().doc(`${ROOT}/pulso_client_profiles/${profileId}`)):null]);
+   const [a,q,s,m,p]=await Promise.all([tx.get(ref),tx.get(queue),tx.get(db().doc(conversationPath(profileId,'pulso_sessions',input.contextId))),!isOwner&&!personal?tx.get(db().doc(`${ROOT}/pulso_client_memberships/${membershipId(actor.uid,profileId)}`)):null,personal?tx.get(db().doc(`${ROOT}/pulso_client_profiles/${profileId}`)):null]);
    if(personal&&(!p.exists||stable(p.data())!==stable(profile)||!personalProfileIdentity({...verified,...principal},p.data())))fail('personal_profile_changed',409);
    if(!isOwner&&!personal&&(!trustedPilotIdentity({...verified,...principal},m?.data(),profileId)||stable(m.data())!==stable(memberRecord)))fail('trusted_pilot_membership_changed',409);
    if(!s.exists||stable(s.data())!==stable(session))fail('canonical_session_changed',409);

@@ -22,14 +22,21 @@ service cloud.firestore {
         && get(personalProfilePath(profileId)).data.primaryUid == request.auth.uid
         && get(personalProfilePath(profileId)).data.primaryEmail == request.auth.token.email;
     }
-    function ownerMayReadProfileData(data) {
+    function personalRecord(data, profileId) {
+      return ownsPersonalProfile(profileId)
+        && data.get("profileId", "") == profileId
+        && data.get("personalScope", false) == true
+        && data.get("personalOwnerUid", "") == request.auth.uid;
+    }
+    function samePersonalScope(profileId) {
+      return personalRecord(resource.data, profileId)
+        && personalRecord(request.resource.data, profileId);
+    }
+    function ownerGlobalRecord(data) {
       return isPulsoOwner() && data.get("profileId", "fe") != "nati";
     }
-    function sameProfileScope() {
-      return request.resource.data.get("profileId", "fe") == resource.data.get("profileId", "fe");
-    }
-    function ownerMayCreateProfileData(data) {
-      return isPulsoOwner() && data.get("profileId", "fe") != "nati";
+    function sameOwnerGlobalScope() {
+      return ownerGlobalRecord(resource.data) && ownerGlobalRecord(request.resource.data);
     }
     function activeMembership(profileId) {
       return hasVerifiedEmail() && profileId is string
@@ -40,7 +47,7 @@ service cloud.firestore {
         && get(membershipPath(profileId)).data.status == "active";
     }
     function canReadProfile(profileId) {
-      return (isPulsoOwner() && profileId != "nati") || activeMembership(profileId) || ownsPersonalProfile(profileId);
+      return isPulsoOwner() || activeMembership(profileId);
     }
     // These sharing fields are server-managed; clients cannot create/mutate queue rows.
     function canReadSharedConversation(data) {
@@ -108,8 +115,31 @@ service cloud.firestore {
 
     match /workspaces/felipe_dutra/pulso_client_profiles/{profileId} {
       // Members receive a sanitized projection from the API.
+      // Personal data lives below its canonical profile. It never shares the
+      // owner collections queried without filters by deployed Fe clients.
       allow read: if (isPulsoOwner() && profileId != "nati") || ownsPersonalProfile(profileId);
       allow write: if isPulsoOwner() && profileId != "nati";
+      match /pulso_areas/{areaId} {
+        allow read: if ownsPersonalProfile(profileId);
+        allow create: if personalRecord(request.resource.data, profileId);
+        allow update: if samePersonalScope(profileId);
+        allow delete: if personalRecord(resource.data, profileId);
+      }
+      match /pulso_sessions/{sessionId} {
+        allow read: if ownsPersonalProfile(profileId);
+        allow write: if false;
+      }
+      match /pulso_requests/{requestId} {
+        allow read: if ownsPersonalProfile(profileId);
+        allow write: if false;
+      }
+      match /pulso_context_states/{contextId} {
+        allow read: if ownsPersonalProfile(profileId);
+        allow write: if false;
+      }
+      match /pulso_request_authorities/{requestId} {
+        allow read, write: if false;
+      }
       match /revisions/{revisionId} {
         allow read, write: if isPulsoOwner() && profileId != "nati";
       }
@@ -118,22 +148,16 @@ service cloud.firestore {
       }
     }
     match /workspaces/felipe_dutra/pulso_sessions/{sessionId} {
-      allow read: if ownerMayReadProfileData(resource.data)
-        || (resource.data.sharedWithMembers == true && activeMembership(resource.data.profileId))
-        || (resource.data.personalScope == true && ownsPersonalProfile(resource.data.profileId));
-      allow create: if ownerMayCreateProfileData(request.resource.data);
-      allow update: if ownerMayReadProfileData(resource.data) && sameProfileScope();
-      allow delete: if ownerMayReadProfileData(resource.data);
+      allow read: if isPulsoOwner() || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
+      allow create: if ownerGlobalRecord(request.resource.data);
+      allow update: if sameOwnerGlobalScope();
+      allow delete: if ownerGlobalRecord(resource.data);
     }
     match /workspaces/felipe_dutra/pulso_areas/{areaId} {
-      allow read: if ownerMayReadProfileData(resource.data)
-        || (resource.data.sharedWithMembers == true && activeMembership(resource.data.profileId))
-        || ownsPersonalProfile(resource.data.profileId);
-      allow create: if ownerMayCreateProfileData(request.resource.data)
-        || ownsPersonalProfile(request.resource.data.profileId);
-      allow update: if (ownerMayReadProfileData(resource.data) && sameProfileScope())
-        || (ownsPersonalProfile(resource.data.profileId) && sameProfileScope());
-      allow delete: if (isPulsoOwner() && resource.data.get("profileId", "fe") != "nati") || ownsPersonalProfile(resource.data.profileId);
+      allow read: if isPulsoOwner() || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
+      allow create: if ownerGlobalRecord(request.resource.data);
+      allow update: if sameOwnerGlobalScope();
+      allow delete: if ownerGlobalRecord(resource.data);
     }
     match /workspaces/felipe_dutra/pulso_verbo_arca/{bookId} {
       // Team access goes through the revisioned API and its canonical owner UID.
@@ -145,23 +169,19 @@ service cloud.firestore {
 
     // Trusted pilot conversation: read shared rows only; admission stays server-side.
     match /workspaces/felipe_dutra/pulso_requests/{requestId} {
-      allow read: if ownerMayReadProfileData(resource.data) || canReadSharedConversation(resource.data)
-        || (resource.data.personalScope == true && ownsPersonalProfile(resource.data.profileId));
-      allow delete: if ownerMayReadProfileData(resource.data);
-      allow update: if ownerMayReadProfileData(resource.data)
-        && sameProfileScope()
+      allow read: if isPulsoOwner() || canReadSharedConversation(resource.data);
+      allow delete: if ownerGlobalRecord(resource.data);
+      allow update: if sameOwnerGlobalScope()
         && request.resource.data.get("requestType", "") == resource.data.get("requestType", "")
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
-      allow create: if isPulsoOwner()
-        && request.resource.data.get("profileId", "fe") != "nati"
+      allow create: if ownerGlobalRecord(request.resource.data)
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
     }
     match /workspaces/felipe_dutra/pulso_context_states/{contextId} {
-      allow read: if ownerMayReadProfileData(resource.data) || canReadSharedConversation(resource.data)
-        || (resource.data.personalScope == true && ownsPersonalProfile(resource.data.profileId));
-      allow create: if ownerMayCreateProfileData(request.resource.data);
-      allow update: if ownerMayReadProfileData(resource.data) && sameProfileScope();
-      allow delete: if ownerMayReadProfileData(resource.data);
+      allow read: if isPulsoOwner() || canReadSharedConversation(resource.data);
+      allow create: if ownerGlobalRecord(request.resource.data);
+      allow update: if sameOwnerGlobalScope();
+      allow delete: if ownerGlobalRecord(resource.data);
     }
     match /workspaces/{workspaceId}/{collectionId}/{document=**} {
       allow read, write: if isPulsoOwner()

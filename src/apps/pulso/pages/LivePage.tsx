@@ -4660,7 +4660,7 @@ function LivePageContent() {
     let unsubContextStates: (() => void) | null = null;
     try {
       console.log('[PULSO_CONTEXT_STATE] Iniciando escuta global da coleção pulso_context_states');
-      const colRef = query(collection(db, `workspaces/felipe_dutra/pulso_context_states`),...memberReadConstraints(clientProfile));
+      const colRef = query(collection(db, firestorePaths.contextStates()),...memberReadConstraints(clientProfile));
 
       unsubContextStates = onSnapshot(colRef, (snapshot: any) => {
         setContextStatesMap(prev => {
@@ -5420,7 +5420,7 @@ function LivePageContent() {
       // Save attachment metadata to Firestore so the snapshot renders file bubbles
       if (attachmentsMeta.length > 0 && db && newRequest.id) {
         const { doc: fsDoc, updateDoc } = await import('firebase/firestore');
-        const reqDocRef = fsDoc(db, `workspaces/felipe_dutra/pulso_requests`, newRequest.id);
+        const reqDocRef = fsDoc(db, firestorePaths.request(newRequest.id));
         const serialized = attachmentsMeta.map(a => ({ ...a, createdAt: new Date().toISOString() }));
         updateDoc(reqDocRef, { attachments: serialized })
           .catch(err => console.warn('Could not save attachment metadata to request:', err));
