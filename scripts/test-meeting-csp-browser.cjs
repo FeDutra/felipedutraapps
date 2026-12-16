@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const http=require('node:http');
-const {chromium}=require('/usr/lib/node_modules/openclaw/node_modules/playwright-core');
+const {chromium}=require('playwright');
 const {MEETING_PROCESS_ENDPOINT,MEETING_PROCESS_ORIGIN,WORKBENCH_ORIGIN,BUSINESS_PREVIEW_CSP}=require('./preview-security.cjs');
 
 (async()=>{
@@ -20,7 +20,7 @@ const {MEETING_PROCESS_ENDPOINT,MEETING_PROCESS_ORIGIN,WORKBENCH_ORIGIN,BUSINESS
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const address=server.address(),pageOrigin=`http://127.0.0.1:${address.port}`;
- const browser=await chromium.launch({headless:true,executablePath:'/opt/google/chrome/chrome',args:['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server']});
+ const browser=await chromium.launch({headless:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{}),args:['--no-sandbox','--disable-dev-shm-usage','--no-proxy-server']});
  const page=await browser.newPage();
  const requests=[];
  await page.route(MEETING_PROCESS_ENDPOINT,async route=>{

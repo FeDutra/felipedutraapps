@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const Module=require('node:module');
-const esbuild=require('/usr/lib/node_modules/openclaw/node_modules/esbuild');
+const esbuild=require('esbuild');
 const output=esbuild.buildSync({entryPoints:['src/apps/pulso/lib/workingContext.ts'],bundle:true,write:false,platform:'node',format:'cjs'}).outputFiles[0].text;
 const loaded=new Module('working-context-test');
 loaded.filename='working-context-test.cjs';
