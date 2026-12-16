@@ -14,3 +14,12 @@ export function recordAmbientes(record:{ambienteIds?:unknown;originAmbiente?:unk
  if(!ids.length&&typeof record.originAmbiente==='string'&&([...PERSONAL_PRIVATE_AMBIENTES,...PERSONAL_SHARED_OWNER_AMBIENTES] as string[]).includes(record.originAmbiente))ids.push(record.originAmbiente as AmbienteId);
  return [...new Set(ids)];
 }
+
+/** New owner objects in the explicitly shared HOME/OUT inherit that space's membership. */
+export function ownerSharedEnvironmentMetadata(profile: {id:string;kind:string}, record: {ambienteIds?:unknown;originAmbiente?:unknown}) {
+ const ids=recordAmbientes(record);
+ if(profile.kind!=='owner'||profile.id!=='fe'||personalEnvironmentScope(ids)!=='shared-owner')return {};
+ const origin=typeof record.originAmbiente==='string'?record.originAmbiente:ids[0];
+ if(!PERSONAL_SHARED_OWNER_AMBIENTES.includes(origin as AmbienteId))return {};
+ return {ambienteIds:ids,originAmbiente:origin,sharedWithPersonalNati:true,sharedPersonalProfileIds:['nati']};
+}

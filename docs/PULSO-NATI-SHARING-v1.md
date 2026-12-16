@@ -25,3 +25,11 @@ Em `BUSINESS/SELF/STUDIO`, Nati e Fe operador usam o executor isolado `nati`; a 
 - Anexos pessoais continuam bloqueados até a extração receber a mesma autoridade por ator.
 - Apps instalados e Hosting oficial não são atualizados por esta candidata.
 - A promoção exige Rules, runtime/API, worker e web coordenados; código local ou build isolado não prova a capacidade servida.
+
+## Correção de continuidade · 16/12/2026
+
+O Ambiente compartilhado é um espaço comum, com duas pessoas autenticadas e histórico único. Novas áreas e conversas criadas por Fe no próprio perfil em HOME/OUT devem herdar a participação já autorizada de Nati; requests de Fe em sessões explicitamente compartilhadas preservam essa visibilidade, sem trocar ator ou executor. Escopos privados, mistos e perfis de clientes não herdam esse acesso.
+
+A assinatura do histórico compartilhado não depende de preparar sessões privadas. Uma navegação cancela a inscrição anterior, inclusive se a preparação dela terminar depois. Testes de aceite conferem os quatro chats CASA e um objeto novo criado por cada participante, leitura cruzada e recarga; apenas mostrar CASA/VIAGENS não basta.
+
+Generalização ainda não implementada: compartilhar um Ambiente com qualquer pessoa deve oferecer escolha explícita da conta/pessoa, nível de acesso, alcance sobre histórico e novos objetos, revogação e autoria auditável. Não confundir o contrato atual Fe/Nati com um gerenciador genérico de participantes já disponível. O vínculo de casal não libera automaticamente SELF/BUSINESS/STUDIO, contas, credenciais ou dispositivos.

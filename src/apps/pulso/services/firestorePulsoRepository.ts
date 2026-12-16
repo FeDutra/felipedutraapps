@@ -1,3 +1,4 @@
+import {ownerSharedEnvironmentMetadata} from '../lib/personalProfileScope';
 import {memberReadConstraints} from './memberQuery';
 import {clientAccessRequest} from './clientAccessApi';
 import {sanitizeForFirestore} from '../lib/firestorePayload';
@@ -98,6 +99,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const id = area.id || `area_${Date.now()}`;
     const data = { 
       ...area, 
+      ...ownerSharedEnvironmentMetadata(getClientProfile(),area),
       profileId: canonicalRecordProfileId(),
       ...(personalProfile()&&!sharedOwnerEnvironment()?{personalScope:true,personalOwnerUid:getClientProfile().primaryUid}:{}),
       ...(sharedOwnerEnvironment()?{ambienteIds:area.ambienteIds?.length?area.ambienteIds:[getClientProfileAmbiente()],originAmbiente:(area as Partial<Area>&{originAmbiente?:string}).originAmbiente||getClientProfileAmbiente(),sharedWithPersonalNati:true,sharedPersonalProfileIds:['nati']}:{}),
@@ -638,6 +640,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const now = serverTimestamp();
     const data = sanitizeForFirestore({
       ...session,
+      ...ownerSharedEnvironmentMetadata(getClientProfile(),session),
       profileId: getClientProfile().id,
       id,
       updatedAt: now,

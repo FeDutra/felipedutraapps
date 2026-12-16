@@ -52,7 +52,8 @@ import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/min
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {benchesForAmbiente,DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
 import {ClientProfilesProvider,ClientProfileControl,ClientProfileBusinessMenu,useClientProfiles} from '../components/ClientProfiles';
-import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile,isolatedProfile,setClientProfileAmbiente} from '../lib/clientProfiles';
+import {createSessionSubscriptionLifetime} from '../lib/sessionSubscriptionLifetime';
+import {sharedOwnerEnvironment,profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile,isolatedProfile,setClientProfileAmbiente} from '../lib/clientProfiles';
 import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
 import { AMBIENTE_LABELS, initialAmbienteMembership, isAmbiente, normalizeAmbientes, type AmbienteId, type AmbienteView } from '../lib/ambientes';
@@ -2082,14 +2083,17 @@ function LivePageContent() {
 
     if (loading || !db) return;
 
-    let unsubscribe: (() => void) | null = null;
+    const lifetime = createSessionSubscriptionLifetime();
     const sessionsCollection=collection(db!, firestorePaths.sessions());
     const sessionsSource=isolatedProfile(clientProfile)?query(sessionsCollection,...memberReadConstraints(clientProfile)):sessionsCollection;
 
     const seedAndSubscribe = async () => {
       try {
         // The authenticated API prepares only the team's canonical shared binding.
-        if(isolatedProfile(clientProfile))await sessionsService.getAll();
+        // Shared HOME/OUT already use canonical owner sessions. Preparing the
+        // entire private profile here delays and can outlive an environment switch.
+        if(isolatedProfile(clientProfile)&&!sharedOwnerEnvironment(clientProfile))await sessionsService.getAll();
+        if (!lifetime.isActive()) return;
         // Check if pulso_sessions already has documents
         const snap = await settleWithin(
           getDocs(sessionsSource),
@@ -2097,6 +2101,7 @@ function LivePageContent() {
           'sessions_seed_check',
           null
         );
+        if (!lifetime.isActive()) return;
         if (!snap) {
           setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
           setSessionsLoaded(true);
@@ -2116,14 +2121,16 @@ function LivePageContent() {
         console.error('[PULSO_SESSIONS] Seed check failed:', err);
       }
 
+      if (!lifetime.isActive()) return;
       // Real-time subscription to pulso_sessions
       try {
-        unsubscribe = onSnapshot(
+        const unsubscribe = onSnapshot(
           sessionsSource,
           // getDocs above warms the cache. The server may confirm identical
           // documents with metadata only; restoration must receive that event.
           { includeMetadataChanges: true },
           (snapshot) => {
+            if (!lifetime.isActive()) return;
             const loaded: PulsoContextNode[] = [];
             snapshot.forEach((docSnap) => {
               const raw = docSnap.data() as Session & { profileId?: string; documentKind?: string; models?: PulsoModelCatalogEntry[]; providers?: PulsoProviderCatalogEntry[] };
@@ -2162,12 +2169,14 @@ function LivePageContent() {
             setSessionsLoaded(true);
           },
           (err) => {
+            if (!lifetime.isActive()) return;
             console.error('[PULSO_SESSIONS] onSnapshot error:', err);
             // Fallback to defaults
             setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
             setSessionsLoaded(true);
           }
         );
+        lifetime.attach(unsubscribe);
       } catch (e) {
         console.error('[PULSO_SESSIONS] Failed to subscribe:', e);
         setSessions(profileDefaultSessions.map(s => sessionToContextNode({ ...s, createdAt: new Date(), updatedAt: new Date() })));
@@ -2177,7 +2186,7 @@ function LivePageContent() {
 
     seedAndSubscribe();
 
-    return () => { if (unsubscribe) unsubscribe(); };
+    return () => lifetime.close();
   }, [db, loading, clientProfile.id, clientProfile.access, ambienteView]);
 
   React.useEffect(() => {

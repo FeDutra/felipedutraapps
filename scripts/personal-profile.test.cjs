@@ -73,3 +73,12 @@ test('personal second message ignores unrelated root model telemetry instead of 
  const result=await authority.submit({headers:{authorization:'Bearer verified'}},{requestId:'req_nati_second',contextId,profileId:'nati',input:'Segunda mensagem'});
  assert.equal(result.actor.subjectId,'fe');assert.ok(db.docs.has(PERSONAL_ROOT+'/pulso_requests/req_nati_second'));assert.equal(db.docs.has(ROOT+'/pulso_requests/req_nati_second'),false);
 });
+
+
+test('Fe writing from his own profile preserves shared HOME request visibility without changing his identity',async()=>{
+ const contextId='owner_shared_home',session={id:contextId,profileId:'fe',ambienteIds:['home'],originAmbiente:'home',sharedWithPersonalNati:true,agentId:'main',openclawSessionKey:'agent:main:pulso:'+contextId},db=memory({[ROOT+'/pulso_sessions/'+contextId]:session});
+ const authority=createRuntimeRequestAuthority({db,verify:async()=>fe,owner:async()=>fe});
+ await authority.submit({headers:{authorization:'Bearer verified'}},{requestId:'req_owner_home',contextId,profileId:'fe',input:'Fe na casa'});
+ const queued=db.docs.get(ROOT+'/pulso_requests/req_owner_home');
+ assert.equal(queued.sharedWithPersonalNati,true);assert.equal(queued.profileId,'fe');assert.equal(queued.actor.subjectId,'fe');assert.equal(queued.actor.role,'owner');assert.equal(queued.agentId,'main');assert.deepEqual(queued.ambienteIds,['home']);
+});
