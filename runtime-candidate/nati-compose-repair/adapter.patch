@@ -1,0 +1,33 @@
+--- a/scripts/pulso_openclaw_runtime_adapter.mjs
++++ b/scripts/pulso_openclaw_runtime_adapter.mjs
+@@ -307,10 +307,11 @@
+  });
+  return catalog;
+ }
+-async function syncSessionRuntimeState(gateway,sessionKey,contextId,fallbackSelection=null){
++async function syncSessionRuntimeState(gateway,sessionKey,contextId,fallbackSelection=null,input=null){
+  if(!contextId)return null;
+  const state=await readSessionModelState(gateway,sessionKey,fallbackSelection);
+- if(state)await patchFirestoreDocument(`workspaces/felipe_dutra/pulso_sessions/${contextId}`,state);
++ const base=input?.runtimeAuthority?.personalIsolation===true?'workspaces/felipe_dutra/pulso_client_profiles/nati':'workspaces/felipe_dutra';
++ if(state)await patchFirestoreDocument(`${base}/pulso_sessions/${contextId}`,state);
+  return state;
+ }
+ 
+@@ -1913,7 +1914,7 @@
+       modelCatalog=await publishModelCatalog(gateway,sessionKey,canonicalModelProfile);
+       if(modelSwitch){
+         appliedModelSelection=await applySessionModel(gateway,sessionKey,inputData.modelSelection,modelCatalog,canonicalModelProfile);
+-        syncedModelState=await syncSessionRuntimeState(gateway,sessionKey,contextId,appliedModelSelection);
++        syncedModelState=await syncSessionRuntimeState(gateway,sessionKey,contextId,appliedModelSelection,inputData);
+         if(!syncedModelState)throw Error('session_model_switch_not_confirmed');
+         gateway.stop();
+         emit({status:'success',responseText:'',rawResponse:'',sourcesConsulted:[],actions:[],attachments:[],meta:{usedGatewayClient:true,usedMethod:'sessions.patch',deliver:false,operation:'session_model_switch',sessionKey,contextId,modelSelectionApplied:appliedModelSelection,sessionModelState:syncedModelState}});
+@@ -2251,6 +2252,7 @@
+       sessionKey,
+       contextId,
+       appliedModelSelection,
++      inputData,
+     ).catch(error => {
+       log(`session_model_state_sync_failed phase=terminal error=${String(error?.message || error)}`);
+       return syncedModelState;

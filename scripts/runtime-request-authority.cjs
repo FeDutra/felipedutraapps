@@ -26,8 +26,9 @@ function createRuntimeRequestAuthority(deps={}){
   const personalActor=personalHint?personalProfileAccess({...verified,...principal},hintedProfile,OWNER):null;
   const privateSnapshot=await db().doc(conversationPath(personalHint?'nati':'fe',personalHint?'private':'owner','pulso_sessions',input.contextId)).get();
   const sharedSnapshot=personalHint?await db().doc(conversationPath('nati','shared-owner','pulso_sessions',input.contextId)).get():null;
-  if(privateSnapshot.exists&&sharedSnapshot?.exists)fail('ambiguous_canonical_session',409);
-  const snapshot=privateSnapshot.exists?privateSnapshot:sharedSnapshot,session=snapshot?.exists?snapshot.data():null,personalEnvironmentScope=personalHint?personalRecordScope(session):null,sharedPersonal=personalHint&&sharedSnapshot?.exists&&personalEnvironmentScope==='shared-owner',storageScope=sharedPersonal?'shared-owner':personalHint?'private':'owner';
+  const sharedCanonical=sharedSnapshot?.exists&&sharedSnapshot.data()?.profileId==='fe';
+  if(privateSnapshot.exists&&sharedCanonical)fail('ambiguous_canonical_session',409);
+  const snapshot=privateSnapshot.exists?privateSnapshot:sharedCanonical?sharedSnapshot:null,session=snapshot?.exists?snapshot.data():null,personalEnvironmentScope=personalHint?personalRecordScope(session):null,sharedPersonal=personalHint&&sharedSnapshot?.exists&&personalEnvironmentScope==='shared-owner',storageScope=sharedPersonal?'shared-owner':personalHint?'private':'owner';
   if(!session||session.archived)fail('canonical_session_required');
   const storageProfileId=session.profileId||(!input.contextId.startsWith('client_')&&!input.contextId.startsWith('personal_')?'fe':null),profileId=personalHint?'nati':storageProfileId;
   if(!storageProfileId||(personalHint?!['nati','fe'].includes(storageProfileId):profileId==='nati'))fail('canonical_profile_required');

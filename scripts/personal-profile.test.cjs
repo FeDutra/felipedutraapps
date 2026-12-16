@@ -65,3 +65,11 @@ test('shared HOME runtime keeps canonical data but separates Nati and Fe actors/
  const feAuthority=createRuntimeRequestAuthority({db,verify:async()=>fe}),feInput={requestId:'req_shared_fe',contextId,profileId:'nati',input:'Fe ajudando na casa'};await feAuthority.submit(req,feInput);const feFrozen=db.docs.get(ROOT+'/pulso_request_authorities/'+feInput.requestId);assert.equal(feFrozen.actor.subjectId,'fe');assert.equal(feFrozen.actor.role,'operator');assert.equal(feFrozen.command.agentId,'main');
  const {enforceRuntimeAuthority}=await import('../runtime-candidate/trusted-member-pilot/pulso_runtime_authority.mjs');for(const [input,uid,agent] of [[natiInput,nati.uid,'nati'],[feInput,fe.uid,'main']]){const restored=await enforceRuntimeAuthority({...input,input:'forjado'},{readDocument:async path=>db.docs.get(path)||null});assert.equal(restored.runtimeActor.uid,uid);assert.equal(restored.agentId,agent);assert.equal(restored.runtimeAuthority.sharedEnvironment,true);assert.equal(restored.runtimeAuthority.productControlAllowed,false);}
 });
+
+test('personal second message ignores unrelated root model telemetry instead of rejecting canonical session',async()=>{
+ const profile={...NATI,primaryUid:nati.uid},contextId='personal_nati_second',session={id:contextId,profileId:'nati',personalScope:true,personalOwnerUid:nati.uid,sharedWithMembers:false,ambienteIds:['business'],originAmbiente:'business',agentId:'nati',openclawSessionKey:'agent:nati:pulso:'+contextId,bootstrapVersion:'personal-isolated-v2',fallbackAllowed:false,revision:1};
+ const db=memory({[ROOT+'/pulso_client_profiles/nati']:profile,[PERSONAL_ROOT+'/pulso_sessions/'+contextId]:session,[ROOT+'/pulso_sessions/'+contextId]:{selectedModelId:'telemetry-only'}});
+ const authority=createRuntimeRequestAuthority({db,verify:async()=>fe});
+ const result=await authority.submit({headers:{authorization:'Bearer verified'}},{requestId:'req_nati_second',contextId,profileId:'nati',input:'Segunda mensagem'});
+ assert.equal(result.actor.subjectId,'fe');assert.ok(db.docs.has(PERSONAL_ROOT+'/pulso_requests/req_nati_second'));assert.equal(db.docs.has(ROOT+'/pulso_requests/req_nati_second'),false);
+});
