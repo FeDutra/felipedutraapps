@@ -4237,6 +4237,21 @@ function LivePageContent() {
     };
   }, []);
 
+  // Personal profiles change storage roots between private BUSINESS/STUDIO/SELF
+  // and canonical shared HOME/OUT. The initial bootstrap runs only once, so it
+  // cannot keep the area library aligned after an Ambiente switch. Re-read the
+  // bounded area set whenever that scoped root changes; sessions already follow
+  // the same dependency contract below.
+  React.useEffect(() => {
+    if (!isolatedProfile(clientProfile)) return;
+    let cancelled = false;
+    void areasService.getAll().then(allAreas => {
+      if (cancelled) return;
+      setState((previous: any) => ({ ...previous, allAreas: safeArray(allAreas) }));
+    }).catch(error => console.error('[PULSO_AREAS] Ambiente hydration failed:', error));
+    return () => { cancelled = true; };
+  }, [clientProfile.id, clientProfile.access, ambienteView]);
+
   // Real-time Firestore requests listener (Golden Path to OpenClaw usage)
   React.useEffect(() => {
     const isFirestore = pulsoService.getDataMode() === 'firestore';
