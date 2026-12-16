@@ -26,6 +26,17 @@ test('profile bootstrap is idempotent, setup persists with revision and does not
  assert.equal(docs.size,33);const old=docs.get('workspaces/felipe_dutra/pulso_sessions/trabalho_sara-perondi');assert.deepEqual(old,{id:'trabalho_sara-perondi',label:'SARA PERONDI'});
  const save={action:'save',profileId:'sara',revision:1,businessName:'Escola das Visionárias',setup:{...SARA.setup,objective:'planejamento revisado'}};const out=res();await h(req(save),out,'/api/pulso/client-profiles');assert.equal(out.status,200);assert.equal(JSON.parse(out.body).profiles[1].revision,2);assert.equal(JSON.parse(out.body).profiles[1].setup.objective,'planejamento revisado');const conflict=res();await h(req(save),conflict,'/api/pulso/client-profiles');assert.equal(conflict.status,409);
 });
+test('owner profile reads use one batch and do not reload the same profile set twice',async()=>{
+ const docs=new Map(),counters={getAll:0,get:0};
+ const ref=p=>({path:p,get:async()=>{counters.get++;return {exists:docs.has(p),data:()=>docs.get(p)}},set:async d=>docs.set(p,{...docs.get(p),...d})});
+ const db={doc:ref,getAll:async(...refs)=>{counters.getAll++;return refs.map(r=>({exists:docs.has(r.path),data:()=>docs.get(r.path)}));},runTransaction:async fn=>fn({get:r=>r.get(),set:(r,d)=>docs.set(r.path,d),create:(r,d)=>docs.set(r.path,d),update:(r,d)=>docs.set(r.path,{...docs.get(r.path),...d})})};
+ const api=createClientProfilesApi({db,verify:async()=>({uid:'owner',email:'felipemachadodutra@gmail.com',email_verified:true})});
+ const first=res();await api.handle(req({action:'read'}),first,'/api/pulso/client-profiles');assert.equal(first.status,200);
+ counters.getAll=0;counters.get=0;
+ const read=res();await api.handle(req({action:'read'}),read,'/api/pulso/client-profiles');assert.equal(read.status,200);assert.equal(counters.getAll,1);assert.equal(counters.get,1);
+ counters.getAll=0;counters.get=0;
+ const select=res();await api.handle(req({action:'select',profileId:'bruno'}),select,'/api/pulso/client-profiles');assert.equal(select.status,200);assert.equal(counters.getAll,1);assert.equal(counters.get,1);
+});
 test('miniapp subroutes keep streams and verify all context carriers without global fallback',async()=>{
  const guard=createClientProfileBoundary({profiles:services,session});
  for(const path of ['/api/miniapps/autoclip/upload/source','/api/miniapps/meetily/upload/audio']){
