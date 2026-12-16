@@ -82,3 +82,19 @@ test('Fe writing from his own profile preserves shared HOME request visibility w
  const queued=db.docs.get(ROOT+'/pulso_requests/req_owner_home');
  assert.equal(queued.sharedWithPersonalNati,true);assert.equal(queued.profileId,'fe');assert.equal(queued.actor.subjectId,'fe');assert.equal(queued.actor.role,'owner');assert.equal(queued.agentId,'main');assert.deepEqual(queued.ambienteIds,['home']);
 });
+
+test('empty environment opens one canonical personal context for Nati and Fe operator across retries',async()=>{
+ const profile={...NATI,primaryUid:nati.uid},db=memory({[ROOT+'/pulso_client_profiles/nati']:profile}),req={headers:{authorization:'Bearer verified'}};
+ const apiNati=createClientSessionsApi({db,verify:async()=>nati}),apiFe=createClientSessionsApi({db,verify:async()=>fe});
+ const results=await Promise.all([apiNati.operate(req,{action:'ensureEnvironment',profileId:'nati',ambiente:'studio'}),apiFe.operate(req,{action:'ensureEnvironment',profileId:'nati',ambiente:'studio'})]);
+ assert.equal(results[0].session.id,results[1].session.id);assert.equal(results[0].session.id,'personal_nati_environment_studio');assert.equal(results[0].session.agentId,'nati');assert.equal(db.docs.has(ROOT+'/pulso_sessions/'+results[0].session.id),false);
+ const again=await apiNati.operate(req,{action:'ensureEnvironment',profileId:'nati',ambiente:'studio'});assert.equal(again.session.id,results[0].session.id);
+ assert.equal([...db.docs.keys()].filter(p=>p.startsWith(PERSONAL_ROOT+'/pulso_sessions/')).length,1);
+});
+test('shared empty OUT adopts one context for Fe own profile and Nati; existing CASA is reused',async()=>{
+ const profile={...NATI,primaryUid:nati.uid},home={id:'casa_horta',profileId:'fe',sharedWithPersonalNati:true,originAmbiente:'home',ambienteIds:['home'],label:'horta'},db=memory({[ROOT+'/pulso_client_profiles/nati']:profile,[ROOT+'/pulso_sessions/casa_horta']:home}),req={headers:{authorization:'Bearer verified'}};
+ const owner=createClientSessionsApi({db,verify:async()=>fe,owner:async()=>fe}),personal=createClientSessionsApi({db,verify:async()=>nati,owner:async()=>fe});
+ const [a,b]=await Promise.all([owner.operate(req,{action:'ensureEnvironment',profileId:'fe',ambiente:'out'}),personal.operate(req,{action:'ensureEnvironment',profileId:'nati',ambiente:'out'})]);assert.equal(a.session.id,b.session.id);assert.equal(a.session.profileId,'fe');assert.equal(a.session.sharedWithPersonalNati,true);
+ const reused=await personal.operate(req,{action:'ensureEnvironment',profileId:'nati',ambiente:'home'});assert.equal(reused.session.id,'casa_horta');assert.equal(reused.session.label,'horta');
+ await assert.rejects(()=>personal.operate(req,{action:'ensureEnvironment',profileId:'fe',ambiente:'self'}),/verified_owner_required/);
+});

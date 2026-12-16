@@ -7,8 +7,11 @@ function createClientProfileBoundary({profiles,session}){
   try{
    const initialAccess=await profiles.authorize(req,id,'profile:read');
    if(id==='fe'){req.pulsoAccess=initialAccess;return req;}
-   const profile=await profiles.get(id);if(profile.kind!=='client')throw Error('perfil inválido');
-   const member=initialAccess.role!=='owner';
+   const profile=await profiles.get(id);if(!['client','personal'].includes(profile.kind))throw Error('perfil inválido');
+   const personal=profile.kind==='personal';
+   const member=!personal&&initialAccess.role!=='owner';
+   const ownConnections=['/api/pulso/mail-connections','/api/pulso/vinculo/mail','/api/pulso/personal-whatsapp'];
+   if(personal&&ownConnections.includes(pathname)){req.pulsoClientProfile=profile;req.pulsoAccess=initialAccess;return req;}
    // Audio and uploads remain opaque streams. Their adapters own MIME/size parsing.
    if(pathname==='/api/pulso/transcribe'){
     if(member)return send(403,'transcrição aguarda isolamento do runtime deste perfil');
@@ -33,7 +36,7 @@ function createClientProfileBoundary({profiles,session}){
    if(candidates.some(value=>typeof value!=='string'||value!==candidates[0]))return send(403,'contextos divergentes no pedido');
    const contextId=candidates[0];
    if(boundCrm&&input.workspace!=='bruno')return send(403,'o CRM não pertence a este perfil');
-   if(contextId){const s=await session(contextId);if(!s||s.archived||s.profileId!==profile.id||(member&&s.sharedWithMembers!==true))return send(403,'o contexto não pertence ao recorte compartilhado deste perfil');}
+   if(contextId){const s=await session(contextId,profile);if(!s||s.archived||(!personal&&s.profileId!==profile.id)||(personal&&s.profileId!==profile.id&&!(s.profileId==='fe'&&s.sharedWithPersonalNati===true))||(member&&s.sharedWithMembers!==true))return send(403,'o contexto não pertence ao recorte compartilhado deste perfil');}
    const capabilityStatus=req.method==='GET'&&/^\/api\/miniapps\/(autoclip|corvo|meetily)\/status$/.test(pathname)&&!url.searchParams.has('objectId');
    // Corvo setup is a simulation-only preference stored separately by profile.
    const simulationSetup=pathname==='/api/miniapps/corvo/setup'&&req.method==='POST';
@@ -44,7 +47,8 @@ function createClientProfileBoundary({profiles,session}){
    }
    const readActions=new Set(['read','readShared','get','getTask','getReminder','history','list','status']);
    const capability=req.method==='GET'||readActions.has(input.action)?'content:read':'content:write';
-   const access=await profiles.authorize(req,id,capability);
+   let access=await profiles.authorize(req,id,capability);
+   if(personal&&contextId&&profiles.resolveStorageAccess)access=await profiles.resolveStorageAccess(access,await session(contextId,profile));
    if(raw===null){req.pulsoClientProfile=profile;req.pulsoAccess=access;return req;}
    const next=Readable.from(raw.length?[raw]:[]);Object.assign(next,{url:req.url,method:req.method,headers:req.headers,socket:req.socket,pulsoClientProfile:profile,pulsoAccess:access,pulsoVerifiedUser:req.pulsoVerifiedUser});return next;
   }catch(e){return send(e.status||409,/Firebase|token|credential/i.test(e.message)?'sessão não confirmada':e.message);}

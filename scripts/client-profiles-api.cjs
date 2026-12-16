@@ -90,9 +90,19 @@ function createClientProfilesApi(deps={}){
   }catch(e){const failure=clientProfileError(e);send(failure.status,{error:failure.message});}
   return true;
  };
- const session=async id=>{const d=await db().doc(`${ROOT}/pulso_sessions/${id}`).get();return d.exists?d.data():null;};
+ const session=async(id,profile=null)=>{
+  if(profile?.kind==='personal'){
+   const [privateDoc,sharedDoc]=await Promise.all([db().doc(`${ROOT}/pulso_client_profiles/${profile.id}/pulso_sessions/${id}`).get(),db().doc(`${ROOT}/pulso_sessions/${id}`).get()]);
+   const own=privateDoc.exists&&privateDoc.data().profileId===profile.id&&privateDoc.data().personalScope===true&&privateDoc.data().personalOwnerUid===profile.primaryUid;
+   const common=sharedDoc.exists&&sharedDoc.data().profileId==='fe'&&sharedDoc.data().sharedWithPersonalNati===true&&require('./personal-profile-scope.cjs').personalRecordScope(sharedDoc.data())==='shared-owner';
+   if(own&&common)throw Object.assign(Error('contexto canônico em conflito'),{status:409});
+   return own?privateDoc.data():common?sharedDoc.data():null;
+  }
+  const d=await db().doc(`${ROOT}/pulso_sessions/${id}`).get();return d.exists?d.data():null;
+ };
+ const resolveStorageAccess=async(access,s)=>access.profileId==='nati'&&s.profileId==='fe'&&s.sharedWithPersonalNati===true?{...access,dataOwnerUid:await ownerUid(),storageProfileId:'fe'}:{...access,storageProfileId:access.profileId};
  const linkProject=async(profileId,projectId)=>{const ref=db().doc(`${ROOT}/pulso_client_profiles/${profileId}`);await db().runTransaction(async tx=>{const p=(await tx.get(ref)).data();if(!p)throw Error('perfil não encontrado');if(!p.linkedProjectIds.includes(projectId))tx.update(ref,{linkedProjectIds:[...p.linkedProjectIds,projectId],revision:p.revision+1,updatedAt:new Date()});});};
- const projectBindings=async()=>{const snapshot=await db().collection(`${ROOT}/pulso_client_profiles`).get();return snapshot.docs.map(d=>d.data()).filter(p=>p.kind==='client').map(p=>({profileId:p.id,projectIds:Array.isArray(p.linkedProjectIds)?p.linkedProjectIds:[]}));};
- return {handle,get,verify:principal,authorize,authorizeProductControl,session,linkProject,projectBindings};
+ const projectBindings=async()=>{const snapshot=await db().collection(`${ROOT}/pulso_client_profiles`).get();return snapshot.docs.map(d=>d.data()).filter(p=>p.kind==='client'||p.kind==='personal').map(p=>({profileId:p.id,projectIds:Array.isArray(p.linkedProjectIds)?p.linkedProjectIds:[]}));};
+ return {handle,get,verify:principal,authorize,authorizeProductControl,session,resolveStorageAccess,linkProject,projectBindings};
 }
 module.exports={createClientProfilesApi};

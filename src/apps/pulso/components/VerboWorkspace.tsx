@@ -9,7 +9,7 @@ import React,{useEffect,useState,useRef,useCallback} from 'react';
 import {authService} from '../../../shared/services/authService';
 import {AGENT_IDENTITIES} from '../lib/assistantIdentity';
 import {emptyVerbo,openVerboWork,parseVerbo,saveVerbo,verboKey,versionVerbo,verboMarkdown,type VerboBook,type VerboProject,type VerboPart} from '../lib/verbo';
-import {connectVerboArca,type VerboArcaConnection} from '../lib/verboArca';
+import {connectVerboArca,personalVerboRequest,type VerboArcaConnection} from '../lib/verboArca';
 import {getClientProfile} from '../lib/clientProfiles';
 import {workbenchFetch} from '../services/workbenchTransport';
 import {VerboInstrumentLens} from './VerboInstrumentLens';
@@ -25,7 +25,24 @@ export function VerboWorkspace({relatedContexts,onOpenRelated,requestedProject,r
  const [book,setBook]=useState<VerboBook>(emptyVerbo),[key,setKey]=useState(''),[folder,setFolder]=useState(''),[projectId,setProjectId]=useState(''),[panel,setPanel]=useState<'elementos'|'contexto'|'fragmentos'|'estrutura'|'mídia'|'versões'|null>(null),[partId,setPartId]=useState(''),[paper,setPaper]=useState(false),[left,setLeft]=useState(false),[query,setQuery]=useState(''),[pending,setPending]=useState<VerboProject|null>(null),[mediaUrl,setMediaUrl]=useState(''),[mediaKind,setMediaKind]=useState<'image'|'video'|'audio'|'file'>('image'),[newFolder,setNewFolder]=useState(false),[name,setName]=useState(''),[renaming,setRenaming]=useState<string|null>(null),[rename,setRename]=useState(''),[exportOpen,setExportOpen]=useState(false),[remoteEpoch,setRemoteEpoch]=useState(0),[commands,setCommands]=useState<VerboEditorTools['commands']>([]),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState(''),[status,setStatus]=useState('carregando acervo…'),[blocked,setBlocked]=useState(false);
  const [relatedBooks,setRelatedBooks]=useState<{id:string;label:string;book:VerboBook}[]>([]);
  const relatedKey=JSON.stringify(relatedContexts);
- useEffect(()=>{let cancelled=false;setRelatedBooks([]);if(getClientProfile().access==='member-pilot')return;void(async()=>{const user=await authService.ensurePulsoAuthReady();const contexts=JSON.parse(relatedKey) as {id:string;label:string}[];const results=await Promise.allSettled(contexts.filter(c=>c.id!==contextId).map(async c=>{const snap=await getDocFromServer(doc(db,verboArcaCollection,verboArcaId(user.uid,c.id)));return snap.exists()?{...c,book:parseVerbo(snap.data().book)}:null;}));if(!cancelled){setRelatedBooks(results.flatMap(r=>r.status==='fulfilled'&&r.value&&r.value.book.projects.length?[r.value]:[]));if(results.some(r=>r.status==='rejected'))setStatus('parte do acervo não pôde ser carregada');}})().catch(()=>{if(!cancelled)setStatus('não foi possível carregar outros acervos');});return()=>{cancelled=true;};},[contextId,relatedKey]);
+ useEffect(()=>{
+  let cancelled=false;setRelatedBooks([]);const profile=getClientProfile();if(profile.access==='member-pilot')return;
+  void(async()=>{
+   const user=await authService.ensurePulsoAuthReady();
+   const contexts=JSON.parse(relatedKey) as {id:string;label:string}[];
+   const results=await Promise.allSettled(contexts.filter(c=>c.id!==contextId).map(async c=>{
+    if(profile.kind==='personal'){
+     const read=await personalVerboRequest({action:'read',contextId:c.id});
+     return {...c,book:read.book};
+    }
+    const snap=await getDocFromServer(doc(db,verboArcaCollection,verboArcaId(user.uid,c.id)));
+    return snap.exists()?{...c,book:parseVerbo(snap.data().book)}:null;
+   }));
+   if(!cancelled){setRelatedBooks(results.flatMap(r=>r.status==='fulfilled'&&r.value&&r.value.book.projects.length?[r.value]:[]));if(results.some(r=>r.status==='rejected'))setStatus('parte do acervo não pôde ser carregada');}
+  })().catch(()=>{if(!cancelled)setStatus('não foi possível carregar outros acervos');});
+  return()=>{cancelled=true;};
+ },[contextId,relatedKey]);
+
  const [collapsedFolders,setCollapsedFolders]=useState<Record<string,boolean>>({});
  const library=useRef<HTMLElement>(null),libraryTrigger=useRef<HTMLButtonElement>(null);
  const selectPanel=useCallback((id:string|null)=>setPanel(id as typeof panel),[]);
@@ -36,7 +53,52 @@ export function VerboWorkspace({relatedContexts,onOpenRelated,requestedProject,r
  const unsaved=useRef(false);const editorTools=useRef<VerboEditorTools|null>(null);const fileInput=useRef<HTMLInputElement>(null);const registerTools=useCallback((tools:VerboEditorTools|null)=>{editorTools.current=tools;setCommands(tools?.commands||[]);},[]);
  useEffect(()=>{onRegisterLeave?.(async()=>!unsaved.current);return()=>onRegisterLeave?.(null);},[onRegisterLeave]);
  const current=useRef(book);const project=book.projects.find(p=>p.id===projectId);const part=project?.parts.find(p=>p.id===partId)||project?.parts[0];
- useEffect(()=>{let cancelled=false;let unsubscribe:(()=>void)|undefined;void authService.ensurePulsoAuthReady().then(async user=>{if(cancelled)return;const k=verboKey(user.uid,contextId);try{const profile=getClientProfile();if(profile.access==='member-pilot'){const response=await workbenchFetch('/api/pulso/verbo-documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'readShared',contextId})}),data=await response.json();if(!response.ok)throw Object.assign(Error(data.error||'documentos compartilhados indisponíveis'),{status:response.status});const folders=new Map<string,{id:string;name:string}>(),projects:VerboProject[]=[];for(const item of data.items||[]){if(item.status!=='shared-read-only')continue;folders.set(item.folderId,{id:item.folderId,name:item.folderName||'compartilhados'});projects.push({id:item.documentId,folderId:item.folderId,title:item.title,brief:item.brief||'',parts:item.parts,fragments:[],revision:item.revision,versions:[]});}const shared:VerboBook={schema:1,stamp:'shared:'+projects.map(project=>project.id+':'+project.revision).join('|'),folders:[...folders.values()],projects};current.current=shared;setBook(shared);setKey('');setFolder(shared.folders[0]?.id||'');setProjectId(shared.projects[0]?.id||'');setBlocked(true);setStatus(shared.projects.length?'documentos compartilhados · somente leitura':'nenhum documento foi compartilhado com esta equipe');return;}let b=parseVerbo(localStorage.getItem(k));try{const connection=await connectVerboArca({owner:user.uid,context:contextId,scope:k,local:b,onStatus:setStatus,onRemote:remote=>{if(cancelled)return;localStorage.setItem(k,JSON.stringify(remote));current.current=remote;setBook(remote);setRemoteEpoch(v=>v+1);setProjectId(id=>remote.projects.some(p=>p.id===id)?id:remote.projects[0]?.id||'');}});if(cancelled){connection.dispose();return;}arca.current=connection;b=connection.initial;localStorage.setItem(k,JSON.stringify(b));}catch(e){setStatus('ARCA: '+String(e)+' · cópia local preservada');}if(cancelled)return;if(requestedProject&&!b.projects.some(p=>p.id===requestedProject.id))throw Error('documento solicitado ausente nesta cópia · reabra após reconciliar a ARCA');let last:string|null=null;try{last=localStorage.getItem(k+':active');setPaper(localStorage.getItem(k+':paper')==='ivory');}catch{}const linked=b.projects.find(p=>p.id===last);const opened=linked?{book:b,project:linked,created:false}:openVerboWork(b);const active=opened.created?saveVerbo(localStorage,k,b,opened.book):b;current.current=active;setBook(active);setKey(k);setFolder(opened.project.folderId);setProjectId(opened.project.id);arca.current?.push(active);if(!arca.current)setStatus('salvo neste navegador · ARCA pendente');}catch(e){setBlocked(true);setStatus(String(e));}unsubscribe=authService.onAuthStateChange(u=>{if(u?.uid!==user.uid){arca.current?.dispose();arca.current=null;setBlocked(true);setKey('');setBook(emptyVerbo());setStatus('conta alterada · reabra VERBO');}});}).catch(()=>{if(!cancelled){setBlocked(true);setStatus('não foi possível confirmar a conta');}});return()=>{cancelled=true;unsubscribe?.();arca.current?.dispose();arca.current=null;};},[contextId]);
+ useEffect(()=>{
+  let cancelled=false;let unsubscribe:(()=>void)|undefined;
+  void authService.ensurePulsoAuthReady().then(async user=>{
+   if(cancelled)return;
+   try{
+    const profile=getClientProfile();
+    if(profile.access==='member-pilot'){
+     const response=await workbenchFetch('/api/pulso/verbo-documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'readShared',contextId})}),data=await response.json();
+     if(!response.ok)throw Object.assign(Error(data.error||'documentos compartilhados indisponíveis'),{status:response.status});
+     if(cancelled)return;
+     const folders=new Map<string,{id:string;name:string}>(),projects:VerboProject[]=[];
+     for(const item of data.items||[]){if(item.status!=='shared-read-only')continue;folders.set(item.folderId,{id:item.folderId,name:item.folderName||'compartilhados'});projects.push({id:item.documentId,folderId:item.folderId,title:item.title,brief:item.brief||'',parts:item.parts,fragments:[],revision:item.revision,versions:[]});}
+     const shared:VerboBook={schema:1,stamp:'shared:'+projects.map(project=>project.id+':'+project.revision).join('|'),folders:[...folders.values()],projects};
+     current.current=shared;setBook(shared);setKey('');setFolder(shared.folders[0]?.id||'');setProjectId(shared.projects[0]?.id||'');setBlocked(true);setStatus(shared.projects.length?'documentos compartilhados · somente leitura':'nenhum documento foi compartilhado com esta equipe');return;
+    }
+    // The login actor and the data owner can differ: Fe operating Nati must
+    // use Nati's canonical UID in private contexts, not create a Fe-owned copy.
+    const personal=profile.kind==='personal'?await personalVerboRequest({action:'read',contextId}):null;
+    if(cancelled)return;
+    const owner=personal?.owner||user.uid,k=verboKey(owner,contextId),legacy=verboKey(user.uid,contextId);
+    let raw=localStorage.getItem(k);
+    if(!raw&&personal&&legacy!==k)raw=localStorage.getItem(legacy); // preserve a prior local-only recovery copy
+    let b=parseVerbo(raw);
+    try{
+     const connection=await connectVerboArca({owner,actorId:user.uid,context:contextId,scope:k,local:b,personalRemote:personal?.book,onStatus:text=>{if(!cancelled)setStatus(text);},onRemote:remote=>{
+      if(cancelled)return;localStorage.setItem(k,JSON.stringify(remote));current.current=remote;setBook(remote);setRemoteEpoch(v=>v+1);setProjectId(id=>remote.projects.some(p=>p.id===id)?id:remote.projects[0]?.id||'');
+     }});
+     if(cancelled){connection.dispose();return;}
+     arca.current=connection;b=connection.initial;localStorage.setItem(k,JSON.stringify(b));
+    }catch(error){
+     if(personal)throw error; // never advertise a divergent local-only personal book as connected
+     setStatus('ARCA: '+String(error)+' · cópia local preservada');
+    }
+    if(cancelled)return;
+    if(requestedProject&&!b.projects.some(p=>p.id===requestedProject.id))throw Error('documento solicitado ausente nesta cópia · reabra após reconciliar a ARCA');
+    let last:string|null=null;try{last=localStorage.getItem(k+':active');setPaper(localStorage.getItem(k+':paper')==='ivory');}catch{}
+    const linked=b.projects.find(p=>p.id===last),opened=linked?{book:b,project:linked,created:false}:openVerboWork(b);
+    const active=opened.created?saveVerbo(localStorage,k,b,opened.book):b;
+    current.current=active;setBook(active);setKey(k);setFolder(opened.project.folderId);setProjectId(opened.project.id);setBlocked(false);arca.current?.push(active);
+    if(!arca.current)setStatus('salvo neste navegador · ARCA pendente');
+   }catch(error){if(!cancelled){setBlocked(true);setStatus(String(error));}}
+   unsubscribe=authService.onAuthStateChange(u=>{if(u?.uid!==user.uid){arca.current?.dispose();arca.current=null;setBlocked(true);setKey('');setBook(emptyVerbo());setStatus('conta alterada · reabra VERBO');}});
+  }).catch(()=>{if(!cancelled){setBlocked(true);setStatus('não foi possível confirmar a conta');}});
+  return()=>{cancelled=true;unsubscribe?.();arca.current?.dispose();arca.current=null;};
+ },[contextId]);
+
  useEffect(()=>{const check=(e:StorageEvent)=>{if(e.key===key&&e.newValue!==JSON.stringify(current.current)){setBlocked(true);setStatus('acervo alterado em outra aba · copie seu texto e reabra VERBO');}};window.addEventListener('storage',check);return()=>window.removeEventListener('storage',check);},[key]);
  useEffect(()=>{const warn=(e:BeforeUnloadEvent)=>{if(blocked&&projectId){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[blocked,projectId]);
  useEffect(()=>{if(!requestedProject||openedRequest.current===requestedProject.nonce||!book.projects.some(p=>p.id===requestedProject.id))return;openedRequest.current=requestedProject.nonce;queueMicrotask(()=>{setProjectId(requestedProject.id);setPartId('');});},[requestedProject,book.projects]);

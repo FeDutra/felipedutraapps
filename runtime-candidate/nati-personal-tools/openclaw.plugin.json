@@ -1,0 +1,28 @@
+{
+  "id": "pulso-personal-tools",
+  "name": "PULSO personal connections",
+  "description": "Google and WhatsApp read tools scoped to Nati own accounts.",
+  "configSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "version": "1.0.0",
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "pulso_personal_google",
+      "pulso_personal_whatsapp"
+    ]
+  },
+  "toolMetadata": {
+    "pulso_personal_google": {
+      "optional": true
+    },
+    "pulso_personal_whatsapp": {
+      "optional": true
+    }
+  }
+}

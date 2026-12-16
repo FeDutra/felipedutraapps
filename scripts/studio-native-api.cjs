@@ -6,7 +6,7 @@ function createStudioNativeApi({verify,stateDir=path.resolve(__dirname,'../.prev
  let occupied=false;try{
   const token=(req.headers.authorization||'').match(/^Bearer (\S+)$/)?.[1];if(!token){send(401,{error:'sessão necessária'});return true;}
   if(!verifier){const {initializeApp,getApps}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth');const app=getApps().find(a=>a.name==='native-private')||initializeApp({projectId:'felipedutraapps'},'native-private');verifier=async t=>(await getAuth(app).verifyIdToken(t)).uid;}
-  const owner=await verifier(token);let bytes=0,parts=[];for await(const p of req){bytes+=p.length;if(bytes>48*1024*1024)throw Error('pacote acima de 48 MiB');parts.push(p);}const r=JSON.parse(Buffer.concat(parts));
+  const verifiedOwner=await verifier(token);const owner=req.pulsoAccess?.dataOwnerUid||verifiedOwner;let bytes=0,parts=[];for await(const p of req){bytes+=p.length;if(bytes>48*1024*1024)throw Error('pacote acima de 48 MiB');parts.push(p);}const r=JSON.parse(Buffer.concat(parts));
   if(!owner||typeof r.contextId!=='string'||!r.contextId||typeof r.projectId!=='string'||!r.projectId||typeof r.revision!=='string'||!r.revision||! /^[a-f0-9-]{36}$/.test(r.requestId||''))throw Error('escopo incompleto');
   const scope=createHash('sha256').update(JSON.stringify([owner,r.contextId,r.projectId])).digest('hex');const dir=path.join(stateDir,scope,r.requestId),fingerprint=createHash('sha256').update(JSON.stringify(r)).digest('hex');
   await fs.mkdir(dir,{recursive:true,mode:0o700});let saved;try{saved=JSON.parse(await fs.readFile(path.join(dir,'receipt.json')));}catch{}

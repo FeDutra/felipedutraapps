@@ -14,7 +14,7 @@ function fields(input,allowed){if(Object.keys(input).some(k=>!allowed.includes(k
 function ambientes(input,profile){const allowed=profile.kind==='personal'?ALL_AMBIENTES:['business','studio'];if(!Array.isArray(input)||!input.length||input.length>allowed.length||input.some(x=>!allowed.includes(x)))fail('profile_environment_required',400);const ids=[...new Set(input)];if(profile.kind==='personal'&&environmentScope(ids)==='mixed')fail('mixed_personal_environment_scope',409);return ids;}
 function createClientSessionsApi(deps={}){
  let services;
- function service(){if(services)return services;const{initializeApp,getApps,cert}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth'),{getFirestore}=require('firebase-admin/firestore');const app=getApps().find(a=>a.name==='client-sessions')||initializeApp({credential:cert(require('/root/.openclaw/secrets/lotus-openclaw-felipedutraapps.json'))},'client-sessions');return services={db:getFirestore(app),verify:t=>getAuth(app).verifyIdToken(t,true)};}
+ function service(){if(services)return services;const{initializeApp,getApps,cert}=require('firebase-admin/app'),{getAuth}=require('firebase-admin/auth'),{getFirestore}=require('firebase-admin/firestore');const app=getApps().find(a=>a.name==='client-sessions')||initializeApp({credential:cert(require('/root/.openclaw/secrets/lotus-openclaw-felipedutraapps.json'))},'client-sessions');return services={db:getFirestore(app),verify:t=>getAuth(app).verifyIdToken(t,true),owner:()=>getAuth(app).getUserByEmail(OWNER_EMAIL)};}
  const db=()=>deps.db||service().db;
  async function principal(req){const token=req.headers?.authorization?.match(/^Bearer (\S+)$/)?.[1];if(!token)fail('verified_login_required',401);const verified=await(deps.verify||service().verify)(token);return {...verified,...verifiedPrincipal(verified)};}
  async function authorize(tx,user,profileId){
@@ -39,6 +39,31 @@ function createClientSessionsApi(deps={}){
  const publicSession=s=>{const {creationHash,...visible}=s;for(const field of ['createdAt','updatedAt'])if(visible[field]?.toDate)visible[field]=visible[field].toDate();return visible;};
  async function operate(req,input){
   const user=await principal(req);
+  if(input.action==='ensureEnvironment'){
+   fields(input,['action','profileId','ambiente']);const profileId=id(input.profileId),ambiente=input.ambiente;
+   if(!ALL_AMBIENTES.includes(ambiente))fail('profile_environment_required',400);
+   const ownerRequest=profileId==='fe';
+   async function access(tx){
+    if(!ownerRequest){const a=await authorize(tx,user,profileId);if(!a.mode.startsWith('personal')||!a.profile.ambienteIds?.includes(ambiente))fail('personal_environment_required');return a;}
+    const owner=await (deps.owner||service().owner)();
+    if(user.uid!==owner.uid||user.email!==OWNER_EMAIL||String(owner.email).toLowerCase()!==OWNER_EMAIL)fail('verified_owner_required');
+    return {mode:'owner',actor:{uid:user.uid,name:'Fe'},profile:{id:'fe',kind:'owner',ambienteIds:ALL_AMBIENTES}};
+   }
+   const initial=await db().runTransaction(access),shared=['home','out'].includes(ambiente),scope=shared?'shared-owner':ownerRequest?'owner':'private',storedProfileId=shared||ownerRequest?'fe':profileId;
+   let source=db().collection(conversationPath(profileId,scope,'pulso_sessions')).where('profileId','==',storedProfileId).where('originAmbiente','==',ambiente);
+   if(shared)source=source.where('sharedWithPersonalNati','==',true);
+   if(source.limit)source=source.limit(60);
+   const candidates=(await source.get()).docs.filter(row=>{const r=row.data();return !r.archived&&(shared?r.sharedWithPersonalNati===true&&personalRecordScope(r)==='shared-owner':ownerRequest?r.profileId==='fe':r.profileId===profileId&&r.personalScope===true&&r.personalOwnerUid===initial.profile.primaryUid&&personalRecordScope(r)==='private');}).sort((a,b)=>a.id.localeCompare(b.id));
+   const sessionId=candidates[0]?.id||(shared?'shared_fe_environment_'+ambiente:ownerRequest?'owner_environment_'+ambiente:'personal_'+profileId+'_environment_'+ambiente),ref=db().doc(conversationPath(profileId,scope,'pulso_sessions',sessionId));
+   const session=await db().runTransaction(async tx=>{
+    const current=await access(tx),old=await tx.get(ref),stateRef=db().doc(conversationPath(profileId,scope,'pulso_context_states',sessionId)),state=await tx.get(stateRef);
+    if(old.exists){const record=old.data();if(record.archived||record.profileId!==storedProfileId||!((record.ambienteIds||[]).includes(ambiente)||record.originAmbiente===ambiente))fail('environment_session_conflict',409);if(!ownerRequest)scopedSession(record,current,scope);return publicSession({...record,ambienteIds:Array.isArray(record.ambienteIds)&&record.ambienteIds.length?record.ambienteIds:[ambiente]});}
+    if(state.exists)fail('environment_state_conflict',409);
+    const now=new Date(),agentId=shared||ownerRequest?'main':'nati',metadata=shared?{sharedWithPersonalNati:true,sharedPersonalProfileIds:['nati']}:ownerRequest?{}:{personalScope:true,personalOwnerUid:current.profile.primaryUid,sharedWithMembers:false};
+    const record={id:sessionId,label:ambiente,profileId:storedProfileId,areaId:null,ambienteIds:[ambiente],originAmbiente:ambiente,createdBy:current.actor.uid,createdByName:current.actor.name,agentId,openclawSessionKey:`agent:${agentId}:pulso:${sessionId}`,runtimeStatus:'ready',bootstrapVersion:shared?'personal-shared-environment-v1':ownerRequest?'owner-environment-v1':'personal-isolated-v2',fallbackAllowed:false,isDefault:false,archived:false,revision:1,...metadata,createdAt:now,updatedAt:now};
+    tx.create(ref,record);tx.create(stateRef,{contextId:sessionId,profileId:storedProfileId,ambienteIds:[ambiente],originAmbiente:ambiente,...metadata,updatedAt:now});return publicSession(record);
+   });return {session};
+  }
   if(input.action==='list'){
    fields(input,['action','profileId']);const profileId=id(input.profileId);const initial=await db().runTransaction(tx=>authorize(tx,user,profileId)),sources=[];
    if(initial.mode.startsWith('personal')){

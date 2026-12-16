@@ -15,7 +15,7 @@ function createFormaWebApi({read=api,verify,stateDir=path.resolve(__dirname,'../
   const send=(s,d)=>{res.writeHead(s,{'content-type':'application/json','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(d));};
   let release;try{
    const token=(req.headers.authorization||'').match(/^Bearer (\S+)$/)?.[1];if(!token){send(401,{error:'sessão necessária'});return true;}
-   verifyToken||=firebaseVerifier();const owner=await verifyToken(token);if(!owner)throw Error('conta não confirmada');
+   verifyToken||=firebaseVerifier();const verifiedOwner=await verifyToken(token);const owner=req.pulsoAccess?.dataOwnerUid||verifiedOwner;if(!owner)throw Error('conta não confirmada');
    let bytes=0,chunks=[];for await(const c of req){bytes+=c.length;if(bytes>12000000)throw Error('arquivo acima de 12 MB');chunks.push(c);}const input=chunks.length?JSON.parse(Buffer.concat(chunks)):{};
    const context=input.contextId;if(typeof context!=='string'||!context||context.length>180)throw Error('contexto inválido');
    const scope=createHash('sha256').update(owner+'\0'+context).digest('hex').slice(0,24);

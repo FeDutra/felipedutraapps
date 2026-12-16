@@ -16,7 +16,7 @@ const handlers=[
  require('./autoclip-api.cjs').createAutoClipApi(),require('./corvo-api.cjs').createCorvoApi(),require('./meetily-api.cjs').createMeetilyApi(),
  require('./work-intake-api.cjs').createWorkIntakeApi(),require('./presence-knowledge-api.cjs').createPresenceKnowledgeApi(),
  require('./voice-transcription-proxy.cjs').handle,require('./eixo-api.cjs').createEixoApi({linkProfileProject:clientProfiles.linkProject,listProfileProjects:clientProfiles.projectBindings}),require('./crm-api.cjs').createCrmApi(),
- require('./mail-connections-api.cjs').createMailConnectionsApi(),require('./vinculo-mail-api.cjs').createVinculoMailApi(),
+ require('./personal-whatsapp-api.cjs').createPersonalWhatsAppApi(),require('./mail-connections-api.cjs').createMailConnectionsApi(),require('./vinculo-mail-api.cjs').createVinculoMailApi(),
  require('./chatbotx-api.cjs').createChatbotxApi(),
  require('./autoresponder-api.cjs').createAutoresponderApi(),require('./correspondencias-api.cjs').createCorrespondenciasApi(),
  require('./trama-api.cjs').createTramaApi({stateDir:require('node:path').join(state,'trama-v2')}),

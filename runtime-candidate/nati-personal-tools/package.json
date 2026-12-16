@@ -1,0 +1,17 @@
+{
+  "name": "pulso-personal-tools",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.mjs",
+  "openclaw": {
+    "extensions": [
+      "./index.mjs"
+    ]
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "peerDependencies": {
+    "openclaw": ">=2026.11.3"
+  }
+}

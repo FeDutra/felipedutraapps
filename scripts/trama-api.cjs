@@ -27,7 +27,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
    const {contextId,mode,action}=input;if(typeof contextId!=='string'||!contextId||contextId.length>180||!['demo','work'].includes(mode))fail('contexto inválido');
    // Read-only adapters only. A technical preview identity must not inherit Fe's social accounts.
    const personal=user.email==='felipemachadodutra@gmail.com'&&user.email_verified===true;
-   const clientProfile=req.pulsoClientProfile;
+   const clientProfile=req.pulsoClientProfile;const dataOwner=req.pulsoAccess?.dataOwnerUid||user.uid;
    const catalog=personal&&mode==='work'&&!clientProfile?await registry():{profiles:[]};const profiles=mode==='demo'?[require('../src/apps/pulso/lib/demoProject.json').profile]:catalog.ownerEmail===user.email?catalog.profiles:[];
    if(action==='performance'){
     if(!personal||mode!=='work')fail('desempenho exige a conta titular',403);
@@ -35,7 +35,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
     const snapshot=await performance(profile,input.days||28,[user.uid,contextId]);send(200,{snapshot});return true;
    }
    if(action==='social.snapshot'){
-    if(!personal||mode!=='work'){send(200,{observations:[],notice:'leituras pessoais indisponíveis nesta sessão'});return true;}
+    if(clientProfile||!personal||mode!=='work'){send(200,{observations:[],notice:'leituras pessoais indisponíveis nesta sessão'});return true;}
     const value=await observation();const observations=value&&profiles.some(p=>p.handle===value.account)?[value]:[];
     send(200,{observations,notice:observations.length?'leitura registrada · não é monitoramento contínuo':'nenhuma leitura registrada para os perfis deste recorte'});return true;
    }
@@ -46,12 +46,12 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
    }
    if(action==='asset.preview'){
     if(mode!=='work')fail('mídia real não entra na demonstração');
-    const assets=await arca(user.uid,contextId,token),a=assets.find(x=>x.path===input.path&&x.sha256===input.sha256);if(!a)fail('arquivo não consta na ARCA desta conta e contexto',403);
-    const bytes=validateImage(await media(user.uid,contextId,token,a),a);send(200,{dataUrl:'data:'+a.mime+';base64,'+bytes.toString('base64'),sha256:a.sha256});return true;
+    const assets=await arca(dataOwner,contextId,token),a=assets.find(x=>x.path===input.path&&x.sha256===input.sha256);if(!a)fail('arquivo não consta na ARCA desta conta e contexto',403);
+    const bytes=validateImage(await media(dataOwner,contextId,token,a),a);send(200,{dataUrl:'data:'+a.mime+';base64,'+bytes.toString('base64'),sha256:a.sha256});return true;
    }
-   if(action==='assets'){send(200,{assets:mode==='demo'?[]:await arca(user.uid,contextId,token)});return true;}
-   const key=createHash('sha256').update(JSON.stringify([user.uid,contextId,mode])).digest('hex');await fs.mkdir(stateDir,{recursive:true,mode:0o700});const file=path.join(stateDir,key+'.json');
-   if(action==='read'){send(200,{board:(await read(file))||empty(mode),ownerId:user.uid,profiles});return true;}
+   if(action==='assets'){send(200,{assets:mode==='demo'?[]:await arca(dataOwner,contextId,token)});return true;}
+   const key=createHash('sha256').update(JSON.stringify([dataOwner,contextId,mode])).digest('hex');await fs.mkdir(stateDir,{recursive:true,mode:0o700});const file=path.join(stateDir,key+'.json');
+   if(action==='read'){send(200,{board:(await read(file))||empty(mode),ownerId:dataOwner,profiles});return true;}
    if(action==='publication.check'){
     if(mode!=='work'||!personal)fail('publicação exige sua conta pessoal',403);
     const checked=await publicationCheck({board:(await read(file))||empty(mode),id:input.id,profiles,engine,publicImage});
@@ -68,7 +68,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
    // Agent proposals cannot approve or schedule: those are distinct human actions.
    if(input.actor==='agent'&&!['item.patch','variant.save','brief.prepare'].includes(input.op))fail('operação fora do mandato de edição da agente',403);
    if(input.op==='asset.link'){
-    if(mode==='demo')fail('material real não entra na demonstração');const assets=await arca(user.uid,contextId,token);const a=assets.find(x=>x.path===input.args?.asset?.path&&x.sha256===input.args.asset.sha256);if(!a)fail('arquivo não consta na ARCA desta conta e contexto',403);input.args.asset=a;
+    if(mode==='demo')fail('material real não entra na demonstração');const assets=await arca(dataOwner,contextId,token);const a=assets.find(x=>x.path===input.args?.asset?.path&&x.sha256===input.args.asset.sha256);if(!a)fail('arquivo não consta na ARCA desta conta e contexto',403);input.args.asset=a;
    }
    if(input.op==='distribution.publish'){
     if(mode!=='work'||!personal||input.actor==='agent')fail('publicar exige conta pessoal e confirmação manual',403);
@@ -79,7 +79,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
     b.receipts.push(receipt);b.revision++;b.requests[input.requestId]={digest,revision:b.revision,status:'uncertain'};await write(file,b);
     const payload={type:'now',date:receipt.submittedAt,shortLink:false,tags:[],posts:[{integration:{id:channel.id},group:remote.group,value:[{id:remote.id,content:text,image:[{id:source.media.providerId,path:source.media.providerPath}]}],settings:{__type:channel.identifier,post_type:'post'}}]};
     try{const result=await engine('/posts',{method:'POST',body:payload});const ids=(Array.isArray(result)?result:result.posts||[]).map(x=>x.postId||x.id);if(ids.length!==1||ids[0]!==remote.id)throw Error('identidade de publicação não confirmada');receipt.status='processing';receipt.message='recebido pelo publicador · conferir publicação no Instagram';}catch{receipt.message='resultado da publicação incerto · confira o recibo, não reenvie';}
-    await write(file,b);send(200,{board:b,ownerId:user.uid});return true;
+    await write(file,b);send(200,{board:b,ownerId:dataOwner});return true;
    }
    if(input.op==='distribution.reconcile'){
     if(mode!=='work'||!personal||input.actor==='agent')fail('conferência exige conta pessoal e ação manual',403);
@@ -91,7 +91,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
     if(receipt.kind==='postiz-publish'&&found.length===1&&createHash('sha256').update(found[0].content||'').digest('hex')===receipt.contentHash){const p=found[0];const published=p.state==='PUBLISHED'&&p.releaseId&&/^https:\/\/(www\.)?instagram\.com\//.test(p.releaseURL||'');receipt.status=published?'published':p.state==='ERROR'?'failed':'processing';receipt.releaseURL=published?p.releaseURL:null;receipt.releaseId=published?p.releaseId:null;receipt.message=published?'publicação confirmada no Instagram':p.state==='ERROR'?'publicação falhou no destino · conferir antes de nova tentativa':'publicação ainda sem confirmação no Instagram';}
     else if(receipt.kind==='postiz-draft'&&found.length===1&&found[0].state==='DRAFT'&&!found[0].releaseId&&!found[0].releaseURL&&createHash('sha256').update(found[0].content||'').digest('hex')===receipt.contentHash){receipt.status='draft';receipt.providerIds=[found[0].id];receipt.message='rascunho relido no Postiz · texto e destino conferidos · sem publicação';}
     else {receipt.status='uncertain';receipt.message=found.length?'o estado ou conteúdo mudou no Postiz · conferir antes de prosseguir':'rascunho não localizado nesta consulta · não reenviado';}
-    b.revision++;b.requests[input.requestId]={digest,revision:b.revision};await write(file,b);send(200,{board:b,ownerId:user.uid});return true;
+    b.revision++;b.requests[input.requestId]={digest,revision:b.revision};await write(file,b);send(200,{board:b,ownerId:dataOwner});return true;
    }
    if(input.op==='distribution.draft'){
     if(mode!=='work'||!personal||input.actor==='agent')fail('rascunho no motor exige conta pessoal, modo de trabalho e ação manual',403);
@@ -108,7 +108,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
     if(!(variant?variant.text:i.text).trim())fail('a versão escolhida precisa de texto');
     if(i.assets.length>1)fail('este corte aceita uma imagem por rascunho; carrossel ainda não homologado');
     let canonical=null,bytes=null;
-    if(i.assets.length){const linked=i.assets[0],assets=await arca(user.uid,contextId,token);canonical=assets.find(a=>['path','sha256','projectId','revision','mime'].every(k=>a[k]===linked[k]));if(!canonical)fail('a peça revisada não consta mais na ARCA deste contexto',409);bytes=validateImage(await media(user.uid,contextId,token,canonical),canonical);}
+    if(i.assets.length){const linked=i.assets[0],assets=await arca(dataOwner,contextId,token);canonical=assets.find(a=>['path','sha256','projectId','revision','mime'].every(k=>a[k]===linked[k]));if(!canonical)fail('a peça revisada não consta mais na ARCA deste contexto',409);bytes=validateImage(await media(dataOwner,contextId,token,canonical),canonical);}
     const payload={type:'draft',date:new Date().toISOString(),shortLink:false,tags:[],posts:[{integration:{id:c.id},value:[{content:variant?variant.text:i.text,image:[]}],settings:{__type:c.identifier,...(c.identifier.startsWith('instagram')?{post_type:'post'}:{})}}]};
     const receipt={id:randomUUID(),requestId:input.requestId,itemId:i.id,itemRevision:i.revision,kind:'postiz-draft',status:'uncertain',at:new Date().toISOString(),message:'submissão iniciada · conferir no motor antes de qualquer repetição',integrationId:c.id,targetProfile:profile.handle,variantId:variant?.id||'',variantChannel:variant?.channel||'',stage:canonical?'upload':'post',contentHash:createHash('sha256').update(variant?variant.text:i.text).digest('hex'),media:canonical?{path:canonical.path,sha256:canonical.sha256,revision:canonical.revision,projectId:canonical.projectId,name:canonical.name}:null};
     b.receipts.push(receipt);b.revision++;b.requests[input.requestId]={digest,revision:b.revision,status:'uncertain'};await write(file,b);
@@ -116,7 +116,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
      if(canonical){const uploaded=await upload(canonical,bytes);if(typeof uploaded?.id!=='string'||typeof uploaded?.path!=='string')throw Error('mídia sem recibo');receipt.media.providerId=uploaded.id;receipt.media.providerPath=uploaded.path;payload.posts[0].value[0].image=[uploaded];await write(file,b);}
      receipt.stage='post';receipt.submittedAt=payload.date;await write(file,b);
      const result=await engine('/posts',{method:'POST',body:payload});const ids=(Array.isArray(result)?result:Array.isArray(result.posts)?result.posts:[]).map(x=>x.postId||x.id).filter(x=>typeof x==='string');if(!ids.length)throw Error('motor respondeu sem identificador de post');receipt.status='draft';receipt.providerIds=ids;receipt.message='rascunho confirmado no Postiz · não agendado nem publicado';b.requests[input.requestId].status='draft';}catch(e){receipt.message=receipt.stage==='upload'?'mídia sem confirmação · nenhum post solicitado · não reenviar':'resultado do motor não confirmado · não reenviar; conferir recibo';}
-    await write(file,b);send(200,{board:b,ownerId:user.uid});return true;
+    await write(file,b);send(200,{board:b,ownerId:dataOwner});return true;
    }
    const requestedProfile=input.op==='create'?input.args?.profileId:input.op==='item.patch'?input.args?.patch?.profileId:null;
    if(requestedProfile&&!profiles.some(p=>p.id===requestedProfile))fail('perfil fora desta conta e contexto',403);
@@ -127,7 +127,7 @@ function createTramaApi({verify,engine=postiz,arca=readArca,media=readArcaImage,
     input.args={...input.args,source,handle:profile.handle,observedAt:snapshot.observedAt};
    }
    const updated=apply(b,input,user.uid+(input.actor==='agent'?':agent':':manual'));updated.requests[input.requestId]={digest,revision:updated.revision};
-   await write(file,updated);send(200,{board:updated,ownerId:user.uid});return true;
+   await write(file,updated);send(200,{board:updated,ownerId:dataOwner});return true;
   }catch(e){send(e.status||400,{error:e.message?.includes('JSON')?'pedido inválido':e.message||'falha na bancada'});return true;}
   finally{try{if(fileLock){await fileLock.close();await fs.unlink(lockPath);}}finally{release?.();}}
  };

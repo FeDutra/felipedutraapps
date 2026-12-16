@@ -31,9 +31,9 @@ function createStudioLibraryApi({verify,clock=Date.now}={}){let verifier=verify;
    if((profile&&profile!==grant.profileId)||contexts.some(value=>value!==context)){send(403,{error:'autorização fora do perfil ou contexto'});return true;}
   }else{
    if(!token){send(401,{error:'sessão necessária'});return true;}
-   owner=await verifyOwner();context=url.searchParams.get('contextId');
+   const verifiedOwner=await verifyOwner();owner=req.pulsoAccess?.dataOwnerUid||verifiedOwner;context=url.searchParams.get('contextId');
   }
-  const items=scopedItems(c,owner,context);if(!items){send(403,{error:'acervo não vinculado a este contexto'});return true;}
+  const items=scopedItems(c,owner,context);if(!items&&req.pulsoClientProfile?.kind==='personal'&&pathname===ROOT){send(200,{items:[],notice:'nenhuma fonte foi vinculada a este contexto pessoal'});return true;}if(!items){send(403,{error:'acervo não vinculado a este contexto'});return true;}
   const fingerprint=item=>crypto.createHash('sha256').update(JSON.stringify([item.id,item.root,item.files])).digest('hex');
   if(pathname===ROOT){
    for(const[k,v]of grants)if(v.until<=clock())grants.delete(k);

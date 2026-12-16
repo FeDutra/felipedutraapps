@@ -5,6 +5,8 @@ import {Mail,GitBranch,Users,MessageSquare,Send,Palette,BarChart3,RefreshCw,Arro
 import {ProductionLibrary,ProductionTools} from './ProductionBench';
 import {ContextGlass} from './ContextGlass';
 import {emailRequest} from '../lib/emailWorkspace';
+import {getClientProfile} from '../lib/clientProfiles';
+import {PersonalConnections} from './PersonalConnections';
 import {MailConnections} from './MailConnections';
 import {StudioConnections} from './StudioConnections';
 type Connection={id:string;name:string;role:string;ambientes:AmbienteView[];state:string;account:string;auth:string;steps:string[];proof:string;url:string;form?:'mail'|'studio'};
@@ -23,6 +25,7 @@ export function EnvironmentConnections({ambiente:fixed,bench=false}:{ambiente?:A
  const [checked,setChecked]=useState<{at:string;message:string}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
  async function check(){setBusy(true);setError('');try{const r=await emailRequest<{checkedAt:string;engine:{state:string};delivery:{reason:string};entry:{reason:string}}>({action:'status'});setChecked({at:r.checkedAt,message:'motor responde · leitura, e-mails, segmentos e sequência disponíveis. '+r.delivery.reason+'. '+r.entry.reason+'.'});}catch(e){setError(e instanceof Error?e.message:'não foi possível conferir');}finally{setBusy(false);}}
  const icons:Record<string,typeof Mail>={autoresponder:GitBranch,mail:Mail,crm:Users,chat:MessageSquare,delivery:Send,studio:Palette,ads:BarChart3};
+ if(getClientProfile().kind==='personal')return <PersonalConnections/>;
  const scope=fixed||view,rows=catalog.filter(c=>(scope==='principal'||c.ambientes.includes(scope))&&(!bench||c.role.startsWith('VÍNCULO'))),item=rows.find(c=>c.id===selected)||rows[0];
  return <section aria-label="sistema por ambiente" data-environment-system={scope} className="space-y-7 py-5">
  {bench&&<><ProductionLibrary><div className="app-library"><p className="app-eyebrow">SERVIÇOS</p>{rows.map(c=>{const Icon=icons[c.id]||Mail;return <button type="button" className="app-object" key={c.id} aria-pressed={selected===c.id} onClick={()=>{setSelected(c.id);setForm(false);}}><Icon size={17}/>{c.name}</button>;})}</div></ProductionLibrary><ProductionTools><div className="app-inspector"><p className="app-eyebrow">CONEXÕES · {AMBIENTE_LABELS[scope]}</p><p className="app-caption">escolha um serviço para ver conta, operações e configuração.</p>{rows.some(c=>c.id==='autoresponder')&&<button type="button" className="app-primary" disabled={busy} onClick={()=>void check()}><RefreshCw size={14}/>{busy?'conferindo…':'testar autoresponder'}</button>}{checked&&<><p className="app-caption">conferido em {new Date(checked.at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</p><p role="status" className="app-caption">{checked.message}</p></>}{error&&<p role="alert">{error}</p>}</div></ProductionTools></>}

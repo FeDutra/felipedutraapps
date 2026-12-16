@@ -3,6 +3,7 @@ import React,{createContext,useContext,useEffect,useId,useRef,useState} from 're
 import {createPortal} from 'react-dom';
 import {Settings,X,ArrowRight} from 'lucide-react';
 import {authService} from '../../../shared/services/authService';
+import {PersonalConnections} from './PersonalConnections';
 import {StudioConnections} from './StudioConnections';
 import {connectionsForBench,connectionBench,connectionRequest,type ConnectionBench,type BenchConnection} from '../lib/benchConnections';
 import styles from './BenchConnections.module.css';
@@ -29,6 +30,7 @@ export function BenchConnectionsProvider({contextId,ambiente,bench,onPrepareRequ
  async function configure(){const version=epoch.current;try{const user=await authService.ensurePulsoAuthReady();if(version===epoch.current)setFormOwner(user.uid);}catch{if(version===epoch.current)setError('não foi possível confirmar a conta deste contexto');}}
  return <ConnectionsContext.Provider value={{open,active,allowed}}>{children}{active&&entry&&typeof document!=='undefined'&&createPortal(<section ref={panel} id={id} role="dialog" aria-modal="true" aria-label={'conexões '+active.toUpperCase()} tabIndex={-1} className={styles.panel} data-bench-connections={active} data-connection-context={contextId} style={{backdropFilter:'blur(24px)',WebkitBackdropFilter:'blur(24px)'}}>
   <header className={styles.heading}><h3>conexões · {active.toUpperCase()}</h3><button type="button" aria-label="fechar conexões" onClick={()=>close()}><X size={18}/></button></header>
+  {profileId==='nati'&&<PersonalConnections/>}
   <nav aria-label="serviços da bancada" className={styles.services}>{entries.map(item=><button type="button" key={item.id} aria-pressed={entry.id===item.id} onClick={()=>{setSelected(item.id);setFormOwner('');setError('');}}>{item.name}</button>)}</nav>
   <div className={styles.details}><h4>{entry.name}</h4><p>{entry.purpose}</p><p className={styles.state}>{entry.status||'estado deste contexto · a verificar'}</p>{entry.operationalRoute&&<p>{entry.operationalRoute.siteName} · NEXO MENA</p>}{entry.limitations?.map(limit=><p key={limit}>{limit}</p>)}<p>{entry.requires}</p><button type="button" className={styles.request} disabled={preparing} onClick={()=>void prepare(entry)}>{preparing?'preparando…':entry.operationalRoute?'preparar pedido à NEXO':'solicitar verificação / conexão'}<ArrowRight size={16}/></button><small>prepara o pedido na conversa, sem enviar</small>
    {entry.form==='studio'&&<button type="button" onClick={()=>formOwner?setFormOwner(''):void configure()}>{formOwner?'recolher cadastro':'abrir cadastro de provedores'}</button>}
