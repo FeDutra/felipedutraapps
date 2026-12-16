@@ -1119,6 +1119,7 @@ import { ref as storageRef, uploadBytes, getDownloadURL, uploadBytesResumable, g
 import { firestorePaths } from '../services/firestorePaths';
 import { Area, PulsoContextNode, Session } from '../types/pulso.types';
 import { sessionsService } from '../services/sessionsService';
+import { workingContextText } from '../lib/workingContext';
 import dynamic from 'next/dynamic';
 import { useMeetingRecorder, type MeetingChunkInfo } from '../hooks/useMeetingRecorder';
 import {PortableCreativePackagePreview} from '../components/PortableCreativePackage';
@@ -1435,7 +1436,7 @@ interface StrongState {
     url: string;
     timestamp: string;
   } | null;
-  workingContext?: string | null;
+  workingContext?: unknown;
 }
 
 interface LightState {
@@ -5705,7 +5706,7 @@ function LivePageContent() {
     surface: presenceWorkspaceSurface,
     mesa: isMesaOpen && !isMesaCollapsed && activeMesaArtifact?.contextId === presenceTargetNode.contextId
       ? {id: activeMesaArtifact.id, title: activeMesaArtifact.title, content: activeMesaArtifact.content.slice(0, 6000)} : undefined,
-    workingContext: [clientProfile.kind==='client'?JSON.stringify(clientProfileContext()):'',contextStatesMap[presenceTargetNode.contextId]?.strongState?.workingContext?.slice(0, 6000)||''].filter(Boolean).join('\n').slice(0,12000),
+    workingContext: [clientProfile.kind==='client'?JSON.stringify(clientProfileContext()):'',workingContextText(contextStatesMap[presenceTargetNode.contextId]?.strongState?.workingContext)].filter(Boolean).join('\n').slice(0,12000),
     recent: (presenceSessionNode ? presenceRecentMessages : messages).filter(message => message.contextId === presenceTargetNode.contextId && message.sender !== 'system')
       .slice(-10).map(message => ({role: message.sender === 'user' ? 'user' : 'assistant', text: message.text.slice(0, 1600)})),
   }), [clientProfile, presenceTargetNode.contextId, presenceTargetNode.label, contextStatesMap, messages, presenceSessionNode, presenceRecentMessages, presenceWorkspaceSurface, isMesaOpen, isMesaCollapsed, activeMesaArtifact]);

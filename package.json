@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "python3 scripts/prepare-ritmo-engine.py && node scripts/write-build-provenance.cjs && npm run check:voice-policy && npm run check:agent-glyphs && npm run check:preview-security && next build",
+    "build": "python3 scripts/prepare-ritmo-engine.py && node scripts/write-build-provenance.cjs && npm run check:voice-policy && npm run check:agent-glyphs && npm run check:preview-security && npm run check:working-context && next build",
     "start": "next start",
     "lint": "eslint",
     "pulso:web": "next dev -p 3001",
@@ -19,7 +19,8 @@
     "ritmo:prepare": "python3 scripts/prepare-ritmo-engine.py",
     "check:voice-policy": "node scripts/check-voice-policy.cjs",
     "check:agent-glyphs": "node scripts/check-agent-glyphs.cjs",
-    "check:preview-security": "node scripts/test-meeting-csp-browser.cjs"
+    "check:preview-security": "node scripts/test-meeting-csp-browser.cjs",
+    "check:working-context": "node scripts/test-working-context.cjs"
   },
   "dependencies": {
     "@blocknote/core": "0.57.0",

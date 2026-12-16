@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const Module=require('node:module');
+const esbuild=require('/usr/lib/node_modules/openclaw/node_modules/esbuild');
+const output=esbuild.buildSync({entryPoints:['src/apps/pulso/lib/workingContext.ts'],bundle:true,write:false,platform:'node',format:'cjs'}).outputFiles[0].text;
+const loaded=new Module('working-context-test');
+loaded.filename='working-context-test.cjs';
+loaded.paths=module.paths;
+loaded._compile(output,loaded.filename);
+const {workingContextText}=loaded.exports;
+assert.equal(workingContextText(null),'');
+assert.equal(workingContextText('texto',3),'tex');
+assert.equal(workingContextText({summary:'Bruno',pending:['a']}),'{"summary":"Bruno","pending":["a"]}');
+assert.equal(workingContextText(42),'42');
+assert.equal(workingContextText(10n),'10');
+console.log(JSON.stringify({ok:true,cases:5}));
