@@ -2,11 +2,12 @@
 const assert=require('node:assert/strict');
 const http=require('node:http');
 const {chromium}=require('/usr/lib/node_modules/openclaw/node_modules/playwright-core');
-const {MEETING_PROCESS_ENDPOINT,MEETING_PROCESS_ORIGIN,BUSINESS_PREVIEW_CSP}=require('./preview-security.cjs');
+const {MEETING_PROCESS_ENDPOINT,MEETING_PROCESS_ORIGIN,WORKBENCH_ORIGIN,BUSINESS_PREVIEW_CSP}=require('./preview-security.cjs');
 
 (async()=>{
  assert.equal(MEETING_PROCESS_ORIGIN,'https://us-central1-felipedutraapps.cloudfunctions.net');
  assert.equal(BUSINESS_PREVIEW_CSP.includes(MEETING_PROCESS_ORIGIN),true);
+ assert.equal(BUSINESS_PREVIEW_CSP.includes(WORKBENCH_ORIGIN),true);
  assert.doesNotMatch(BUSINESS_PREVIEW_CSP,/\*\.cloudfunctions\.net/);
  const server=http.createServer((request,response)=>{
   response.writeHead(200,{'content-type':'text/html; charset=utf-8','content-security-policy':BUSINESS_PREVIEW_CSP,'cache-control':'no-store'});
