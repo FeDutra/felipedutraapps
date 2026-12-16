@@ -1,3 +1,27 @@
+# Rollback — hidratação de perfis e pressão da API (16/12/2026)
+
+- Revisão candidata: `8c01fd1e4fa1e3e3b7889752a3e6107e2cd686f3`.
+- Hosting anterior: versão `4702ca420aa913ca`, release
+  `1797443473111000` do site `felipedutraapps`.
+- Runtime anterior: `pulso-workbench.service` iniciado em
+  `16/12/2026 14:39` a partir do mesmo worktree, antes desta revisão.
+- Escopo: aceitar `workingContext` estruturado sem alterar documentos e reduzir
+  a leitura dos perfis do titular a uma consulta em lote reutilizada por pedido.
+- Nenhuma sessão, perfil, mensagem, vínculo ou credencial é migrado ou removido.
+
+## Reversão
+
+1. Reverter `8c01fd1e` e `932b6cf5`, reconstruir o cliente e promover a árvore
+   anterior somente se a canária autenticada falhar.
+2. Para o backend, restaurar o worktree na revisão anterior e reiniciar apenas
+   `pulso-workbench.service`; não reiniciar Gateway, workers, voz ou bridge.
+3. Para o Hosting, reativar a versão anterior `4702ca420aa913ca` pela API
+   oficial de releases; não remover autenticação nem alterar regras Firestore.
+4. Os dados de Bruno permanecem canônicos: não editar nem “normalizar”
+   `workingContext` para reverter o leitor.
+
+---
+
 # Rollback — release integrada PULSO 0.1.7 (03/12/2026)
 
 - Baseline de fonte: `1117963ff6000377cd89873c50360fdceac6aabc`.
