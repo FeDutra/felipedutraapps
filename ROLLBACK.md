@@ -24,6 +24,10 @@
 
 # Rollback — release integrada PULSO 0.1.7 (03/12/2026)
 
+## 16/12/2026 · LASTRO · organização e cobertura
+
+Reverter somente o commit deste corte para retirar a apresentação ampliada de cobertura da bancada. A correção financeira do Notion é separada e recuperável pelos IDs e pelo backup integral em `/root/.openclaw/workspace/agents/lastro/artifacts/open-finance-dedup-20261216/`; não restaurar cópias sem conferir que a duplicidade ainda existe. Nenhuma conta, credencial, motor, serviço ou release foi alterado.
+
 - Baseline de fonte: `1117963ff6000377cd89873c50360fdceac6aabc`.
 - Branch de integração: `release/pulso-attachments-chat-20261203`.
 - A promoção só pode usar um único SHA para Hosting, DMGs Intel/ARM e
