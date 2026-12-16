@@ -22,8 +22,11 @@ export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdent
  if(typeof contextId!=='string'||! /^[a-zA-Z0-9_-]{2,160}$/.test(contextId))fail('canonical_context_required','Não consegui confirmar o contexto desta conversa. O pedido foi preservado, sem execução.');
  const validRequestId=typeof input.requestId==='string'&&/^[a-zA-Z0-9_-]{2,160}$/.test(input.requestId);
  const personalAuthority=input.profileId==='nati'&&validRequestId?await readDocument(`${ROOT}/pulso_client_profiles/nati/pulso_request_authorities/${input.requestId}`):null;
- const personal=personalAuthority?.source==='firebase_verified_personal_ingress_v1';
- const session=await readDocument(personal?`${ROOT}/pulso_client_profiles/nati/pulso_sessions/${contextId}`:`${ROOT}/pulso_sessions/${contextId}`);
+ const globalAuthority=validRequestId?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null;
+ const authorityCandidate=personalAuthority||globalAuthority;
+ const personalSources=new Set(['firebase_verified_personal_ingress_v1','firebase_verified_personal_operator_ingress_v1','firebase_verified_personal_shared_ingress_v1']);
+ const personal=personalSources.has(authorityCandidate?.source),sharedPersonal=authorityCandidate?.source==='firebase_verified_personal_shared_ingress_v1';
+ const session=await readDocument(personal&&!sharedPersonal?`${ROOT}/pulso_client_profiles/nati/pulso_sessions/${contextId}`:`${ROOT}/pulso_sessions/${contextId}`);
  if(!session||session.archived===true)fail('canonical_session_required','Esta conversa não está disponível para execução. O pedido foi preservado.');
  const publicScope=session.publicSurface===true||contextId.startsWith('public_site_')||input.publicSurface===true||input.context?.publicSurface===true||input.context?.interface==='website_public'||input.source==='fe_site_public';
  if(publicScope){
@@ -34,16 +37,21 @@ export async function enforceRuntimeAuthority(input,{readDocument,readOwnerIdent
   if(!opaque||! /^[a-zA-Z0-9]+$/.test(opaque)||session.publicSurface!==true||session.bootstrapVersion!=='public-isolated-v1'||session.fallbackAllowed!==false||session.openclawSessionKey!==publicKey||!queued||queued.contextId!==contextId||queued.source!=='fe_site_public'||queued.publicSurface!==true||queued.openclawSessionKey!==publicKey||typeof queued.input!=='string'||(session.profileId&&session.profileId!=='public'))fail('public_canonical_scope_mismatch','Não foi possível confirmar o contexto público desta conversa. Nenhuma ação foi executada.');
   return {...input,input:queued.input,rawInput:queued.input,profileId:undefined,clientProfile:undefined,context:queued.context||{interface:'website_public',publicSurface:true},source:'fe_site_public',mode:'text',sessionKey:publicKey,openclawSessionKey:publicKey,runtimeActor:null,runtimeAuthority:{source:'public_canonical_scope',productControlAllowed:false}};
  }
- const profileId=session.profileId||(!contextId.startsWith('client_')?'fe':null);
+ const profileId=personal?'nati':session.profileId||(!contextId.startsWith('client_')?'fe':null);
  const claims=[input.profileId,input.clientProfile?.id,input.context?.clientProfile?.id].filter(x=>x!=null);
  if(!profileId||claims.some(x=>x!==profileId))fail('runtime_profile_mismatch','O perfil desta conversa não foi confirmado. Nada foi executado.');
- const authority=personalAuthority||(validRequestId?await readDocument(`${ROOT}/pulso_request_authorities/${input.requestId}`):null);
- const agentId=session.agentId||'main',base=`agent:${agentId}:pulso:${contextId}`,key=session.openclawSessionKey||base;
+ const authority=authorityCandidate;
+ const agentId=personal?authority?.command?.agentId:(session.agentId||'main'),base=`agent:${agentId}:pulso:${contextId}`,key=personal?authority?.command?.openclawSessionKey:(session.openclawSessionKey||base);
  if(typeof agentId!=='string'||! /^[a-z0-9_-]+$/.test(agentId)||typeof key!=='string'||(key!==base&&!key.startsWith(base+':')))fail('canonical_runtime_required','Não consegui confirmar o executor desta conversa. Nada foi executado.');
- if(authority?.source==='firebase_verified_personal_ingress_v1'){
+ if(personalSources.has(authority?.source)){
   const c=authority.command,a=authority.actor,profile=await readDocument(`${ROOT}/pulso_client_profiles/${profileId}`);
-  if(authority.schema!==1||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!=='nati'||profileId!=='nati'||session.personalScope!==true||session.personalOwnerUid!==a?.uid||session.sharedWithMembers===true||session.bootstrapVersion!=='personal-isolated-v1'||session.fallbackAllowed!==false||agentId!=='nati'||!profile||profile.kind!=='personal'||profile.primaryUid!==a?.uid||profile.primaryEmail!=='natalia.bressan@gmail.com'||a?.email!==profile.primaryEmail||a?.subjectId!=='nati'||a?.role!=='primary'||(profile.revision||0)!==authority.profileRevision||!c||digest(c)!==authority.commandHash||c.personalScope!==true||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!==profileId||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.actor?.subjectId!==a.subjectId||stable(c.actor)!==stable(a)||c.userId!==a.uid||c.requestedBy!==a.uid)fail('personal_authority_invalid','Não consegui confirmar o acesso pessoal a esta conversa. O texto foi preservado.');
-  return {...input,...c,personalScope:true,deliveryMode:input.deliveryMode,idempotencyKey:input.idempotencyKey,sessionKey:key,openclawSessionKey:key,runtimeActor:a,runtimeAuthority:{source:authority.source,commandHash:authority.commandHash,personalIsolation:true,productControlAllowed:false}};
+  const primary=a?.uid===profile?.primaryUid&&a?.email===profile?.primaryEmail&&a?.subjectId==='nati'&&a?.role==='primary';
+  const operator=a?.email==='felipemachadodutra@gmail.com'&&a?.subjectId==='fe'&&a?.role==='operator';
+  const sharedSession=sharedPersonal&&session.profileId==='fe'&&session.sharedWithPersonalNati===true&&Array.isArray(session.ambienteIds)&&session.ambienteIds.length>0&&session.ambienteIds.every(id=>['home','out'].includes(id))&&['home','out'].includes(session.originAmbiente);
+  const privateSession=!sharedPersonal&&session.profileId==='nati'&&session.personalScope===true&&session.personalOwnerUid===profile?.primaryUid&&session.sharedWithMembers!==true&&['personal-isolated-v1','personal-isolated-v2'].includes(session.bootstrapVersion);
+  const sourceMatchesRole=authority.source===(sharedPersonal?'firebase_verified_personal_shared_ingress_v1':operator?'firebase_verified_personal_operator_ingress_v1':'firebase_verified_personal_ingress_v1');
+  if(authority.schema!==1||authority.requestId!==input.requestId||authority.contextId!==contextId||authority.profileId!=='nati'||profileId!=='nati'||(!sharedSession&&!privateSession)||session.fallbackAllowed!==false||!['nati','main'].includes(agentId)||!profile||profile.kind!=='personal'||profile.primaryEmail!=='natalia.bressan@gmail.com'||(!primary&&!operator)||!sourceMatchesRole||(profile.revision||0)!==authority.profileRevision||!c||digest(c)!==authority.commandHash||c.contextId!==contextId||c.requestId!==input.requestId||c.profileId!==profileId||c.openclawSessionKey!==key||c.actor?.uid!==a.uid||c.actor?.email!==a.email||c.actor?.subjectId!==a.subjectId||stable(c.actor)!==stable(a)||c.userId!==a.uid||c.requestedBy!==a.uid||(sharedPersonal?c.sharedPersonalEnvironment!==true:c.personalScope!==true))fail('personal_authority_invalid','Não consegui confirmar o acesso pessoal a esta conversa. O texto foi preservado.');
+  return {...input,...c,...(sharedPersonal?{sharedPersonalEnvironment:true}:{personalScope:true}),deliveryMode:input.deliveryMode,idempotencyKey:input.idempotencyKey,sessionKey:key,openclawSessionKey:key,runtimeActor:a,runtimeAuthority:{source:authority.source,commandHash:authority.commandHash,personalIsolation:true,sharedEnvironment:sharedPersonal,productControlAllowed:false}};
  }
  if(authority?.source==='firebase_verified_trusted_member_ingress_v1'){
   const c=authority.command,a=authority.actor,allowed={'saraperondi9@gmail.com':'sara-perondi','almeidagabriela98@gmail.com':'gabriela-frinhani'};

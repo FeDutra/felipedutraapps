@@ -1,4 +1,4 @@
-import {getClientProfile} from '../lib/clientProfiles';
+import {getClientProfile,sharedOwnerEnvironment} from '../lib/clientProfiles';
 /**
  * @file firestorePaths.ts
  * @description Centralized Firestore path builders for the PULSO workspace.
@@ -6,8 +6,8 @@ import {getClientProfile} from '../lib/clientProfiles';
 
 const WORKSPACE_ID = process.env.NEXT_PUBLIC_PULSO_WORKSPACE_ID || 'felipe_dutra';
 const BASE_PATH = `workspaces/${WORKSPACE_ID}`;
-const scopedBase=()=>getClientProfile().kind==='owner'?BASE_PATH:`${BASE_PATH}/pulso_client_profiles/${getClientProfile().id}`;
-const conversationBase=()=>getClientProfile().kind==='personal'?scopedBase():BASE_PATH;
+const scopedBase=()=>getClientProfile().kind==='owner'||sharedOwnerEnvironment()?BASE_PATH:`${BASE_PATH}/pulso_client_profiles/${getClientProfile().id}`;
+const conversationBase=()=>getClientProfile().kind==='personal'&&!sharedOwnerEnvironment()?scopedBase():BASE_PATH;
 
 export const firestorePaths = {
   areas: () => `${conversationBase()}/pulso_areas`,

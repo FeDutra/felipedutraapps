@@ -2,6 +2,8 @@
 
 Data: 15/12/2026.
 
+Ampliação de 16/12/2026: o isolamento integral desta versão permanece para `BUSINESS`, `SELF` e `STUDIO`. `HOME` e `OUT` agora usam a árvore canônica de Fe, e Fe pode abrir o perfil Nati como operador com identidade própria. O contrato detalhado e o rollback estão em `PULSO-NATI-SHARING-v1.md` e `ROLLBACK-NATI-SHARING-20261216.md`.
+
 ## Domínio
 
 `nati` é perfil `personal`, não `owner`, `client` nem membro do piloto Sara. A admissão depende de token Firebase/Google com `email_verified=true`, e-mail exato `natalia.bressan@gmail.com` e UID igual ao `primaryUid` canônico após o primeiro provisionamento.
@@ -26,7 +28,7 @@ O runtime relê perfil, sessão e autoridade. O executor dedicado `nati` usa wor
 
 As coleções conversacionais de Fe e dos clientes existentes permanecem em `workspaces/felipe_dutra/pulso_{areas,sessions,requests,context_states}`. O perfil Nati usa exclusivamente `workspaces/felipe_dutra/pulso_client_profiles/nati/pulso_{areas,sessions,requests,context_states}` e mantém a autoridade imutável em `.../nati/pulso_request_authorities`.
 
-Essa fronteira física preserva as consultas sem filtro dos clientes Fe já instalados: não existe documento Nati nas coleções globais. Rules autorizam a listagem pessoal pelo dono canônico do path, não por uma lista global filtrada. Fe, clientes e membros não leem o path Nati; Nati não lê coleções globais nem outro perfil. Sessões, requests, estados e autoridades são server-only; áreas pessoais permitem CRUD do UID primário, sem trocar `profileId`, `personalScope` ou `personalOwnerUid`.
+Essa fronteira física preserva as consultas sem filtro dos clientes Fe já instalados: não existe documento privado da Nati nas coleções globais. Rules autorizam a listagem pessoal pelo dono canônico do path, não por uma lista global filtrada. Clientes e membros não leem o path Nati. Nati não lê `BUSINESS`, `SELF` ou `STUDIO` de Fe nem outro perfil. Fe pode operar o path Nati com identidade `fe/operator`; Nati permanece `nati/primary`. Em `HOME/OUT`, ambos resolvem os mesmos documentos globais de Fe sob guarda explícita de Ambiente. Sessões, requests, estados e autoridades são server-only; áreas pessoais permitem CRUD da pessoa primária e do operador Fe, sem trocar `profileId`, `personalScope` ou `personalOwnerUid`.
 
 ## Limites
 

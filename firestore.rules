@@ -22,11 +22,14 @@ service cloud.firestore {
         && get(personalProfilePath(profileId)).data.primaryUid == request.auth.uid
         && get(personalProfilePath(profileId)).data.primaryEmail == request.auth.token.email;
     }
+    function canOperatePersonalProfile(profileId) {
+      return isPulsoOwner() || ownsPersonalProfile(profileId);
+    }
     function personalRecord(data, profileId) {
-      return ownsPersonalProfile(profileId)
+      return canOperatePersonalProfile(profileId)
         && data.get("profileId", "") == profileId
         && data.get("personalScope", false) == true
-        && data.get("personalOwnerUid", "") == request.auth.uid;
+        && data.get("personalOwnerUid", "") == get(personalProfilePath(profileId)).data.primaryUid;
     }
     function samePersonalScope(profileId) {
       return personalRecord(resource.data, profileId)
@@ -37,6 +40,27 @@ service cloud.firestore {
     }
     function sameOwnerGlobalScope() {
       return ownerGlobalRecord(resource.data) && ownerGlobalRecord(request.resource.data);
+    }
+    function sharedPersonalReadRecord(data) {
+      return data.get("profileId", "") == "fe"
+        && data.get("sharedWithPersonalNati", false) == true
+        && data.get("originAmbiente", "") in ["home", "out"];
+    }
+    function sharedPersonalEnvironment(data) {
+      return sharedPersonalReadRecord(data)
+        && data.get("ambienteIds", []) is list
+        && data.get("ambienteIds", []).size() > 0
+        && data.get("ambienteIds", []).hasOnly(["home", "out"]);
+    }
+    function canReadSharedPersonalEnvironment(data) {
+      return ownsPersonalProfile("nati") && sharedPersonalReadRecord(data);
+    }
+    function canWriteSharedPersonalEnvironment(data) {
+      return ownsPersonalProfile("nati") && sharedPersonalEnvironment(data);
+    }
+    function sameSharedPersonalEnvironment() {
+      return canWriteSharedPersonalEnvironment(resource.data)
+        && canWriteSharedPersonalEnvironment(request.resource.data);
     }
     function activeMembership(profileId) {
       return hasVerifiedEmail() && profileId is string
@@ -117,24 +141,24 @@ service cloud.firestore {
       // Members receive a sanitized projection from the API.
       // Personal data lives below its canonical profile. It never shares the
       // owner collections queried without filters by deployed Fe clients.
-      allow read: if (isPulsoOwner() && profileId != "nati") || ownsPersonalProfile(profileId);
-      allow write: if isPulsoOwner() && profileId != "nati";
+      allow read: if (isPulsoOwner() && profileId != "nati") || canOperatePersonalProfile(profileId);
+      allow write: if (isPulsoOwner() && profileId != "nati");
       match /pulso_areas/{areaId} {
-        allow read: if ownsPersonalProfile(profileId);
+        allow read: if canOperatePersonalProfile(profileId);
         allow create: if personalRecord(request.resource.data, profileId);
         allow update: if samePersonalScope(profileId);
         allow delete: if personalRecord(resource.data, profileId);
       }
       match /pulso_sessions/{sessionId} {
-        allow read: if ownsPersonalProfile(profileId);
+        allow read: if canOperatePersonalProfile(profileId);
         allow write: if false;
       }
       match /pulso_requests/{requestId} {
-        allow read: if ownsPersonalProfile(profileId);
+        allow read: if canOperatePersonalProfile(profileId);
         allow write: if false;
       }
       match /pulso_context_states/{contextId} {
-        allow read: if ownsPersonalProfile(profileId);
+        allow read: if canOperatePersonalProfile(profileId);
         allow write: if false;
       }
       match /pulso_request_authorities/{requestId} {
@@ -148,16 +172,16 @@ service cloud.firestore {
       }
     }
     match /workspaces/felipe_dutra/pulso_sessions/{sessionId} {
-      allow read: if isPulsoOwner() || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
+      allow read: if isPulsoOwner() || canReadSharedPersonalEnvironment(resource.data) || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
       allow create: if ownerGlobalRecord(request.resource.data);
       allow update: if sameOwnerGlobalScope();
       allow delete: if ownerGlobalRecord(resource.data);
     }
     match /workspaces/felipe_dutra/pulso_areas/{areaId} {
-      allow read: if isPulsoOwner() || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
-      allow create: if ownerGlobalRecord(request.resource.data);
-      allow update: if sameOwnerGlobalScope();
-      allow delete: if ownerGlobalRecord(resource.data);
+      allow read: if isPulsoOwner() || canReadSharedPersonalEnvironment(resource.data) || (resource.data.sharedWithMembers == true && canReadProfile(resource.data.profileId));
+      allow create: if ownerGlobalRecord(request.resource.data) || canWriteSharedPersonalEnvironment(request.resource.data);
+      allow update: if sameOwnerGlobalScope() || sameSharedPersonalEnvironment();
+      allow delete: if ownerGlobalRecord(resource.data) || canReadSharedPersonalEnvironment(resource.data);
     }
     match /workspaces/felipe_dutra/pulso_verbo_arca/{bookId} {
       // Team access goes through the revisioned API and its canonical owner UID.
@@ -169,7 +193,7 @@ service cloud.firestore {
 
     // Trusted pilot conversation: read shared rows only; admission stays server-side.
     match /workspaces/felipe_dutra/pulso_requests/{requestId} {
-      allow read: if isPulsoOwner() || canReadSharedConversation(resource.data);
+      allow read: if isPulsoOwner() || canReadSharedPersonalEnvironment(resource.data) || canReadSharedConversation(resource.data);
       allow delete: if ownerGlobalRecord(resource.data);
       allow update: if sameOwnerGlobalScope()
         && request.resource.data.get("requestType", "") == resource.data.get("requestType", "")
@@ -178,19 +202,40 @@ service cloud.firestore {
         && (!productControlRequest(request.resource.data) || validProductController(request.resource.data));
     }
     match /workspaces/felipe_dutra/pulso_context_states/{contextId} {
-      allow read: if isPulsoOwner() || canReadSharedConversation(resource.data);
+      allow read: if isPulsoOwner() || canReadSharedPersonalEnvironment(resource.data) || canReadSharedConversation(resource.data);
       allow create: if ownerGlobalRecord(request.resource.data);
       allow update: if sameOwnerGlobalScope();
       allow delete: if ownerGlobalRecord(resource.data);
     }
     match /workspaces/{workspaceId}/{collectionId}/{document=**} {
-      allow read, write: if isPulsoOwner()
+      allow read: if isPulsoOwner()
         && workspaceId == "felipe_dutra"
         && !(collectionId in [
           "pulso_operator_approvals", "pulso_operator_runtime", "pulso_operator_automations", "pulso_operator_commands",
           "pulso_request_authorities", "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
           "pulso_sessions", "pulso_areas", "pulso_verbo_arca", "pulso_requests", "pulso_context_states"
-        ]);
+        ]) || (workspaceId == "felipe_dutra" && canReadSharedPersonalEnvironment(resource.data));
+      allow create: if isPulsoOwner()
+        && workspaceId == "felipe_dutra"
+        && !(collectionId in [
+          "pulso_operator_approvals", "pulso_operator_runtime", "pulso_operator_automations", "pulso_operator_commands",
+          "pulso_request_authorities", "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
+          "pulso_sessions", "pulso_areas", "pulso_verbo_arca", "pulso_requests", "pulso_context_states"
+        ]) || (workspaceId == "felipe_dutra" && canReadSharedPersonalEnvironment(request.resource.data));
+      allow update: if isPulsoOwner()
+        && workspaceId == "felipe_dutra"
+        && !(collectionId in [
+          "pulso_operator_approvals", "pulso_operator_runtime", "pulso_operator_automations", "pulso_operator_commands",
+          "pulso_request_authorities", "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
+          "pulso_sessions", "pulso_areas", "pulso_verbo_arca", "pulso_requests", "pulso_context_states"
+        ]) || (workspaceId == "felipe_dutra" && sameSharedPersonalEnvironment());
+      allow delete: if isPulsoOwner()
+        && workspaceId == "felipe_dutra"
+        && !(collectionId in [
+          "pulso_operator_approvals", "pulso_operator_runtime", "pulso_operator_automations", "pulso_operator_commands",
+          "pulso_request_authorities", "pulso_client_access_invites", "pulso_client_memberships", "pulso_client_profiles",
+          "pulso_sessions", "pulso_areas", "pulso_verbo_arca", "pulso_requests", "pulso_context_states"
+        ]) || (workspaceId == "felipe_dutra" && canReadSharedPersonalEnvironment(resource.data));
     }
     match /{document=**} {
       allow read, write: if false;

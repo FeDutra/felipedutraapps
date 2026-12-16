@@ -1,7 +1,7 @@
 import {memberReadConstraints} from './memberQuery';
 import {clientAccessRequest} from './clientAccessApi';
 import {sanitizeForFirestore} from '../lib/firestorePayload';
-import {getClientProfile,recordInClientProfile,clientProfileContext,isolatedProfile,personalProfile} from '../lib/clientProfiles';
+import {getClientProfile,recordInClientProfile,clientProfileContext,isolatedProfile,personalProfile,canonicalRecordProfileId,sharedOwnerEnvironment,getClientProfileAmbiente} from '../lib/clientProfiles';
 import { 
   runTransaction,
   collection, 
@@ -98,8 +98,9 @@ export class FirestorePulsoRepository implements IPulsoRepository {
     const id = area.id || `area_${Date.now()}`;
     const data = { 
       ...area, 
-      profileId: getClientProfile().id,
-      ...(personalProfile()?{personalScope:true,personalOwnerUid:getClientProfile().primaryUid}:{}),
+      profileId: canonicalRecordProfileId(),
+      ...(personalProfile()&&!sharedOwnerEnvironment()?{personalScope:true,personalOwnerUid:getClientProfile().primaryUid}:{}),
+      ...(sharedOwnerEnvironment()?{ambienteIds:area.ambienteIds?.length?area.ambienteIds:[getClientProfileAmbiente()],originAmbiente:(area as Partial<Area>&{originAmbiente?:string}).originAmbiente||getClientProfileAmbiente(),sharedWithPersonalNati:true,sharedPersonalProfileIds:['nati']}:{}),
       id, 
       updatedAt: serverTimestamp(),
       createdAt: area.createdAt || serverTimestamp() 
@@ -569,7 +570,7 @@ export class FirestorePulsoRepository implements IPulsoRepository {
 
     const data = sanitizeForFirestore({ 
       ...cleanData, 
-      profileId: getClientProfile().id,
+      profileId: canonicalRecordProfileId(),
       clientProfile: clientProfileContext(),
       id, 
       status: request.status || 'requested',

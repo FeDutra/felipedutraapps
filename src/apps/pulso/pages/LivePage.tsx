@@ -52,7 +52,7 @@ import {bindingMatches,miniappAgentMessage,type MiniappBinding} from '../lib/min
 import { AmbienteLanding } from '../components/AmbienteLanding';
 import {benchesForAmbiente,DOCK_BENCHES,type DockBenchId} from '../lib/ambienteDocks';
 import {ClientProfilesProvider,ClientProfileControl,ClientProfileBusinessMenu,useClientProfiles} from '../components/ClientProfiles';
-import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile,isolatedProfile} from '../lib/clientProfiles';
+import {profileStorageKey,recordInClientProfile,contextInClientProfile,clientProfileContext,trustedMemberProfile,isolatedProfile,setClientProfileAmbiente} from '../lib/clientProfiles';
 import { AmbienteGlyph, AmbientePicker } from '../components/AmbientePicker';
 import { buildAmbienteContext, capabilitiesFor } from '../lib/ambienteCapabilities';
 import { AMBIENTE_LABELS, initialAmbienteMembership, isAmbiente, normalizeAmbientes, type AmbienteId, type AmbienteView } from '../lib/ambientes';
@@ -1774,6 +1774,7 @@ function LivePageContent() {
   const liveFocusPendingRef=React.useRef(false);
   const liveSwipe=React.useRef({x:0,y:0});
   const [ambienteView, setAmbienteView] = useNavigationState<AmbienteView>('business');
+  if(isAmbiente(ambienteView))setClientProfileAmbiente(ambienteView);
   React.useEffect(() => {
     try {
       const saved = localStorage.getItem(profileStorageKey('pulso-ambiente-view'));
@@ -2176,7 +2177,7 @@ function LivePageContent() {
     seedAndSubscribe();
 
     return () => { if (unsubscribe) unsubscribe(); };
-  }, [db, loading, clientProfile.id, clientProfile.access]);
+  }, [db, loading, clientProfile.id, clientProfile.access, ambienteView]);
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -4650,7 +4651,7 @@ function LivePageContent() {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [db, loading, activeContextNode, presenceSessionNode?.contextId, compactPresence,clientProfile]);
+  }, [db, loading, activeContextNode, presenceSessionNode?.contextId, compactPresence,clientProfile,ambienteView]);
 
   // ── Sincronização em Tempo Real Global de Estados Conversacionais e Compromissos ──
   React.useEffect(() => {
@@ -4667,7 +4668,7 @@ function LivePageContent() {
           const nextMap = { ...prev };
           snapshot.docChanges().forEach((change: any) => {
             const docId = change.doc.id;
-            if(!contextInClientProfile(docId))return;
+            if(!recordInClientProfile({...change.doc.data(),id:docId,contextId:docId}))return;
             if (change.type === 'removed') {
               delete nextMap[docId];
             } else {
@@ -4686,7 +4687,7 @@ function LivePageContent() {
     return () => {
       if (unsubContextStates) unsubContextStates();
     };
-  }, [db,clientProfile]);
+  }, [db,clientProfile,ambienteView]);
 
   // ── Global incoming-message listener ─────────────────────────────────────
   // Watches real Lótus outputs in every chat. User sends and generic session
@@ -4825,7 +4826,7 @@ function LivePageContent() {
     return () => {
       if (unsubscribe) unsubscribe();
     };
-  }, [db, markContextAsRead,clientProfile]);
+  }, [db, markContextAsRead,clientProfile,ambienteView]);
 
   const createPulsoConversationRequest = React.useCallback(async (
     input: string,
@@ -7560,6 +7561,7 @@ ${data.transcription}`, {
       setAgentDockRequested(true);
       setFocusedPanel(null);
       setHydratedWorkspaceKey(cacheKey);
+      if(isAmbiente(view))setClientProfileAmbiente(view);
       setAmbienteView(view);
       setAmbientePickerOpen(false);
       try { localStorage.setItem(profileStorageKey('pulso-ambiente-view'),view); } catch { /* optional */ }

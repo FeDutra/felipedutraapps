@@ -16,7 +16,7 @@ MENA.linkedContextIds=['trabalho_mena','mena_operacao','mena_reunioes'];
 MENA.linkedProjectIds=['070fb567-5318-8e3f-a03e-bb2168cd9dfe'];
 const CLIENTS=[SARA,JU,BRUNO,MENA];
 const FE={id:'fe',name:'FE',businessName:'Felipe Dutra',kind:'owner',ambienteIds:['business','studio','self','home','out'],revision:1,setup:{business:'',voice:'',people:'',objective:'',sourceNotes:''},sources:[],contextIds:[],areaIds:[],linkedContextIds:[],linkedProjectIds:[],capabilities:'all',access:'owner-pilot'};
-const NATI={id:'nati',name:'NATI',businessName:'Nati',kind:'personal',primaryEmail:NATI_EMAIL,ambienteIds:['business','studio','self','home','out'],revision:1,
+const NATI={id:'nati',name:'NATI',businessName:'Nati',kind:'personal',primaryEmail:NATI_EMAIL,ambienteIds:['business','studio','self','home','out'],privateAmbienteIds:['business','studio','self'],sharedOwnerAmbienteIds:['home','out'],revision:2,
  setup:{business:'',voice:'',people:'',objective:'',sourceNotes:''},sources:[],contextIds:[],areaIds:[],linkedContextIds:[],linkedProjectIds:[],modelBindings:[],capabilities:'all',access:'personal-primary',accessRole:'primary',runtimeAccess:'personal-isolated'};
 const PERSONALS=[NATI];
 function validatePatch(input){const patch={};if(typeof input.businessName!=='string'||!input.businessName.trim()||input.businessName.length>120)throw Error('informe o nome do negócio');patch.businessName=input.businessName.trim();patch.setup={};for(const key of ['business','voice','people','objective','sourceNotes']){if(typeof input.setup?.[key]!=='string'||input.setup[key].length>6000)throw Error('configuração inválida');patch.setup[key]=input.setup[key];}return patch;}

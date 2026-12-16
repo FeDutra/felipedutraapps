@@ -207,7 +207,7 @@ export const lotusOpenClawClient = {
 
     // Attachment extraction retains its existing owner-only producer until its
     // server provenance is integrated. HTTP failures must never bypass admission.
-    if (hasAttachments) {if(profile.access==='member-pilot'||profile.access==='personal-primary')throw new Error('anexos deste perfil aguardam integração de extração; texto preservado');return requestsService.createRequest(cleanPayload);}
+    if (hasAttachments) {if(profile.access==='member-pilot'||personalProfile(profile))throw new Error('anexos deste perfil aguardam integração de extração; texto preservado');return requestsService.createRequest(cleanPayload);}
     const response = await workbenchFetch('/api/pulso/runtime-requests', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify((trustedMemberProfile(profile)||personalProfile(profile))?cleanUndefined({requestId:payload.requestId,contextId:payload.contextId||payload.conversationId,profileId:profile.id,input:payload.input,displayInput:payload.displayInput,messageId:payload.messageId,mode:payload.mode,originMode:payload.originMode,currentRoute:payload.context.currentRoute,areaId:payload.areaId,chatId:payload.chatId,workspaceScope:payload.workspaceScope}):{...cleanPayload, requestId: payload.requestId}),

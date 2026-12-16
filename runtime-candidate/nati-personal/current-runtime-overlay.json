@@ -1,30 +1,30 @@
 {
-  "schema": 1,
+  "schema": 2,
   "consumerRoot": "/root/.openclaw/workspace/scripts",
-  "generatedAt": "2026-12-15T22:05:46.370Z",
-  "strategy": "Verify all current hashes, apply only the reviewed personal-profile hunks, run node --check, python compile and runtime tests, then atomically replace the four consumer files together. Start the dedicated worker only with PULSO_WORKER_PROFILE_ID=nati, its own lock file and Nati agent DB. Never copy the older runtime-candidate snapshot over a live consumer.",
+  "generatedAt": "2026-12-16T12:57:56.445Z",
+  "baselineGitSha": "2660296a14290d169ac75d48aea41b70fc95ede7",
+  "strategy": "Conferir os quatro hashes ativos da implantação 2660296a. Aplicar somente o hunk revisado de autoridade de runtime; adapter, identidade e worker permanecem byte a byte. O worker global processa HOME/OUT canônicos; o worker nati continua restrito à árvore pessoal. Nunca copiar snapshots antigos.",
   "files": {
     "pulso_openclaw_runtime_adapter.mjs": {
-      "currentSha256": "6f1b6bdb2a9a7de8b0ae132a17d499c25d2d4512e3725056f477d040c172427a",
-      "proposedSha256": "ca672bb1ec15066efb867d37769e40a5de6950176e8bf4ea46f58d0e52edc9c9"
+      "currentSha256": "ca672bb1ec15066efb867d37769e40a5de6950176e8bf4ea46f58d0e52edc9c9",
+      "proposedSha256": "ca672bb1ec15066efb867d37769e40a5de6950176e8bf4ea46f58d0e52edc9c9",
+      "changed": false
     },
     "pulso_runtime_authority.mjs": {
-      "currentSha256": "da517ffab757db46c1ac6f30f0b6dae2de605f2631cd52dbe68895cbd3675bbf",
-      "proposedSha256": "943ed7226baa78a5bf9de767b330ec6e2e63be0ea32ecfd7526209d59f62476e"
+      "currentSha256": "943ed7226baa78a5bf9de767b330ec6e2e63be0ea32ecfd7526209d59f62476e",
+      "proposedSha256": "1c009a2a9e5399a8d1aba15075267286e69728669c3a6d4f146293569acc26e3",
+      "changed": true
     },
     "pulso_verified_actor.mjs": {
-      "currentSha256": "4bc30d1a0875a4e5814bc5578ea1847f41f90537ab38ffbfbdaa81e621286ede",
-      "proposedSha256": "348a02999ac512d0a161ead389a9f78c5f44b6022844fd95503849dddc55ce4d"
+      "currentSha256": "348a02999ac512d0a161ead389a9f78c5f44b6022844fd95503849dddc55ce4d",
+      "proposedSha256": "348a02999ac512d0a161ead389a9f78c5f44b6022844fd95503849dddc55ce4d",
+      "changed": false
     },
     "pulso_firestore_worker.py": {
-      "currentSha256": "31df06149db89dc667b29b755c9f8441ea8f24cfceee51321c7ece01f0e6ee0f",
-      "proposedSha256": "129b4a78f9bb98e5bc04424549f8e39f157382b740fbd5639510fccfab558972"
+      "currentSha256": "129b4a78f9bb98e5bc04424549f8e39f157382b740fbd5639510fccfab558972",
+      "proposedSha256": "129b4a78f9bb98e5bc04424549f8e39f157382b740fbd5639510fccfab558972",
+      "changed": false
     }
   },
-  "dedicatedWorkerEnv": {
-    "PULSO_WORKER_PROFILE_ID": "nati",
-    "PULSO_WORKER_PROCESS_LOCK_FILE": "/tmp/pulso_firestore_worker_nati.lock",
-    "PULSO_OPENCLAW_AGENT_DB": "/root/.openclaw/agents/nati/agent/openclaw-agent.sqlite"
-  },
-  "rollback": "Stop only the dedicated Nati worker, restore the four current-hash files captured before replacement and restart existing services only in the coordinated activation window."
+  "rollback": "Restaurar o pulso_runtime_authority.mjs capturado imediatamente antes da promoção e reiniciar somente o runtime/worker oficialmente alterado; preservar perfil, agente, dados e backfill."
 }

@@ -54,6 +54,17 @@ function personalProfileIdentity(principal,profile){
    (profile.primaryUid&&profile.primaryUid!==verified.uid))throw Object.assign(Error('perfil pessoal não autorizado para esta conta'),{status:403});
  return {uid:verified.uid,email:verified.email,subjectId:'nati',name:typeof principal.name==='string'&&principal.name.trim()?principal.name.trim().slice(0,120):'Nati',businessProfileId:profile.id,role:'primary'};
 }
+function personalProfileAccess(principal,profile,ownerEmail){
+ try{return {...personalProfileIdentity(principal,profile),access:'personal-primary',accessRole:'primary'};}
+ catch(error){
+  const verified=verifiedPrincipal(principal);
+  if(normalizeEmail(verified.email)!==normalizeEmail(ownerEmail)||profile?.kind!=='personal'||profile?.id!=='nati')throw error;
+  return {uid:verified.uid,email:verified.email,subjectId:'fe',name:typeof principal.name==='string'&&principal.name.trim()?principal.name.trim().slice(0,120):'Fe',businessProfileId:profile.id,role:'operator',access:'personal-operator',accessRole:'operator'};
+ }
+}
+function projectPersonalProfile(profile,actor){
+ return {...profile,access:actor.access,accessRole:actor.accessRole,runtimeAccess:'personal-isolated'};
+}
 function isProductController(principal,effectiveProfileId,ownerEmail){
  try{
   const verified=verifiedPrincipal(principal);
@@ -77,4 +88,4 @@ function projectMemberProfile(profile,membership,principal){
  return {...profile,ambienteIds:['business','studio'],modelBindings:[],sources:[],linkedContextIds:[],contextIds:[`client_${profile.id}_team`],areaIds:[],access:'member-pilot',accessRole:membership.role,runtimeAccess:trusted?'trusted-pilot':'blocked',...(trusted?{trustedPilot:true}:{}),capabilities:membership.role==='viewer'?'read':'edit'};
 }
 
-module.exports={OWNER_ROLE,ROLES,normalizeEmail,accessSubjectId,accessProfileId,accessRole,invitationId,membershipId,capabilitiesForRole,hasCapability,verifiedPrincipal,deriveActorIdentity,personalProfileIdentity,isProductController,normalizeInvitation,validateMembership,projectMemberProfile};
+module.exports={OWNER_ROLE,ROLES,normalizeEmail,accessSubjectId,accessProfileId,accessRole,invitationId,membershipId,capabilitiesForRole,hasCapability,verifiedPrincipal,deriveActorIdentity,personalProfileIdentity,personalProfileAccess,projectPersonalProfile,isProductController,normalizeInvitation,validateMembership,projectMemberProfile};
