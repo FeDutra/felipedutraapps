@@ -8683,7 +8683,7 @@ ${data.transcription}`, {
         {activeContextNode && (
           <div className="w-full flex items-center justify-center gap-3 mb-0.5 animate-fade-in select-none">
             <span className="text-[9px] text-[#fbf9f5]/25 tracking-widest uppercase font-mono font-light">
-              [ {sendTargetAssistant.name} · {benchComposer?composerApp?.toUpperCase():sendTargetContextNode.label}{benchComposer&&benchView?.app===composerApp?' · '+benchViewLabel(benchView.tab).toUpperCase():''} ]
+              [ {sendTargetAssistant.name} · {benchComposer?(composerApp?AGENT_IDENTITIES[DOCK_BENCHES[composerApp].agent].name:undefined):sendTargetContextNode.label}{benchComposer&&benchView?.app===composerApp?' · '+benchViewLabel(benchView.tab).toUpperCase():''} ]
             </span>
             {!immersivePresence&&<button type="button" data-chat-audio={chatAudioEnabled?'on':'off'} aria-label={chatAudioEnabled?'silenciar leitura do chat':'ativar leitura do chat'} aria-pressed={chatAudioEnabled} title={chatAudioEnabled?'silenciar leitura do chat':'ativar leitura do chat · não abre o microfone'} onClick={()=>void toggleChatAudio()} className="bg-transparent border-0 p-1 opacity-40 hover:opacity-90 focus-visible:opacity-100">{chatAudioEnabled?<Volume2 size={13} strokeWidth={1.5}/>:<VolumeX size={13} strokeWidth={1.5}/>}</button>}
             {isAtelieActive && (
