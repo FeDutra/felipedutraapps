@@ -6,7 +6,7 @@ type AssistantIdentity = {
 };
 
 export const AGENT_IDENTITIES: Record<string, AssistantIdentity> = {
-  amago: {agentId:'amago',name:'ÂMAGO',glyph:'∴',description:'cuidado e vida interior'},
+  amago: {agentId:'amago',name:'ÂMAGO',glyph:'⟐',description:'cuidado e vida interior'},
   forja: {agentId:'forja',name:'FORJA',glyph:'⚒', description: 'código' },
   ressonancia: { agentId: 'ressonancia', name: 'ECO', glyph: '≈', description: 'música' },
   main: { agentId: 'main', name: 'Lótus', description: 'coordenação' },

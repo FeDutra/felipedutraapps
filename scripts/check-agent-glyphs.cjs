@@ -16,3 +16,15 @@ for(const identity of Object.values(AGENT_IDENTITIES)){
  checked++;
 }
 console.log(checked+' canonical agent glyphs: no emoji text, accessible decoration, vectors use currentColor');
+
+// A native symbol must not silently regress to font-dependent punctuation.
+const amago=AGENT_IDENTITIES.amago;
+assert.equal(amago.glyph,'⟐');
+const core=renderToStaticMarkup(React.createElement(AgentGlyph,{glyph:amago.glyph}));
+const legacyCore=renderToStaticMarkup(React.createElement(AgentGlyph,{glyph:'∴'}));
+assert(core.startsWith('<svg')&&core.includes('data-glyph-design="amago-core-v1"'),'ÂMAGO must use its shared vector');
+assert.equal(core.replace('data-agent-glyph="⟐"','data-agent-glyph="legacy"'),legacyCore.replace('data-agent-glyph="∴"','data-agent-glyph="legacy"'),'legacy marker must resolve to the same geometry');
+const exported=fs.readFileSync(path.join(root,'public/identity/amago-core.svg'),'utf8');
+const paths=markup=>[...markup.matchAll(/<path d="([^"]+)"/g)].map(match=>match[1]);
+assert.deepEqual(paths(core),paths(exported),'export and product must share the same drawing');
+console.log('ÂMAGO: native vector, same legacy geometry, matching standalone SVG');
