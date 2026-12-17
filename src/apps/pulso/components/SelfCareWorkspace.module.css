@@ -4,3 +4,4 @@
 
 /* Keep the final engine action reachable above the persistent conversation. */
 .content[data-self-engine-view="bench"]{padding-bottom:calc(32px + max(160px,var(--pulso-bench-clearance,0px)))}
+.workspace :global(.app-library .app-object){display:flex;align-items:center;gap:10px;text-align:left;opacity:.5;font-size:12px;padding:8px 10px;min-height:44px;width:100%}.workspace :global(.app-library .app-object[aria-pressed=true]){opacity:1}.workspace :global(.app-library .app-eyebrow){font-size:9px;letter-spacing:.12em;opacity:.4;margin-bottom:12px}.workspace :global(.app-library){padding:10px 0 24px}

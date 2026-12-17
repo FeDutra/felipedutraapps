@@ -1,6 +1,6 @@
 'use client';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Download,History} from 'lucide-react';
+import {Download,History,Droplets,CheckCheck,BookOpen,Dumbbell} from 'lucide-react';
 import {ProductionBench,ProductionToolRail} from './ProductionBench';
 import {BenchTopMenu} from './BenchTopMenu';
 import {MiniappHeader} from './MiniappHeader';
@@ -20,10 +20,11 @@ const formatTime=(value:string)=>new Date(value).toLocaleString('pt-BR',{timeZon
 function blank(kind:SelfCareKind):Partial<SelfCareObject>{return {kind,title:kind==='water'?'água':'',demo:false,...(kind==='water'?{amountMl:250,occurredAt:new Date().toISOString()}:kind==='habit'?{checkins:[]}:{category:'declared',confirmation:'unconfirmed',body:'',source:'',effectiveAt:new Date().toISOString()})};}
 export function SelfCareWorkspace({contextId,target:requestedTarget,onClose,onOpenMesa,compact=false}:{contextId:string;target?:SelfCareTarget&{nonce?:string};onClose?:()=>void;onOpenMesa?:(artifact:MesaArtifact)=>void;compact?:boolean}){
  const target=requestedTarget?.engine?undefined:requestedTarget;
- const[app,setApp]=useState<SelfEngineId|'care'>(requestedTarget?.engine||'care');
- useEffect(()=>setApp(requestedTarget?.engine||'care'),[contextId,requestedTarget?.objectId,requestedTarget?.revision,requestedTarget?.nonce]);
+ const[app,setApp]=useState<SelfEngineId|'care'>(requestedTarget?(requestedTarget.engine||'care'):'beaver');
+ useEffect(()=>setApp(requestedTarget?(requestedTarget.engine||'care'):'beaver'),[contextId,requestedTarget?.objectId,requestedTarget?.revision,requestedTarget?.nonce]);
  const engineEditor=useSelfEngineEditor({engine:app==='care'?null:app,contextId,target:requestedTarget,onOpenMesa,compact});
- const applications=<nav className="app-library" aria-label="aplicativos da ÂMAGO"><p className="app-eyebrow">aplicativos</p>{([['care','registros'],...Object.entries(SELF_ENGINE_LABELS)] as [SelfEngineId|'care',string][]).map(([id,label])=><button type="button" key={id} aria-pressed={app===id} className="app-object min-h-11" onClick={()=>setApp(id)}>{label}</button>)}</nav>;
+ const appIcons={care:Droplets,beaver:CheckCheck,ryot:BookOpen,wger:Dumbbell};
+ const applications=<nav className="app-library" aria-label="aplicativos da ÂMAGO"><p className="app-eyebrow">aplicativos</p>{([['care','registros'],...Object.entries(SELF_ENGINE_LABELS)] as [SelfEngineId|'care',string][]).map(([id,label])=>{const Icon=appIcons[id];return <button type="button" key={id} aria-pressed={app===id} className="app-object min-h-11" onClick={()=>setApp(id)}><Icon size={15} strokeWidth={1.3}/><span>{label}</span></button>})}</nav>;
  const[book,setBook]=useState<SelfCareBook|null>(null),[view,setView]=useState<SelfCareKind>('water'),[selected,setSelected]=useState<string|null>(null),[draft,setDraft]=useState<Partial<SelfCareObject>|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[history,setHistory]=useState<SelfCareObject[]>([]),[backup,setBackup]=useState<SelfCareBook|null>(null),[demo,setDemo]=useState(false),[hasPending,setHasPending]=useState(false),[staleTarget,setStaleTarget]=useState(false);
  const live=useRef({book,selected,draft,dirty});live.current={book,selected,draft,dirty};const epoch=useRef(0),pending=useRef<{input:Record<string,unknown>;fingerprint:string}|null>(null),fileRef=useRef<HTMLInputElement>(null);
  const pendingKey=(owner:string)=>`pulso:self-care:pending:${owner}:fe:${contextId}`;
