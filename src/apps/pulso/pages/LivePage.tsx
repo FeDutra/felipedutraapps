@@ -19,7 +19,9 @@ import {readFinanceReference} from '../services/financePersistence';
 import {readExactBenchObject} from '../services/exactBenchObjects';
 import type{FinanceReference}from'../lib/lastroDomain';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
-import {selfCareRequest,type SelfCareTarget} from '../lib/selfCare';
+import {parseSelfCareDeliveryRoute,selfCareDeliveryUrl} from '../lib/selfCareDeliveryRoute';
+import {exactDeliveryArtifact} from '../lib/exactDelivery';
+import {selfCareRequest,type SelfCareObject,type SelfCareTarget} from '../lib/selfCare';
 import {exactDeliveryTargetError,type ChatbotxExactTarget,type AutoClipExactTarget,type CorvoExactTarget,type ExactDeliveryTarget} from '../lib/exactDelivery';
 import {PresenceCanvas} from '../components/PresenceCanvas';
 import {type EixoTarget} from '../components/ContextProjectLinks';
@@ -2014,6 +2016,7 @@ function LivePageContent() {
       if (!/^https?:\/\//.test(href)) return;
       const destination=new URL(href);
       const pulsoOrigins=new Set([window.location.origin,'https://felipedutraapps.web.app','https://felipedutraapps.firebaseapp.com','https://srv1499601.tailb70e29.ts.net:44989']);
+      if(parseSelfCareDeliveryRoute(destination.href)){event.preventDefault();event.stopImmediatePropagation();window.dispatchEvent(new CustomEvent('pulso:care:navigate',{detail:{url:destination.href}}));return;}
       if(pulsoOrigins.has(destination.origin)&&/^\/pulso\/live\/?$/.test(destination.pathname)&&destination.searchParams.get('bench')==='verbo'&&destination.searchParams.get('verbo-project')){
         event.preventDefault();event.stopImmediatePropagation();
         window.dispatchEvent(new CustomEvent('pulso:verbo:navigate',{detail:{url:destination.href}}));return;
@@ -7820,6 +7823,28 @@ ${data.transcription}`, {
     prumoLinkConsumed.current=true;
     void chooseBench('prumo',activeContextNode).then(opened=>{if(opened)setPrumoRequestedRecord('prumo-demo-immersive-v1');});
   },[sessionsHydrated,activeContextNode.contextId]);
+  const careLinkPhase=React.useRef('initial');
+  const [careLinkRequest,setCareLinkRequest]=React.useState<{url:string;nonce:string}|null>(null);
+  const careRouteScope=React.useRef('');careRouteScope.current=clientProfile.id+':'+ambienteView;
+  React.useEffect(()=>{const navigate=(event:Event)=>{const url=(event as CustomEvent<{url:string}>).detail?.url;if(!url||!parseSelfCareDeliveryRoute(url))return;careLinkPhase.current='initial';setCareLinkRequest({url,nonce:crypto.randomUUID()});};window.addEventListener('pulso:care:navigate',navigate);return()=>window.removeEventListener('pulso:care:navigate',navigate);},[]);
+  React.useEffect(()=>{
+    if(!sessionsHydrated||!sessionRestoredRef.current||careLinkPhase.current==='done'||careLinkPhase.current==='opening')return;
+    const url=careLinkRequest?.url||window.location.href,query=new URL(url).searchParams;
+    if(query.get('bench')!=='cuidado'||!query.has('care-object'))return;
+    const route=parseSelfCareDeliveryRoute(url);
+    if(!route||clientProfile.id!=='fe'){careLinkPhase.current='done';setToastMessage('destino de cuidado inválido para este perfil · nenhum acervo genérico foi aberto');return;}
+    const node=allContextNodes.find(n=>n.contextId===route.target.contextId);
+    if(!node){careLinkPhase.current='done';setToastMessage('conversa da entrega não localizada · nenhum acervo genérico foi aberto');return;}
+    if(ambienteView!=='self'){if(careLinkPhase.current==='switching')return;careLinkPhase.current='switching';void changeAmbiente('self');return;}
+    careLinkPhase.current='opening';
+    void(async()=>{const scope=careRouteScope.current,object=await selfCareRequest<SelfCareObject>({action:'get',contextId:route.target.contextId,objectId:route.target.objectId,revision:route.target.revision});
+      if(careRouteScope.current!==scope)throw Error('o contexto mudou · entrega preservada');
+      if(!normalizeAmbientes(node.ambienteIds).includes('self'))throw Error('o vínculo Self da conversa ainda não foi hidratado · nenhum acervo genérico foi aberto');
+      if(route.view==='mesa'){if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');if(!careLinkRequest){setActiveContextNode(node);setFocusedPaneContextId(node.contextId);}setActiveMesaArtifact({id:'care-'+object.id+'-'+object.revision,title:object.title,contextId:route.target.contextId,content:exactDeliveryArtifact(route.target)});setStudioHomeRequested(false);setIsMesaOpen(true);setIsMesaCollapsed(false);}
+      else{if(!await chooseBench('cuidado',node))throw Error('a bancada não pôde ser aberta · trabalho preservado');setCareRequestedTarget({...route.target,nonce:crypto.randomUUID()});setIsMesaCollapsed(true);}
+      setAgentDockRequested(true);
+    })().catch(e=>setToastMessage(e.message)).finally(()=>{careLinkPhase.current='done';});
+  },[sessionsHydrated,allContextNodes,clientProfile.id,ambienteView,careLinkRequest,hydratedWorkspaceKey]);
   const [exactVerboMesa,setExactVerboMesa]=React.useState<{contextId:string;id:string}|null>(null);
   const verboLinkPhase=React.useRef('initial');
   const [verboLinkRequest,setVerboLinkRequest]=React.useState<{url:string;nonce:string}|null>(null);
@@ -7877,13 +7902,12 @@ ${data.transcription}`, {
     const error=exactDeliveryTargetError(target);if(error)throw Error(error);
     const sourceNode=allContextNodes.find(node=>node.contextId===target.contextId);
     if(!sourceNode)throw Error('conversa da entrega não localizada · nenhum destino genérico foi aberto');
-    if(target.kind==='self-care'){await selfCareRequest({action:'get',contextId:target.contextId,objectId:target.objectId,revision:target.revision});if(ambienteView!=='self'&&!await changeAmbiente('self'))throw Error('troca de ambiente interrompida');}
+    if(target.kind==='self-care'){window.dispatchEvent(new CustomEvent('pulso:care:navigate',{detail:{url:selfCareDeliveryUrl(target,'https://srv1499601.tailb70e29.ts.net:44989','bench')}}));return;}
     if(!await chooseBench(target.bench,sourceNode))throw Error('a bancada não pôde ser aberta · trabalho preservado');
-    if(target.kind==='self-care')setCareRequestedTarget({...target,nonce:crypto.randomUUID()});
-    else if(target.kind==='autoclip')setRitmoRequestedAutoClip({...target,nonce:crypto.randomUUID()});
+    if(target.kind==='autoclip')setRitmoRequestedAutoClip({...target,nonce:crypto.randomUUID()});
     else if(target.kind==='chatbotx')setVinculoRequestedChatbotx({...target,nonce:crypto.randomUUID()});
     else {setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo({...target,nonce:crypto.randomUUID()});}
-    setIsMesaCollapsed(true);navigatePulso(()=>{if(target.kind!=='self-care')exitPresenceMode();setAgentDockRequested(true);});
+    setIsMesaCollapsed(true);navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
   }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
   React.useEffect(()=>{const open=(e:Event)=>{void presenceDestinationHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:presence-destination',open);return()=>window.removeEventListener('pulso:presence-destination',open)},[]);
