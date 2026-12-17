@@ -1,6 +1,6 @@
 import type {AmbienteView} from './ambientes';
 export const DOCK_BENCHES = {
- cuidado:{agent:'cuidado',status:'ready'},
+ cuidado:{agent:'amago',status:'ready'},
  eixo:{agent:'engenharia-produto',status:'ready'}, trama:{agent:'social-media',status:'ready'},
  forma:{agent:'designer',status:'ready'}, verbo:{agent:'comunicacao',status:'ready'},
  ritmo:{agent:'audiovisual',status:'ready'}, eco:{agent:'ressonancia',status:'ready'},

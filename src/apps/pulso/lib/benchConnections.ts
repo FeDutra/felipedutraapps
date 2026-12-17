@@ -30,7 +30,7 @@ export function connectionsForBench(bench:ConnectionBench,profileId='fe'):BenchC
 }
 /** Operational references travel with the request, not as a claim of integration. */
 export const BENCH_SKILLS:Record<ConnectionBench,readonly string[]>={
- cuidado:['self-care-records','pulso-miniapp-workflows','pulso-minimalismo'],
+ cuidado:['self-inner-mentoring','self-care-records','pulso-miniapp-workflows','pulso-minimalismo'],
  eixo:['pulso-product-portfolio','notion-product-project-operations','diagram-design'],
  trama:['instagram-operations','notion-campaign-operations'],
  forma:['opendesign-backstage','pulso-miniapp-workflows'],

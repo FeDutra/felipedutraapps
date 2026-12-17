@@ -40,3 +40,8 @@ A demonstração só nasce por ação explícita, tem IDs estáveis, `demo=true`
 `node --test scripts/test-self-care.cjs` cobre persistência/reabertura, idempotência, CAS concorrente, titular/contexto/perfil, demonstrações, fonte/confirmacão de cartografia, histórico, backup/recuperação e autenticação/contexto HTTP. `npm run check:agent-glyphs` inclui CUIDADO e ÂMAGO. Prova de build, navegador integrado, cliques dos dois destinos, edição/reload desktop/móvel e origem humana são recibos separados da implementação.
 
 Não há promoção a Hosting/apps nem reinício pelo executor FORJA. Construção em branch não prova disponibilidade para Fe. Teste em navegador autenticado não equivale a Safari/iPhone físico ou aceite humano. Medicamentos, notificações, lembretes, motores externos, revisão semanal automatizada e busca GPT histórica continuam fora deste artefato.
+
+
+## Correção de identidade · 17/12/2026
+
+A frente e a bancada usam ÂMAGO (∴), a mesma identidade da agente amago. CUIDADO não é outra agente. O identificador de bancada cuidado permanece apenas como chave de compatibilidade para URLs, vínculos, revisões e rascunhos existentes; o dock resolve diretamente a identidade amago. Água, hábitos e cartografia continuam aplicativos/vistas da frente. O motor nativo continua sem integração Beaver/wger/Anki/BookLore; pesquisa e licença não constituem instalação. A conversa da agente permanece pendente de admissão oficial, independente desta correção visual.
