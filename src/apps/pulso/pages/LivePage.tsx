@@ -7837,7 +7837,7 @@ ${data.transcription}`, {
     if(!node){careLinkPhase.current='done';setToastMessage('conversa da entrega não localizada · nenhum acervo genérico foi aberto');return;}
     if(ambienteView!=='self'){if(careLinkPhase.current==='switching')return;careLinkPhase.current='switching';void changeAmbiente('self');return;}
     careLinkPhase.current='opening';
-    void(async()=>{const scope=careRouteScope.current,object=await selfCareRequest<SelfCareObject>({action:'get',contextId:route.target.contextId,objectId:route.target.objectId,revision:route.target.revision});
+    void(async()=>{const scope=careRouteScope.current,object=await selfCareRequest<SelfCareObject>({action:'get',contextId:route.target.contextId,objectId:route.target.objectId,revision:route.target.revision,...(route.target.engine?{engine:route.target.engine}:{})});
       if(careRouteScope.current!==scope)throw Error('o contexto mudou · entrega preservada');
       if(!normalizeAmbientes(node.ambienteIds).includes('self'))throw Error('o vínculo Self da conversa ainda não foi hidratado · nenhum acervo genérico foi aberto');
       if(route.view==='mesa'){if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');if(!careLinkRequest){setActiveContextNode(node);setFocusedPaneContextId(node.contextId);}setActiveMesaArtifact({id:'care-'+object.id+'-'+object.revision,title:object.title,contextId:route.target.contextId,content:exactDeliveryArtifact(route.target)});setStudioHomeRequested(false);setIsMesaOpen(true);setIsMesaCollapsed(false);}

@@ -45,3 +45,7 @@ Não há promoção a Hosting/apps nem reinício pelo executor FORJA. Construç�
 ## Correção de identidade · 17/12/2026
 
 A frente e a bancada usam ÂMAGO (∴), a mesma identidade da agente amago. CUIDADO não é outra agente. O identificador de bancada cuidado permanece apenas como chave de compatibilidade para URLs, vínculos, revisões e rascunhos existentes; o dock resolve diretamente a identidade amago. Água, hábitos e cartografia continuam aplicativos/vistas da frente. O motor nativo continua sem integração Beaver/wger/Anki/BookLore; pesquisa e licença não constituem instalação. A conversa da agente permanece pendente de admissão oficial, independente desta correção visual.
+
+
+## Motorização · 17/12/2026
+Corte posterior autorizado: docs/PULSO-SELF-ENGINES-v1.md. Beaver/Ryot/wger ampliam ÂMAGO sem migrar os registros nativos. O glifo atual é SVG amago-core-v1 (identificador⟐,∴alias), documentado em docs/PULSO-AMAGO-GLYPH-v1.md. Estado implantado depende do recibo de promoção, não desta documentação.

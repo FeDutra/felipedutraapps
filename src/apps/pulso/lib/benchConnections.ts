@@ -3,7 +3,7 @@ export type ConnectionBench='cuidado'|'eixo'|'trama'|'forma'|'verbo'|'ritmo'|'ec
 export type BenchConnection={id:string;name:string;purpose:string;requires:string;form?:'studio';operationalRoute?:{profileId:string;agentId:string;connection:string;siteId:string;siteName:string;mode:'agent-mediated';verifiedAt:string};status?:string;limitations?:string[]};
 const item=(id:string,name:string,purpose:string,requires:string,form?:'studio'):BenchConnection=>({id,name,purpose,requires,form});
 export const BENCH_CONNECTIONS:Record<ConnectionBench,BenchConnection[]>={
- cuidado:[{...item('native-self','PULSO','água, hábitos e cartografia','titular Fe, contexto Self e revisão do objeto'),status:'motor nativo · verificação por registro salvo',limitations:['sem medicamentos, notificações ou integração Beaver Habits neste corte']}],
+ cuidado:[{...item('native-self','PULSO','água, hábitos e cartografia','titular Fe, contexto Self e revisão do objeto'),status:'motor nativo · verificação por registro salvo',limitations:['sem medicamentos ou notificações; registros anteriores preservados']},...(['beaver','ryot','wger'] as const).map(id=>({...item(id,id==='beaver'?'Beaver Habits':id==='ryot'?'Ryot':'wger',id==='beaver'?'hábitos e conclusão diária':id==='ryot'?'livros manuais e progresso':'rotinas e sessões de treino','titular Fe, contexto Self e objeto vinculado'),status:'motor local · estado confirmado no aplicativo',limitations:['sem sincronização externa ou dados de outras pessoas']}))],
  eixo:[item('opentodo','OpenTodo','projetos e tarefas','projeto canônico, responsável e permissões'),item('notion','Notion','fontes e documentação','workspace e páginas autorizadas'),item('calendar','calendário','datas e compromissos','conta, calendário e escopo de acesso')],
  trama:[item('postiz','Postiz','planejamento e publicação','organização e canal social; publicação exige mandato'),item('social','canais sociais','contas e perfis de destino','perfil, organização e autorização oficial')],
  forma:[item('opendesign','Open Design','criação e edição de peças','projeto e motor operacional'),item('photocraft','Photocraft','imagem e composição','acervo autorizado e motor operacional'),item('generation','geração de imagem','provedores de criação','conta, método de acesso e capacidade do executor','studio')],
@@ -46,6 +46,7 @@ export const BENCH_SKILLS:Record<ConnectionBench,readonly string[]>={
 export function connectionBench(name:string):ConnectionBench|null{
  const key=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  if(key==='ressonancia')return 'eco';
+ if(key==='amago')return 'cuidado';
  return Object.hasOwn(BENCH_CONNECTIONS,key)?key as ConnectionBench:null;
 }
 export function connectionRequest(bench:ConnectionBench,item:BenchConnection,contextId:string,ambiente:string,profileId='fe'){

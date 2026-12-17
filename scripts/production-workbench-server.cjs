@@ -11,6 +11,7 @@ const runtimeRequests=require('./runtime-request-authority.cjs').createRuntimeRe
 const clientSessions=require('./client-sessions-api.cjs').createClientSessionsApi();
 const studioLibrary=require('./studio-library-api.cjs').createStudioLibraryApi();
 const handlers=[
+ require('./self-engines-api.cjs').createSelfEnginesApi({session:clientProfiles.session}),
  require('./self-care-api.cjs').createSelfCareApi({session:clientProfiles.session}),
  require('./verbo-documents-api.cjs').createVerboDocumentsApi().handle,
  studioLibrary,require('./lastro-api.cjs').handle,

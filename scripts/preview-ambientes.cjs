@@ -14,6 +14,7 @@ const handleEixo = require('./eixo-api.cjs').createEixoApi({linkProfileProject:c
 const handleCrm = require('./crm-api.cjs').createCrmApi();
 const handleMailConnections = require('./mail-connections-api.cjs').createMailConnectionsApi();
 const handleVinculoMailApi = require('./vinculo-mail-api.cjs').createVinculoMailApi();
+const handleSelfEngines=require('./self-engines-api.cjs').createSelfEnginesApi({session:clientProfiles.session});
 const handleSelfCare = require('./self-care-api.cjs').createSelfCareApi({session:clientProfiles.session});
 const handleChatbotx = require('./chatbotx-api.cjs').createChatbotxApi();
 const handleAutoresponder = require('./autoresponder-api.cjs').createAutoresponderApi();
@@ -90,6 +91,7 @@ const proxy = http.createServer(async (request, response) => {
   if (realBusiness && await handleCrm(request,response,pathname)) return;
   if (realBusiness && await handleMailConnections(request,response,pathname)) return;
   if (realBusiness && await handleVinculoMailApi(request,response,pathname)) return;
+  if (realBusiness && await handleSelfEngines(request,response,pathname)) return;
   if (realBusiness && await handleSelfCare(request,response,pathname)) return;
   if (realBusiness && await handleChatbotx(request,response,pathname)) return;
   if (realBusiness && await handleAutoresponder(request,response,pathname)) return;
