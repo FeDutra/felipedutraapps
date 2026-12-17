@@ -14,7 +14,8 @@ const MENA=clientSeed('mena','MENA','MENA',{
 },[{label:'MENA PLAN 2026–2027',url:'https://app.notion.com/p/409e04cd8f7e80ec8005cede5b0e3257'},{label:'contratação e transição MENA',url:'https://app.notion.com/p/4055166d31058183bb30e4ec66d8f3ed'}]);
 MENA.linkedContextIds=['trabalho_mena','mena_operacao','mena_reunioes'];
 MENA.linkedProjectIds=['070fb567-5318-8e3f-a03e-bb2168cd9dfe'];
-const CLIENTS=[SARA,JU,BRUNO,MENA];
+const {DESPERTAR}=require('./despertar-profile-seed.cjs');
+const CLIENTS=[SARA,JU,BRUNO,MENA,DESPERTAR];
 const FE={id:'fe',name:'FE',businessName:'Felipe Dutra',kind:'owner',ambienteIds:['business','studio','self','home','out'],revision:1,setup:{business:'',voice:'',people:'',objective:'',sourceNotes:''},sources:[],contextIds:[],areaIds:[],linkedContextIds:[],linkedProjectIds:[],capabilities:'all',access:'owner-pilot'};
 const NATI={id:'nati',name:'NATI',businessName:'Nati',kind:'personal',primaryEmail:NATI_EMAIL,ambienteIds:['business','studio','self','home','out'],privateAmbienteIds:['business','studio','self'],sharedOwnerAmbienteIds:['home','out'],revision:2,
  setup:{business:'',voice:'',people:'',objective:'',sourceNotes:''},sources:[],contextIds:[],areaIds:[],linkedContextIds:[],linkedProjectIds:[],modelBindings:[],capabilities:'all',access:'personal-primary',accessRole:'primary',runtimeAccess:'personal-isolated'};
