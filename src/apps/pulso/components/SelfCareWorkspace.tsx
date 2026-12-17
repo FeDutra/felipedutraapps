@@ -5,6 +5,8 @@ import {ProductionBench,ProductionToolRail} from './ProductionBench';
 import {BenchTopMenu} from './BenchTopMenu';
 import {MiniappHeader} from './MiniappHeader';
 import {AGENT_IDENTITIES} from '../lib/assistantIdentity';
+import {getClientProfile} from '../lib/clientProfiles';
+import {selfCareUrlAfterOwnSave} from '../lib/selfCareDeliveryRoute';
 import {selfCareRequest,selfCareDay,type SelfCareBook,type SelfCareKind,type SelfCareObject,type SelfCareTarget} from '../lib/selfCare';
 import {exactDeliveryArtifact,openExactDelivery} from '../lib/exactDelivery';
 import type {MesaArtifact} from './MesaPanel';
@@ -42,7 +44,7 @@ export function SelfCareWorkspace({contextId,target,onClose,onOpenMesa,compact=f
  const edit=(values:Partial<SelfCareObject>)=>{setDraft(current=>({...current,...values}));setDirty(true);};
  async function mutate(action:string,extra:Record<string,unknown>={},retry=false){
   if(!book||busy)return;setBusy(true);setError('');const payload={action,contextId,baseRevision:book.revision,...extra},fingerprint=JSON.stringify(payload);if(pending.current&&!retry&&pending.current.fingerprint!==fingerprint){setError('há um pedido sem confirmação · retome o mesmo pedido antes de alterar os dados');setBusy(false);return;}if(!pending.current)pending.current={input:{...payload,requestId:crypto.randomUUID()},fingerprint};try{sessionStorage.setItem(pendingKey(book.owner),JSON.stringify(pending.current));setHasPending(true);}catch{setError('não foi possível preservar o pedido · nada foi enviado');setBusy(false);return;}
-  try{const result=await selfCareRequest<{book:SelfCareBook;affected:string[];requestId:string}>(pending.current.input);pending.current=null;sessionStorage.removeItem(pendingKey(book.owner));setHasPending(false);setBook(result.book);if(action==='save'||retry){const saved=result.book.objects.find(x=>x.id===result.affected[0]);if(saved){sessionStorage.removeItem(draftKey(book.owner,selected||'new-'+saved.kind+(saved.demo?':demo':':real')));setSelected(saved.id);setDraft(saved);setDirty(false);}}
+  try{const result=await selfCareRequest<{book:SelfCareBook;affected:string[];requestId:string}>(pending.current.input);pending.current=null;sessionStorage.removeItem(pendingKey(book.owner));setHasPending(false);setBook(result.book);if(action==='save'||retry){const saved=result.book.objects.find(x=>x.id===result.affected[0]);if(saved){sessionStorage.removeItem(draftKey(book.owner,selected||'new-'+saved.kind+(saved.demo?':demo':':real')));setSelected(saved.id);setDraft(saved);setDirty(false);if(action==='save'){const currentUrl=selfCareUrlAfterOwnSave(window.location.href,{action:'save',profileId:getClientProfile().id,contextId,objectId:saved.id,revision:saved.revision});if(currentUrl)window.history.replaceState(window.history.state,'',currentUrl);}}}
    if(action==='demo'){setDemo(true);setDraft(null);setSelected(null);setDirty(false);}if(action==='restore'){setBackup(null);setDraft(null);setSelected(null);setDirty(false);}window.dispatchEvent(new CustomEvent('pulso:self-care-changed',{detail:{contextId}}));
   }catch(e){if(typeof e==='object'&&e&&'status' in e&&typeof e.status==='number'&&e.status>=400&&e.status<500){pending.current=null;sessionStorage.removeItem(pendingKey(book.owner));setHasPending(false);}setError(e instanceof Error?e.message:'não foi possível salvar · rascunho preservado');}finally{setBusy(false);}
  }
