@@ -6,7 +6,7 @@ const fail=(message,status=400)=>{throw Object.assign(Error(message),{status});}
 const stamp=()=>new Date().toISOString();
 const day=value=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value));
 function text(value,label,max=2000){if(typeof value!=='string'||!value.trim()||value.length>max)fail(label+' inválido');return value.trim();}
-function validDate(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)||!Number.isFinite(Date.parse(value)))fail('data inválida');return new Date(value).toISOString();}
+function validDate(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value.slice(0,10)+'T12:00:00Z').toISOString().slice(0,10)!==value.slice(0,10))fail('data inválida');return new Date(value).toISOString();}
 function normalize(input){
  const kind=input.kind;if(!['water','habit','cartography'].includes(kind))fail('tipo de registro inválido');
  const value={kind,title:text(input.title,'nome',160),demo:input.demo===true};
