@@ -7,6 +7,7 @@ import {authService} from '@/shared/services/authService';
 import {verboArcaCollection,verboArcaId,reconcileVerbo,portableVerbo} from '../lib/verboArca';
 import {parseVerbo,verboKey,verboMarkdown,type VerboBook,type VerboProject} from '../lib/verbo';
 import {MesaPanel} from './MesaPanel';
+import {useLatestCallback} from '../hooks/useLatestCallback';
 import {VerboBlockEditor} from './VerboBlockEditor';
 
 export function EixoVerboDocuments({contextId,onOpenVerbo,requestedDocument,hideLibrary=false,onClose}:{contextId:string;onOpenVerbo:(contextId:string,id:string)=>Promise<void>;requestedDocument?:string;hideLibrary?:boolean;onClose?:()=>void}){
@@ -19,6 +20,17 @@ export function EixoVerboDocuments({contextId,onOpenVerbo,requestedDocument,hide
  function open(p:VerboProject){try{const raw=localStorage.getItem(binding.current!.key+':mesa:'+p.id);const saved=raw?JSON.parse(raw):null;setDraft(saved?.base===book?.stamp?saved.project:structuredClone(p));setPart('');setStatus(saved&&saved.base!==book?.stamp?'rascunho de outra revisão preservado no navegador; versão atual aberta':'');}catch{setDraft(structuredClone(p));}}
  function patch(next:VerboProject){setDraft(next);try{localStorage.setItem(binding.current!.key+':mesa:'+next.id,JSON.stringify({base:book?.stamp,project:next}));}catch{setError('não foi possível preservar o rascunho · salve antes de fechar');}}
  function close(){if(saving.current)return;if(dirty){try{localStorage.setItem(binding.current!.key+':mesa:'+draft!.id,JSON.stringify({base:book?.stamp,project:draft}));}catch{setError('rascunho não preservado · mantenha o documento aberto');return;}}setDraft(null);onClose?.();}
+ // Portal consumers participate in the same MESA geometry/focus lifecycle as
+ // ContextProjectLinks. A rendered editor alone must never leave the column at 0px.
+ const closeCurrentMesa=useLatestCallback(close);
+ useEffect(()=>{
+  if(!draft?.id)return;
+  const id='verbo-document:'+contextId+':'+draft.id;
+  const notify=(open:boolean)=>window.dispatchEvent(new CustomEvent('pulso:contextual-mesa',{detail:{id,open}}));
+  const dismiss=()=>closeCurrentMesa();
+  notify(true);window.addEventListener('pulso:close-contextual-mesa',dismiss);
+  return()=>{window.removeEventListener('pulso:close-contextual-mesa',dismiss);notify(false);};
+ },[contextId,draft?.id,closeCurrentMesa]);
  async function save(){if(saving.current||!draft||!book||!binding.current)return false;saving.current=true;setBusy(true);setError('');try{const b=binding.current,user=await authService.ensurePulsoAuthReady();if(user.uid!==b.owner)throw Error('conta alterada · reabra o documento');if(parseVerbo(localStorage.getItem(b.key)).stamp!==book.stamp)throw Error('documento alterado em outra janela · rascunho preservado');const next=await portableVerbo({...book,stamp:crypto.randomUUID(),projects:book.projects.map(p=>p.id===draft.id?{...draft,revision:draft.revision+1}:p)},b.key,b.owner,contextId);if(new TextEncoder().encode(JSON.stringify(next)).length>850000)throw Error('documento excede o limite de sincronização · rascunho preservado');const target=doc(db,verboArcaCollection,verboArcaId(user.uid,contextId));await runTransaction(db,async tx=>{const s=await tx.get(target);if((s.exists()?parseVerbo(s.data().book).stamp:'')!==b.stamp)throw Error('ARCA alterada em outra janela · rascunho preservado');tx.set(target,{schema:1,owner:user.uid,context:contextId,book:JSON.stringify(next),stamp:next.stamp,updatedAt:Date.now()});});b.stamp=next.stamp;localStorage.setItem(b.key,JSON.stringify(next));localStorage.setItem(b.key+':arca-stamp',next.stamp);localStorage.removeItem(b.key+':mesa:'+draft.id);if(alive.current){setBook(next);setDraft(next.projects.find(p=>p.id===draft.id)!);setStatus('salvo no VERBO e na ARCA');}return true;}catch(e){setError(String(e instanceof Error?e.message:e));return false;}finally{saving.current=false;setBusy(false)}}
  const section=draft?.parts.find(p=>p.id===part)||draft?.parts[0];
  return <section className="my-6" aria-label="documentos do projeto EIXO">{!hideLibrary&&<><p className="text-[10px] opacity-50 tracking-widest mb-2">DOCUMENTOS DO CONTEXTO · VERBO</p>{error&&<p role="alert" className="text-xs py-3">{error}</p>}{!book&&!error&&<p className="text-xs opacity-50">consultando documentos…</p>}{book?.projects.map(p=><button key={p.id} className="block text-left text-sm py-3" onClick={()=>open(p)}>{p.title}</button>)}{book&&!book.projects.length&&<p className="text-xs opacity-50">nenhum documento neste contexto</p>}</>}

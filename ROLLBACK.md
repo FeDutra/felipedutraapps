@@ -1195,3 +1195,5 @@ Branch `feat/self-care-20261216`, baseline `18ed2078`. Nenhum serviço alterado 
 ## DESPERTAR · navegação e migração · 17/12/2026
 
 Reverter navegação para 3514aa779e0fe9a692430fbb1e2d82227e78cb44. Hosting: versão anterior identificada no recibo antes da promoção. Runtime e candidata: restaurar drop-ins do diretório de provas. Migração: restituir somente campos de escopo segundo migration-before.json, preservando novas mensagens e IDs. Nenhuma exclusão.
+
+Complemento MESA: EixoVerboDocuments registra a abertura/fechamento no ciclo contextual comum, para evitar coluna desktop de largura zero. Reverter commit do complemento restaura o comportamento anterior, sem tocar nos documentos.
