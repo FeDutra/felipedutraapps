@@ -55,3 +55,7 @@ Exigir APIreal create/update/get/progresso ou sessão, reinício próprio e pers
 Sem Hosting/apps instalados, troca de voz, notificações, prescrições, compras, envio externo, importação de acervo pessoal ou ativação de outras suítes. Beaver/Ryot/wger servem o corte; Joplin/Monica/BookLore não entram por sobreposição, Anki/FSRS dependem de prática de revisão e SwissEphemeris de corte/licença próprios. Capacidade pode ser reutilizada em outro Ambiente com novo escopo explícito, nunca movendo dados pessoais por inferência.
 
 Admissão da conversa amago e buscaGPT anterior continuam pendências independentes. Runtime e candidata precisam da mesma fonte desta integração; usar backup/reversão em artifacts/pulso-self-engines-20261217/ROLLBACK.md. FonteGit, revisão servida, provas e doislinks exatos ficam no recibo final, Notion e EIXO existente.
+
+## Leitura transitória e campos acessíveis
+
+Falha temporária de leitura em motor retorna503, distinta de400JSON/payload inválido e403escopo. Cliente repete uma única vez apenas read/get/health/history/receipt/export de motor; confere novamente titular/perfil antes do retry e nunca reenvia save/session/demo. Escrita tem janela de transporte suficiente para o worker e conserva recibo pendente quando incerta. Labels de notas são explícitos e o cabeçalho consome a descrição compartilhada da ÂMAGO.

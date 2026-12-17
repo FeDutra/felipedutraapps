@@ -11,8 +11,17 @@ export type SelfCareTarget={kind:'self-care';bench:'cuidado';contextId:string;ob
 export async function selfCareRequest<T>(input:Record<string,unknown>):Promise<T>{
  const profile=getClientProfile().id;if(profile!=='fe')throw Error('cuidado pessoal não disponível para este perfil');
  const user=await authService.ensurePulsoAuthReady();if(getClientProfile().id!==profile)throw Error('o perfil mudou · pedido não enviado');
- const response=await workbenchFetch(input.engine?'/api/pulso/self-engines':'/api/pulso/self-care',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(20000)});
- const result=await response.json();if(authService.getCurrentUser()?.uid!==user.uid||getClientProfile().id!==profile)throw Error('a conta ou o perfil mudou · resultado preservado na fonte');
+ const readOnly=['read','get','health','history','receipt','export'].includes(String(input.action));
+ let response:Response|null=null,result:any;
+ for(let attempt=0;attempt<(input.engine&&readOnly?2:1);attempt++){
+  if(authService.getCurrentUser()?.uid!==user.uid||getClientProfile().id!==profile)throw Error('a conta ou o perfil mudou · pedido preservado');
+  try{response=await workbenchFetch(input.engine?'/api/pulso/self-engines':'/api/pulso/self-care',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(input),signal:AbortSignal.timeout(input.engine&&!readOnly?60000:20000)});result=await response.json();}
+  catch(e){if(input.engine&&readOnly&&attempt===0){await new Promise(resolve=>setTimeout(resolve,300));continue;}throw e;}
+  if(input.engine&&readOnly&&attempt===0&&(response.status>=500||result.error==='não foi possível operar o cuidado pessoal')){await new Promise(resolve=>setTimeout(resolve,300));continue;}
+  break;
+ }
+ if(!response)throw Error('a fonte não respondeu · pedido preservado');
+ if(authService.getCurrentUser()?.uid!==user.uid||getClientProfile().id!==profile)throw Error('a conta ou o perfil mudou · resultado preservado na fonte');
  if(!response.ok)throw Object.assign(Error(result.error||'cuidado indisponível'),{status:response.status});return result;
 }
 export const SELF_CARE_DELIVERY_PATTERN=/<pulso-care\s+context-id="([A-Za-z0-9_.:-]{1,160})"\s+object-id="([A-Za-z0-9_.:-]{1,160})"\s+revision="([0-9]+)"(?:\s+engine="(beaver|ryot|wger)")?\s*\/>/g;
