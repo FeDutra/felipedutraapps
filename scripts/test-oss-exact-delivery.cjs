@@ -39,7 +39,7 @@ test('as duas MESAS e bancadas expõem ida e volta no mesmo contrato',()=>{
  const files={
   auto:fs.readFileSync(path.join(root,'src/apps/pulso/components/AutoClipPanel.tsx'),'utf8'),
   corvo:fs.readFileSync(path.join(root,'src/apps/pulso/components/CorvoResult.tsx'),'utf8'),
-  prumo:fs.readFileSync(path.join(root,'src/apps/pulso/components/PrumoWorkspace.tsx'),'utf8'),
+  prumo:['PrumoWorkspace.tsx','PrumoEnginesWorkspace.tsx'].map(name=>fs.readFileSync(path.join(root,'src/apps/pulso/components',name),'utf8')).join('\n'),
   ritmo:fs.readFileSync(path.join(root,'src/apps/pulso/components/RitmoWorkspace.tsx'),'utf8'),
   mesa:fs.readFileSync(path.join(root,'src/apps/pulso/components/MesaPanel.tsx'),'utf8'),
   live:fs.readFileSync(path.join(root,'src/apps/pulso/pages/LivePage.tsx'),'utf8'),
@@ -75,3 +75,5 @@ test('ChatbotX compartilha entrega exata sem perder contexto ou revisão hash',(
  assert.equal(delivery.exactDeliveryTargetError({...target,revision:'1'}),'referência ChatbotX inválida');
  assert.equal(delivery.exactDeliveryTargetError({...target,bench:'prumo'}),'referência ChatbotX inválida');
 });
+
+ test('CUIDADO mantém contexto, objeto e revisão na conversa/MESA/bancada',()=>{const target={kind:'self-care',bench:'cuidado',contextId:'pulso_self',objectId:'water-object-01',revision:3};assert.deepEqual(delivery.parseExactDeliveryArtifact(delivery.exactDeliveryArtifact(target)),target);assert.equal(delivery.exactDeliveryTargetError({...target,revision:0}),'referência de cuidado inválida');assert.equal(delivery.parseExactDeliveryArtifact('<pulso-care context-id="pulso_self" object-id="missing" revision="0" />'),null);});

@@ -15,6 +15,7 @@ const Eco = dynamic(() => import('./EcoWorkspace').then(m => m.EcoWorkspace), {s
 const Trama = dynamic(() => import('./TramaWorkspace').then(m => m.TramaWorkspace), {ssr:false,loading});
 const Operations = dynamic(() => import('./OperationsWorkspace').then(m => m.OperationsWorkspace), {ssr:false,loading});
 const Prumo = dynamic(() => import('./PrumoWorkspace').then(m => m.PrumoWorkspace), {ssr:false,loading});
+const SelfCare = dynamic(() => import('./SelfCareWorkspace').then(m=>m.SelfCareWorkspace),{ssr:false,loading});
 const Lastro = dynamic(() => import('./finance/LastroWorkspace'), {ssr:false,loading});
 
 /** A second real engine in the same authorized Ambiente, never a nested chat or copy. */
@@ -26,6 +27,7 @@ export function CompanionWorkspace({id,node,ambiente,onRegisterLeave,onClose,onE
  onRequestRevision:(request:RevisionRequest)=>Promise<{id:string;requestId:string}>;
 }) {
  const shared={contextId:node.contextId,ambiente,onClose,onRegisterLeave,onPrepareRequest};
+ if(id==='cuidado'&&ambiente==='self')return <SelfCare contextId={node.contextId} onClose={onClose} onOpenMesa={onOpenResult}/>;
  if(id==='forma')return <Forma {...shared} expanded onExpand={onExpand} mesaVisible={false} onPrepareCreation={handoff=>onPrepareRequest(handoff.prompt)} onBrowseHome={()=>{}} onOpenResult={onOpenResult} onReadRequest={onReadRequest} onRequestRevision={onRequestRevision}/>;
  if(id==='ritmo')return <Ritmo {...shared} expanded onExpand={onExpand} mesaVisible={false} onOpenResult={onOpenResult}/>;
  if(id==='eco')return <Eco {...shared} expanded onExpand={onExpand}/>;

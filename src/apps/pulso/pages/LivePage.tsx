@@ -19,6 +19,7 @@ import {readFinanceReference} from '../services/financePersistence';
 import {readExactBenchObject} from '../services/exactBenchObjects';
 import type{FinanceReference}from'../lib/lastroDomain';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
+import {selfCareRequest,type SelfCareTarget} from '../lib/selfCare';
 import {exactDeliveryTargetError,type ChatbotxExactTarget,type AutoClipExactTarget,type CorvoExactTarget,type ExactDeliveryTarget} from '../lib/exactDelivery';
 import {PresenceCanvas} from '../components/PresenceCanvas';
 import {type EixoTarget} from '../components/ContextProjectLinks';
@@ -1138,6 +1139,7 @@ const EstudioWorkspace = dynamic(() => import('../components/EstudioWorkspace'),
 
 const EixoVerboDocuments=dynamic(()=>import('../components/EixoVerboDocuments').then(module=>module.EixoVerboDocuments),{ssr:false});
 const BenchLoading = () => <div role="status" className="p-8 text-xs opacity-50">abrindo bancada…</div>;
+const SelfCareWorkspace=dynamic(()=>import('../components/SelfCareWorkspace').then(module=>module.SelfCareWorkspace),{ssr:false,loading:BenchLoading});
 const LastroWorkspace=dynamic(()=>import('../components/finance/LastroWorkspace'),{ssr:false,loading:BenchLoading});
 const FinanceReferencePreview=dynamic(()=>import('../components/finance/FinanceReferencePreview').then(module=>module.FinanceReferencePreview),{ssr:false,loading:BenchLoading});
 const ExactBenchObjectPreview=dynamic(()=>import('../components/ExactBenchObjectPreview').then(module=>module.ExactBenchObjectPreview),{ssr:false,loading:BenchLoading});
@@ -1763,6 +1765,7 @@ function LivePageContent() {
   const [agentDockRequested,setAgentDockRequested]=useNavigationState(true);
   const [liveExpanded,setLiveExpanded]=useNavigationState(false);
   const [livePieceReference,setLivePieceReference]=React.useState<MiniappBinding|null>(null);
+  const [careRequestedTarget,setCareRequestedTarget]=React.useState<(SelfCareTarget&{nonce:string})|undefined>();
   const [pendingBench,setPendingBench]=useNavigationState<DockBenchId|null>(null);
   const [prumoRecordsFocused,setPrumoRecordsFocused]=React.useState(false);
   const [prumoRequestedRecord,setPrumoRequestedRecord]=React.useState<string|undefined>();
@@ -2671,7 +2674,7 @@ function LivePageContent() {
       meetingId: activeBenchId === 'prumo' ? prumoRequestedMeeting : undefined,
       taskId: eixoTaskId,
       pageId: matchingBinding?.pageId,
-      revision: matchingBinding?.revision,
+      revision: matchingBinding?.revision || (activeBenchId==='cuidado'&&typeof viewSelectionObj?.revision==='number'?String(viewSelectionObj.revision):undefined),
     });
   }, [
     activeBenchId,
@@ -7701,14 +7704,14 @@ ${data.transcription}`, {
   async function chooseBench(id:DockBenchId,sourceNode=liveTargetContextNode):Promise<boolean>{
     if(!await preserveWorkspace())return false;
     const prepared=await prepareBenchContext(sourceNode);if(!prepared)return false;sourceNode=prepared;
-    setEixoRequestedTarget(undefined);
+    setEixoRequestedTarget(undefined);setCareRequestedTarget(undefined);
     setRitmoRequestedAutoClip(undefined);setPrumoRequestedCorvo(undefined);setVinculoRequestedChatbotx(undefined);
     if(['forma','verbo','eco','ritmo'].includes(id)){return await chooseMiniapp(id as PulsoMiniapp,true,sourceNode,true);}
     const same=((id==='eixo'&&isEixoOpen)||(id==='trama'&&isTramaOpen)||id===pendingBench)&&workspaceNode?.contextId===sourceNode.contextId;
     if(!same)setWorkspaceNode({...sourceNode});
     setActiveMiniapp(null);setMiniappBinding(null);setIsEixoOpen(id==='eixo');setIsTramaOpen(id==='trama');
     if(id!=='prumo')setPrumoRequestedMeeting(undefined);
-    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'||id==='lastro'?id:null);setStudioHomeRequested(false);
+    setPendingBench(DOCK_BENCHES[id].status==='planned'||id==='vinculo'||id==='vetor'||id==='prumo'||id==='lastro'||id==='cuidado'?id:null);setStudioHomeRequested(false);
     setModularLayout(prev=>prev.benchCollapsed?{...prev,benchCollapsed:false}:prev);
     if(companionBench&&!canOpenCompanion(ambienteView,id,companionBench.id)){
       setCompanionBench(null);
@@ -7874,11 +7877,13 @@ ${data.transcription}`, {
     const error=exactDeliveryTargetError(target);if(error)throw Error(error);
     const sourceNode=allContextNodes.find(node=>node.contextId===target.contextId);
     if(!sourceNode)throw Error('conversa da entrega não localizada · nenhum destino genérico foi aberto');
+    if(target.kind==='self-care'){await selfCareRequest({action:'get',contextId:target.contextId,objectId:target.objectId,revision:target.revision});if(ambienteView!=='self'&&!await changeAmbiente('self'))throw Error('troca de ambiente interrompida');}
     if(!await chooseBench(target.bench,sourceNode))throw Error('a bancada não pôde ser aberta · trabalho preservado');
-    if(target.kind==='autoclip')setRitmoRequestedAutoClip({...target,nonce:crypto.randomUUID()});
+    if(target.kind==='self-care')setCareRequestedTarget({...target,nonce:crypto.randomUUID()});
+    else if(target.kind==='autoclip')setRitmoRequestedAutoClip({...target,nonce:crypto.randomUUID()});
     else if(target.kind==='chatbotx')setVinculoRequestedChatbotx({...target,nonce:crypto.randomUUID()});
     else {setPrumoRequestedMeeting(undefined);setPrumoRequestedCorvo({...target,nonce:crypto.randomUUID()});}
-    setIsMesaCollapsed(true);navigatePulso(()=>{exitPresenceMode();setAgentDockRequested(true);});
+    setIsMesaCollapsed(true);navigatePulso(()=>{if(target.kind!=='self-care')exitPresenceMode();setAgentDockRequested(true);});
   }
   const presenceDestinationHandler=React.useRef(navigatePresenceDestination);presenceDestinationHandler.current=navigatePresenceDestination;
   React.useEffect(()=>{const open=(e:Event)=>{void presenceDestinationHandler.current((e as CustomEvent<PresenceDestination>).detail).catch(err=>setToastMessage(err.message));};window.addEventListener('pulso:presence-destination',open);return()=>window.removeEventListener('pulso:presence-destination',open)},[]);
@@ -7900,7 +7905,7 @@ ${data.transcription}`, {
   function prepareBenchConversation(text:string){
     prepareContextConversation(benchContextNode, text);
   }
-  const pendingIdentity=pendingBench&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&pendingBench!=='prumo'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
+  const pendingIdentity=pendingBench&&pendingBench!=='cuidado'&&pendingBench!=='vinculo'&&pendingBench!=='vetor'&&pendingBench!=='prumo'&&!(pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business'))?AGENT_IDENTITIES[DOCK_BENCHES[pendingBench].agent]:null;
   const pendingConversation=pendingIdentity?allContextNodes.find(n=>n.areaId===benchContextNode.areaId&&n.openclawSessionKey?.startsWith('agent:'+pendingIdentity.agentId+':')):undefined;
 
   const mobileLiveOrb=windowWidth<768&&!immersivePresence&&liveExpanded&&!compactPresence&&!isWorkspaceMode;
@@ -9176,6 +9181,7 @@ ${data.transcription}`, {
       
           <div data-ambiente-landing-shell="true" aria-hidden={modularDesktopActive||!isStudioHome||liveExpanded||!agentDockRequested} inert={modularDesktopActive||!isStudioHome||liveExpanded||!agentDockRequested} data-studio-hidden={modularDesktopActive||!isStudioHome||liveExpanded||!agentDockRequested||ambientePickerOpen} className="pulso-studio-surface fixed inset-0 z-[68] pointer-events-none"><div className="absolute top-28 md:top-24 inset-x-0 bottom-0 pulso-surface-glass pulso-glass-screen"/><AmbienteLanding ambiente={ambienteView} ready={canPrepareBenchContext||activeContextNode!==LOADING_PLACEHOLDER_NODE} onChoose={id=>void chooseBench(id)}/></div>
           {(pendingBench==='vinculo'||pendingBench==='vetor')&&<div data-modular-bench="true" data-modular-panel="bench" data-modular-bench-id={pendingBench} data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={primaryBenchInert} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><OperationsWorkspace requestedSource={operationsRequestedSource?.app===pendingBench?operationsRequestedSource:undefined} key={pendingBench+benchContextNode.contextId+ambienteView} app={pendingBench} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}} chatbotxTarget={vinculoRequestedChatbotx?{contextId:vinculoRequestedChatbotx.contextId,flowId:vinculoRequestedChatbotx.objectId,revision:vinculoRequestedChatbotx.revision,nonce:vinculoRequestedChatbotx.nonce}:undefined} contextId={benchContextNode.contextId} areaId={benchContextNode.areaId} ambiente={ambienteView} onClose={()=>void closeActiveBench(true)} onPrepareRequest={prepareBenchConversation} onRegisterLeave={registerOperationsLeave} onQueueEdit={queueOperationsEdit} onReadEdit={readWorkspaceEdit}/></div>}
+          {pendingBench==='cuidado'&&<div data-modular-bench="true" data-modular-panel="bench" data-modular-bench-id="cuidado" data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={primaryBenchInert} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><SelfCareWorkspace key={benchContextNode.contextId} contextId={benchContextNode.contextId} target={careRequestedTarget?.contextId===benchContextNode.contextId?careRequestedTarget:undefined} onClose={()=>void closeActiveBench(true)} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
           {pendingBench==='lastro'&&(ambienteView==='self'||ambienteView==='business')&&<div data-modular-bench="true" data-modular-panel="bench" data-modular-bench-id="lastro" data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={primaryBenchInert} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><LastroWorkspace requestedReference={lastroRequestedReference} scope={ambienteView==='business'?'business':'self'} onClose={()=>void closeActiveBench(true)} onPrepareRequest={prepareBenchConversation}/></div>}
           {pendingBench==='prumo'&&<div data-modular-bench="true" data-modular-panel="bench" data-modular-bench-id="prumo" data-prumo-focus={prumoFocusVisible} data-workspace-context={benchContextNode.contextId} aria-hidden={isBenchHidden} inert={primaryBenchInert} data-studio-hidden={isBenchHidden} style={{bottom:benchBottom,...(prumoFocusVisible?{top:0,left:0,right:0}:{})}} className="pulso-studio-surface fixed top-28 md:top-24 left-0 md:left-6 right-0 md:right-6 z-[65] pointer-events-auto overflow-hidden pulso-surface-glass"><PrumoWorkspace onFocusModeChange={setPrumoRecordsFocused} requestedRecordId={prumoRequestedRecord} onRegisterLeave={registerOperationsLeave} key={benchContextNode.contextId+':'+(prumoRequestedMeeting||'setup')} contextId={benchContextNode.contextId} ambiente={ambienteView} requestedMeetingId={prumoRequestedMeeting} requestedCorvo={prumoRequestedCorvo} onClose={()=>void closeActiveBench(true)} onPrepareRequest={prepareBenchConversation} onOpenMesa={artifact=>{setActiveMesaArtifact(artifact);setIsMesaOpen(true);setIsMesaCollapsed(false);}}/></div>}
           {pendingIdentity&&<section data-modular-bench="true" data-modular-panel="bench" data-modular-bench-id={pendingBench||undefined} aria-label={'bancada '+pendingIdentity.name+' em preparação'} aria-hidden={isBenchHidden} inert={primaryBenchInert} data-studio-hidden={isBenchHidden} className="pulso-studio-surface pulso-surface-glass fixed inset-x-6 top-24 bottom-28 z-[65] flex flex-col items-center justify-center gap-6 text-white/65">

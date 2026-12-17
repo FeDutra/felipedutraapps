@@ -22,6 +22,7 @@ export function humanMessageText(value: string): string {
   return projectVerboDocumentLinks([displayText, artifact?.content].filter(Boolean).join('\n\n'))
     .replace(PRESENCE_NAV_PATTERN, (_, bench, _sourceId, title) => title || bench.toUpperCase())
     .replace(EIXO_DESTINATION_PATTERN, '')
+    .replace(/<pulso-care\s+[^>]*\/>/g,'registro no CUIDADO')
     .replace(/<pulso-chatbotx\s+[^>]*\/>/g,'fluxo de conversa no VÍNCULO')
     .replace(/<pulso-question\b[^>]*>([\s\S]*?)<\/pulso-question>/g, '$1')
     .replace(/<pulso-question\b[^>]*\/>/g, '').trim();

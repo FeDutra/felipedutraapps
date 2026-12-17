@@ -1187,3 +1187,7 @@ O artefato deste corte deve usar a receita em `docs/PULSO-MODULAR-OS-v1.md`, inc
 # Reversão deste corte
 
 Base candidata preservada: 147cde4cd94aa8e2583e984131b51bb3c3ec675b, checkout /root/projects/worktrees/pulso-modular-feedback-20261211. Novo código em checkout isolado /root/projects/worktrees/pulso-native-perception-20261212, branch feat/pulso-native-perception-20261212. Nenhum serviço/artefato servido/Hosting/app foi alterado pela FORJA. Reversão de eventual promoção deve apontar novamente ao artefato anterior preservado pela Lótus, sem resetar árvore de terceiros, apagar dados ou mudar autenticação. Sem migração de dados/banco.
+
+## SELF primeiro corte
+
+Branch `feat/self-care-20261216`, baseline `18ed2078`. Nenhum serviço alterado pelo executor. Antes de promover, preservar revisão/artefato/runtime anteriores conforme processo oficial. Reverter somente os commits deste corte e relançar a candidata pelo procedimento oficial, mantendo mesma origem e dados. Não remover o SQLite de cuidado: preservar o arquivo canônico e seus WAL/SHM pelo backup SQLite, nunca copiar arquivo vivo isolado. API e cliente devem voltar pareados; banco novo é aditivo e não migra dados legados. Exportações por contexto permanecem recuperáveis; não importar no perfil errado.

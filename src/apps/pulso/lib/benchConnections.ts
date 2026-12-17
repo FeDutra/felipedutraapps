@@ -1,8 +1,9 @@
 /** Describes requirements, never claims live authentication from a catalogue. */
-export type ConnectionBench='eixo'|'trama'|'forma'|'verbo'|'ritmo'|'eco'|'forja'|'lastro'|'prumo'|'vinculo'|'vetor';
+export type ConnectionBench='cuidado'|'eixo'|'trama'|'forma'|'verbo'|'ritmo'|'eco'|'forja'|'lastro'|'prumo'|'vinculo'|'vetor';
 export type BenchConnection={id:string;name:string;purpose:string;requires:string;form?:'studio';operationalRoute?:{profileId:string;agentId:string;connection:string;siteId:string;siteName:string;mode:'agent-mediated';verifiedAt:string};status?:string;limitations?:string[]};
 const item=(id:string,name:string,purpose:string,requires:string,form?:'studio'):BenchConnection=>({id,name,purpose,requires,form});
 export const BENCH_CONNECTIONS:Record<ConnectionBench,BenchConnection[]>={
+ cuidado:[{...item('native-self','PULSO','água, hábitos e cartografia','titular Fe, contexto Self e revisão do objeto'),status:'motor nativo · verificação por registro salvo',limitations:['sem medicamentos, notificações ou integração Beaver Habits neste corte']}],
  eixo:[item('opentodo','OpenTodo','projetos e tarefas','projeto canônico, responsável e permissões'),item('notion','Notion','fontes e documentação','workspace e páginas autorizadas'),item('calendar','calendário','datas e compromissos','conta, calendário e escopo de acesso')],
  trama:[item('postiz','Postiz','planejamento e publicação','organização e canal social; publicação exige mandato'),item('social','canais sociais','contas e perfis de destino','perfil, organização e autorização oficial')],
  forma:[item('opendesign','Open Design','criação e edição de peças','projeto e motor operacional'),item('photocraft','Photocraft','imagem e composição','acervo autorizado e motor operacional'),item('generation','geração de imagem','provedores de criação','conta, método de acesso e capacidade do executor','studio')],
@@ -29,6 +30,7 @@ export function connectionsForBench(bench:ConnectionBench,profileId='fe'):BenchC
 }
 /** Operational references travel with the request, not as a claim of integration. */
 export const BENCH_SKILLS:Record<ConnectionBench,readonly string[]>={
+ cuidado:['self-care-records','pulso-miniapp-workflows','pulso-minimalismo'],
  eixo:['pulso-product-portfolio','notion-product-project-operations','diagram-design'],
  trama:['instagram-operations','notion-campaign-operations'],
  forma:['opendesign-backstage','pulso-miniapp-workflows'],
