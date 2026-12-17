@@ -59,3 +59,5 @@ Admissão da conversa amago e buscaGPT anterior continuam pendências independen
 ## Leitura transitória e campos acessíveis
 
 Falha temporária de leitura em motor retorna503, distinta de400JSON/payload inválido e403escopo. Cliente repete uma única vez apenas read/get/health/history/receipt/export de motor; confere novamente titular/perfil antes do retry e nunca reenvia save/session/demo. Escrita tem janela de transporte suficiente para o worker e conserva recibo pendente quando incerta. Labels de notas são explícitos e o cabeçalho consome a descrição compartilhada da ÂMAGO.
+
+A área rolável do editor de motor reserva o espaço do compositor persistente; a última ação precisa receber clique real sem force e sem ocultar conversa/voz.
