@@ -19,6 +19,7 @@ import {readFinanceReference} from '../services/financePersistence';
 import {readExactBenchObject} from '../services/exactBenchObjects';
 import type{FinanceReference}from'../lib/lastroDomain';
 import {presenceResult, deliveryDestinationError, type PresenceDestination} from '../lib/presenceResult';
+import {parseVerboDocumentRoute,verboDocumentNavigationUrl} from '../lib/verboDocumentDelivery';
 import {parseSelfCareDeliveryRoute,selfCareDeliveryUrl} from '../lib/selfCareDeliveryRoute';
 import {exactDeliveryArtifact} from '../lib/exactDelivery';
 import {selfCareRequest,type SelfCareObject,type SelfCareTarget} from '../lib/selfCare';
@@ -1752,7 +1753,7 @@ function BrowserLotusSurface({ context, contextNode, assistantName, messages, in
 
 export default function LivePage() { return <ClientProfilesProvider><ContextRelationsProvider><LivePageContent/></ContextRelationsProvider></ClientProfilesProvider>; }
 function LivePageContent() {
-  const {profile:clientProfile,actor:verifiedActor}=useClientProfiles();
+  const {profile:clientProfile,profiles:availableClientProfiles,select:selectClientProfile,actor:verifiedActor}=useClientProfiles();
   const profileDefaultSessions = clientProfile.kind==='owner'?DEFAULT_SESSIONS:[];
 
   const {graph:contextGraph,update:updateContextGraph,ready:contextGraphReady}=useContextRelations();
@@ -7848,12 +7849,38 @@ ${data.transcription}`, {
   const [exactVerboMesa,setExactVerboMesa]=React.useState<{contextId:string;id:string}|null>(null);
   const verboLinkPhase=React.useRef('initial');
   const [verboLinkRequest,setVerboLinkRequest]=React.useState<{url:string;nonce:string}|null>(null);
-  React.useEffect(()=>{const navigate=(event:Event)=>{const url=(event as CustomEvent<{url:string}>).detail?.url;if(!url)return;verboLinkPhase.current='initial';setVerboLinkRequest({url,nonce:crypto.randomUUID()});};window.addEventListener('pulso:verbo:navigate',navigate);return()=>window.removeEventListener('pulso:verbo:navigate',navigate);},[]);
+  // A delivery is an internal object transition, including when its owner profile differs.
+  // Preserve the current workspace before the provider remount; carry the exact destination
+  // through the same-origin URL so hydration and reload resolve the same canonical object.
+  const verboNavigationBusy=React.useRef(false);
+  const navigateVerboLink=useLatestCallback(async(url:string)=>{
+    const route=parseVerboDocumentRoute(url);
+    if(!route){setToastMessage('destino VERBO inválido · trabalho preservado');return;}
+    if(verboNavigationBusy.current)return;
+    verboNavigationBusy.current=true;
+    const previousUrl=window.location.href;
+    try{
+      const targetProfile=route.clientId||clientProfile.id;
+      if(!availableClientProfiles.some(p=>p.id===targetProfile))throw Error('perfil de destino não autorizado · trabalho preservado');
+      if(!await preserveWorkspace())throw Error('há edição pendente · trabalho preservado');
+      const destination=verboDocumentNavigationUrl({...route,clientId:targetProfile},window.location.origin,new URL(url).searchParams.get('mesa')==='1');
+      if(targetProfile!==clientProfile.id){
+        history.replaceState(null,'',destination);
+        try{await selectClientProfile(targetProfile);}catch(error){history.replaceState(null,'',previousUrl);throw error;}
+        return;
+      }
+      history.replaceState(null,'',destination);
+      verboLinkPhase.current='initial';setVerboLinkRequest({url:destination,nonce:crypto.randomUUID()});
+    }catch(error){setToastMessage((error as Error).message);}
+    finally{verboNavigationBusy.current=false;}
+  });
+  React.useEffect(()=>{const navigate=(event:Event)=>{const url=(event as CustomEvent<{url:string}>).detail?.url;if(url)void navigateVerboLink(url);};window.addEventListener('pulso:verbo:navigate',navigate);return()=>window.removeEventListener('pulso:verbo:navigate',navigate);},[navigateVerboLink]);
   const verboRouteScope=React.useRef('');verboRouteScope.current=[clientProfile.id,ambienteView,activeMiniapp,pendingBench].join(':');
   React.useEffect(()=>{
     if(!sessionsHydrated||verboLinkPhase.current==='done'||verboLinkPhase.current==='opening')return;
     const query=new URLSearchParams(verboLinkRequest?new URL(verboLinkRequest.url).search:window.location.search);
     if(query.get('bench')!=='verbo'||!query.get('verbo-project'))return;
+    if(query.get('client')&&query.get('client')!==clientProfile.id)return;
     const contextId=query.get('context'),destination=query.get('ambiente');
     if(!contextId||!isAmbiente(destination)||!clientProfile.ambienteIds.includes(destination)){verboLinkPhase.current='done';setToastMessage('destino VERBO incompleto ou indisponível');return;}
     const node=allContextNodes.find(n=>n.contextId===contextId);
