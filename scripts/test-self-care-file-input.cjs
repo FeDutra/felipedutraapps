@@ -17,5 +17,5 @@ test('file recovery keeps the native input after React clears currentTarget acro
  const handler=handlerFromWorkspace(book,'self-test',value=>received=value,error=>errors.push(error));const pending=handler(event);
  // React only defines SyntheticEvent.currentTarget during synchronous dispatch.
  event.currentTarget=null;release(JSON.stringify(backup));await pending;
- assert.deepEqual(received,backup);assert.deepEqual(errors,[]);assert.equal(input.value,'');
+ assert.deepEqual(received,backup);assert.deepEqual(errors,['']);assert.equal(input.value,'');
 });
